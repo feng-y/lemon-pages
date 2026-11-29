@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Session 恢复状态机</title>
+<style>
+/* ============================================================================
+   report-html baseline
+   整段内联进报告的 <style>。不要 <link>，不要 @import，不要 web font。
+   ========================================================================= */
+
+:root {
+  color-scheme: light;
+
+  /* 纸感暖底 + 墨色文字；不要用纯白底配冷灰，长文阅读会发涩 */
+  --ground: #FAF8F4;
+  --surface: #FFFFFF;
+  --ink: #1B1C1A;
+  --ink-strong: #0E0F0E;
+  --muted: #6B6E6A;
+  --faint: #9A9C97;
+  --line: #E5E1D8;
+  --line-soft: #F0EDE6;
+
+  --accent: #0F6E75;
+  --accent-strong: #0A5257;
+  --accent-tint: #E2EFEF;
+
+  /* 多序列图：每条序列一个色相。
+     不要用同一色相的三档明度——1.8px 的细线上分不出来，等于没区分。 */
+  --series-1: #0F6E75;  /* 青 */
+  --series-2: #4A5BA8;  /* 靛 */
+  --series-3: #4B5563;  /* 中性灰：参考序列走灰；琥珀与 --warn 同族，会被读成告警 */
+  --series-4: #8C4A7A;  /* 紫 */
+
+  --ok: #2E7D4E;      --ok-tint: #E6F1E9;
+  --warn: #A9700F;    --warn-tint: #F8F0DE;
+  --danger: #B03A2E;  --danger-tint: #F9E8E5;
+
+  /* 事件窗高亮带（图内时间范围标记），不是状态色 */
+  --band: #FBF0D8;
+
+  --code-bg: #F1EEE7;
+
+  /* 只用系统字体栈。标题走 sans：中文 serif 回退（SimSun/Songti）在多数
+     环境里会明显掉档，英文 serif 标题搬到中文报告上不成立。
+     serif 只留给大号数字。 */
+  --serif: ui-serif, Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+          "Liberation Mono", monospace;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --border: 1.5px solid var(--line);
+  --measure: 880px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #141614;
+    --surface: #1C1F1D;
+    --ink: #E6E8E4;
+    --ink-strong: #F5F7F3;
+    --muted: #9BA09A;
+    --faint: #767B75;
+    --line: #2B302C;
+    --line-soft: #232823;
+    --accent: #5FC6CC;
+    --accent-strong: #8AD9DE;
+    --accent-tint: #12312F;
+    --ok: #6FCB96;     --ok-tint: #16301F;
+    --warn: #E0AC55;   --warn-tint: #33280F;
+    --danger: #E88A7D; --danger-tint: #3A1D19;
+    --code-bg: #232823;
+    --band: #33280F;
+    --series-1: #5FC6CC; --series-2: #9AA9E8;
+    --series-3: #9BA3AF; --series-4: #D79AC4;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #141614;
+  --surface: #1C1F1D;
+  --ink: #E6E8E4;
+  --ink-strong: #F5F7F3;
+  --muted: #9BA09A;
+  --faint: #767B75;
+  --line: #2B302C;
+  --line-soft: #232823;
+  --accent: #5FC6CC;
+  --accent-strong: #8AD9DE;
+  --accent-tint: #12312F;
+  --ok: #6FCB96;     --ok-tint: #16301F;
+  --warn: #E0AC55;   --warn-tint: #33280F;
+  --danger: #E88A7D; --danger-tint: #3A1D19;
+  --code-bg: #232823;
+  --band: #33280F;
+  --series-1: #5FC6CC; --series-2: #9AA9E8;
+  --series-3: #9BA3AF; --series-4: #D79AC4;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 56px 24px 120px;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 15px/1.75 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+main { max-width: var(--measure); margin: 0 auto; }
+
+a { color: var(--accent-strong); text-underline-offset: 3px; }
+
+code, kbd, samp {
+  font-family: var(--mono);
+  font-size: .88em;
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: .12em .38em;
+}
+
+/* ---------- header ---------- */
+header { margin-bottom: 36px; }
+.head-top {
+  display: flex; align-items: baseline; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 8px;
+}
+h1 {
+  margin: 0;
+  font-size: 30px; font-weight: 650;
+  letter-spacing: -.015em; line-height: 1.3;
+  color: var(--ink-strong);
+}
+.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+.subtitle code { font-size: 13px; }
+
+/* 明示读者这不是手写文档；按需改文案或删掉 */
+.pill-auto {
+  flex: none;
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  border: var(--border); border-radius: 999px;
+  padding: 5px 11px; white-space: nowrap;
+}
+
+/* ---------- TL;DR ---------- */
+/* 结论先说完。不要用「本文档介绍…」开头。 */
+.tldr {
+  background: var(--surface);
+  border: var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 18px 22px 16px;
+  margin-bottom: 44px;
+}
+.tldr-label {
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .1em;
+  color: var(--accent); margin-bottom: 8px;
+}
+.tldr p { margin: 0; font-size: 15.5px; color: var(--ink-strong); }
+.tldr p + p { margin-top: 10px; }
+
+/* ---------- sections ---------- */
+section { margin-bottom: 52px; }
+h2 {
+  margin: 0 0 6px;
+  font-size: 21px; font-weight: 650;
+  letter-spacing: -.01em; color: var(--ink-strong);
+}
+hr.rule { border: none; border-top: 1px solid var(--line); margin: 0 0 22px; }
+h3 {
+  margin: 26px 0 8px;
+  font-size: 15px; font-weight: 650; color: var(--ink-strong);
+}
+p { margin: 0 0 12px; }
+.lede { color: var(--muted); font-size: 14px; margin: -2px 0 18px; }
+
+/* ---------- 指标带 ---------- */
+.stats {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.stat {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 18px 20px 16px;
+}
+.stat.mark-warn   { border-left: 4px solid var(--warn);   padding-left: 17px; }
+.stat.mark-danger { border-left: 4px solid var(--danger); padding-left: 17px; }
+.stat.mark-ok     { border-left: 4px solid var(--ok);     padding-left: 17px; }
+.stat-num {
+  font-family: var(--serif); font-size: 38px; font-weight: 500;
+  line-height: 1; color: var(--ink-strong); margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-num .unit { font-size: 18px; margin-left: 3px; color: var(--muted); }
+.stat-label {
+  font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted);
+}
+.stat-note { font-family: var(--mono); font-size: 11.5px; margin-top: 7px; color: var(--muted); }
+.stat-note.up   { color: var(--ok); }
+.stat-note.down { color: var(--danger); }
+
+/* ---------- 要点 ---------- */
+.points { list-style: none; margin: 0; padding: 0; }
+.points li {
+  position: relative; padding: 0 0 14px 26px; color: var(--ink);
+}
+.points li::before {
+  content: ""; position: absolute; left: 6px; top: 9px;
+  width: 7px; height: 7px; border-radius: 2px; background: var(--accent);
+}
+.points li strong { color: var(--ink-strong); font-weight: 650; }
+
+/* ---------- 表格 ---------- */
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+thead th {
+  text-align: left; font-size: 11px; font-weight: 650;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  padding: 11px 16px; border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+tbody td {
+  padding: 12px 16px; font-size: 14px;
+  border-bottom: 1px solid var(--line-soft); vertical-align: top;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--ground); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; }
+
+/* ---------- 时间线 ---------- */
+.timeline { position: relative; margin: 0 0 0 4px; padding-left: 26px; border-left: 1.5px solid var(--line); }
+.tl-entry { position: relative; padding: 0 0 20px; }
+.tl-entry:last-child { padding-bottom: 0; }
+.tl-entry::before {
+  content: ""; position: absolute; left: -32.5px; top: 7px;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--line); border: 2px solid var(--ground);
+}
+.tl-entry.is-impact::before   { background: var(--danger); }
+.tl-entry.is-mitigated::before{ background: var(--ok); }
+.tl-entry.is-decision::before { background: var(--accent); }
+.tl-time {
+  display: block; font-family: var(--mono); font-size: 12px;
+  color: var(--muted); margin-bottom: 3px;
+}
+.tl-body { font-size: 14.5px; }
+
+/* ---------- 风险点 ---------- */
+.risk { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.risk::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.risk.low::before    { background: var(--ok); }
+.risk.medium::before { background: var(--warn); }
+.risk.high::before   { background: var(--danger); }
+
+/* ---------- 状态标签 ---------- */
+.tag {
+  display: inline-block; font-size: 11.5px; font-weight: 600;
+  padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+}
+.tag.ok      { color: var(--ok);     background: var(--ok-tint); }
+.tag.warn    { color: var(--warn);   background: var(--warn-tint); }
+.tag.danger  { color: var(--danger); background: var(--danger-tint); }
+.tag.neutral { color: var(--muted);  background: var(--line-soft); }
+.tag.accent  { color: var(--accent-strong); background: var(--accent-tint); }
+
+/* ---------- 提示块 ---------- */
+.callout {
+  border-radius: var(--radius); padding: 16px 20px;
+  background: var(--line-soft); font-size: 14.5px;
+}
+.callout.warn   { background: var(--warn-tint);   color: var(--ink-strong); }
+.callout.danger { background: var(--danger-tint); color: var(--ink-strong); }
+.callout.ok     { background: var(--ok-tint);     color: var(--ink-strong); }
+.callout p:last-child { margin-bottom: 0; }
+.callout-title { font-weight: 650; color: var(--ink-strong); margin-bottom: 5px; }
+
+/* ---------- 图标 ---------- */
+/* Lucide 的描边参数收在这里，片段只留 viewBox 和图形；颜色跟随父元素文字色 */
+.icon {
+  width: 1em; height: 1em; vertical-align: -0.125em; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- 图 ---------- */
+figure { margin: 0 0 18px; }
+.chart {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 20px 22px 14px;
+}
+.chart svg { display: block; width: 100%; height: auto; }
+/* 宽图（viewBox 横向超过 ~800 单位）：窄屏让它横向滚动，别缩到字看不清 */
+.chart.wide { overflow-x: auto; }
+.chart.wide svg { min-width: 680px; }
+figcaption { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+/* caption 要说出结论，不要写「上图为…」 */
+
+/* ---------- 代码块 ---------- */
+pre {
+  margin: 0 0 16px; padding: 14px 16px;
+  background: var(--code-bg); border-radius: var(--radius-sm);
+  overflow-x: auto; font-size: 13px; line-height: 1.6;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+
+/* ---------- 折叠块 ---------- */
+/* 证据附录、查询明细、原始数据、identity 放这里。
+   读者只读完一百行，摊在正文里的附录等于没有。 */
+.fold {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 14px 18px; margin-bottom: 12px;
+}
+.fold > summary {
+  cursor: pointer; font-weight: 650; font-size: 14px;
+  color: var(--ink-strong);
+}
+.fold > summary:hover { color: var(--accent-strong); }
+.fold[open] > summary { margin-bottom: 10px; }
+.fold .fold-body { font-size: 14px; color: var(--muted); }
+.fold .fold-body > :last-child { margin-bottom: 0; }
+
+/* ---------- 锚点 TOC（可选，长报告才用） ---------- */
+/* 断点要放得下 main(880) + 两侧留白 + TOC(160)。1180px 时 TOC 会压到正文，
+   header 右上角的 pill-auto 首当其冲，所以抬到 1320px。 */
+.toc { display: none; }
+@media (min-width: 1320px) {
+  .toc {
+    display: block; position: fixed; top: 72px;
+    right: max(24px, calc(50vw - var(--measure) / 2 - 190px));
+    width: 160px; font-size: 13px;
+  }
+  .toc-title {
+    font-family: var(--mono); font-size: 10px;
+    text-transform: uppercase; letter-spacing: .1em;
+    color: var(--faint); margin-bottom: 10px;
+  }
+  .toc a {
+    display: block; color: var(--muted); text-decoration: none;
+    padding: 5px 0 5px 12px; border-left: 1.5px solid var(--line);
+    line-height: 1.35;
+  }
+  .toc a:hover { color: var(--ink-strong); border-left-color: var(--accent); }
+}
+
+/* ---------- footer ---------- */
+footer {
+  margin-top: 60px; padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono); font-size: 12px; color: var(--faint);
+  line-height: 1.7;
+}
+
+@media (max-width: 640px) {
+  body { padding: 32px 18px 72px; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 19px; }
+  .stat-num { font-size: 32px; }
+  section { margin-bottom: 40px; }
+}
+
+/* 报告专用样式 */
+h3{margin-top:1.6em}
+</style>
+</head>
+<body>
+<nav class="toc">
+  <div class="toc-title">On this page</div>
+  <a href="#tldr">TL;DR</a>
+  <a href="#implicit">隐式状态</a>
+  <a href="#machine">统一状态机</a>
+  <a href="#tlc">TLC 检查</a>
+  <a href="#evidence">线上实证</a>
+  <a href="#decide">需要你决定</a>
+  <a href="#plan">决定之后怎么推进</a>
+</nav>
+
+<main>
+
+  <header>
+    <div class="head-top">
+      <h1>Rook Session 恢复状态机</h1>
+    </div>
+    <p class="subtitle">Pi、Claude Code、Codex 的 Run 终态、checkpoint、常驻进程、原生 context、租约和中断重发。代码基线为 !257（37729c7）和 turn-resend（765b93b），线上实证用的是 81e51ca。2026-11-29。</p>
+  </header>
+
+  <div class="tldr" id="tldr">
+    <div class="tldr-label">TL;DR</div>
+    <p>代码里有 38 处隐式状态，最危险的一处是：系统里没有任何字段表示「这个 Run 的提示已经进了原生 context」。这个缺口已经在线上造成问题，-84 在 Multica 上实测确认：Pi 的 Turn 被发布中断后自动重发，同一条提示在原生 context 里出现两次，两轮发布共 4 个样本都是如此。设计 agent 把恢复流程写成 6 个实体的显式状态机，TLC 检查了全部设计配置，都通过，9 个注入的缺陷也全部被抓到。需要你决定 6 件事，其中 D1、D2 决定发布中断时用户看到什么，是产品取舍。你确认后，我按下面的提交顺序推进 !257 和后续的 MR。</p>
+  </div>
+
+  <section>
+    <div class="stats">
+      <div class="stat mark-danger">
+        <div class="stat-num">38</div>
+        <div class="stat-label">隐式状态</div>
+        <div class="stat-note">布尔标志、可选字段、调用顺序和 NaN 哨兵值</div>
+      </div>
+      <div class="stat mark-danger">
+        <div class="stat-num">4/4</div>
+        <div class="stat-label">Pi 重发后提示重复</div>
+        <div class="stat-note">Multica 实测，两轮 drain</div>
+      </div>
+      <div class="stat mark-ok">
+        <div class="stat-num">9/9</div>
+        <div class="stat-label">注入的缺陷被 TLC 抓到</div>
+        <div class="stat-note">设计配置全部通过</div>
+      </div>
+      <div class="stat mark-warn">
+        <div class="stat-num">6</div>
+        <div class="stat-label">待你决定</div>
+        <div class="stat-note">D1–D6，每项都标了推荐</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="implicit">
+    <h2>隐式状态</h2>
+    <hr class="rule">
+    <p class="lede">隐式状态指一个状态没有名字，只能靠几个字段的组合、某个回调有没有装上，或者代码走到了哪一行来推断。读代码的人要把几处拼起来才知道当前处在什么状态，改动时很容易漏掉一种组合。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>编号</th><th>现在怎么表示</th><th>它实际表示什么</th><th>后果</th></tr></thead>
+        <tbody>
+          <tr><td>S4、S22</td><td>没有变量。只能看 <code>finishRun</code> 走到了哪一行，或者 Pi 在 abort 之后有没有执行 <code>checkpoint()</code></td><td>这个 Run 的提示已经进了持久化的原生 context</td><td><span class="risk high">高</span> 重发时同一条提示进入原生 context 两次。Pi 上已实测确认，!257 和 turn-resend 合并后 Codex 和 Claude Code 也会出现</td></tr>
+          <tr><td>S8</td><td>一个 <code>signal.aborted</code> 布尔值</td><td>四种中止原因：用户 Stop、drain、租约丢失、超时</td><td><span class="risk high">高</span> 下游分不出是哪一种原因，终态要在四层代码里各判一次。下面那个错误码异常就是这一条造成的</td></tr>
+          <tr><td>S21</td><td>四个字段的组合：<code>nativeSessionId</code>、<code>head.revision</code>、<code>head.value</code>、<code>head.reset</code></td><td>原生 context 处在 none、bound、reset、unavailable 中的哪一种</td><td><span class="risk high">高</span> Pi 读不出 checkpoint 时会用空 context 继续，也不留记录</td></tr>
+          <tr><td>S29、S30</td><td><code>run.polling</code> 一直停在 true，没有超时；<code>refreshLease</code> 失败后错误被丢掉</td><td>续期卡住、续期失败</td><td><span class="risk medium">中</span> 租约丢失时没有错误码，线上无法定位原因</td></tr>
+          <tr><td>S38</td><td>本地期限比 MySQL 里的到期时间早 1 秒</td><td>原实例已经知道自己丢了租约，MySQL 仍然允许它写入</td><td><span class="risk medium">中</span> 在这 1 秒里，Pi 的收尾 checkpoint 仍能提交（读码推断，TLC 给出了反例）</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>完整清单共 38 条，在 <code>.scratch/superagent-20261125/session-sm/implicit-inventory.md</code>。每条都写了代码位置、风险和建议的显式写法。</p>
+  </section>
+
+  <section id="machine">
+    <h2>统一状态机</h2>
+    <hr class="rule">
+    <p class="lede">设计没有写成一个包办一切的大状态机，而是给每个实体一张状态表，实体之间的约束用不变式表达。turn-resend 原有的编号 A–E、I1–I7、U1–U5 保持不变。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>实体</th><th>状态</th><th>现在靠什么表示</th></tr></thead>
+        <tbody>
+          <tr><td>Run（MySQL）</td><td><code>running</code>、<code>stopping</code>、<code>succeeded</code>、<code>failed</code>、<code>stopped</code>、<code>interrupted</code></td><td>已有字段。终态判定规则 F0–F6 的优先级散在两个嵌套三元表达式里</td></tr>
+          <tr><td>Turn 阶段（内存）</td><td><code>preparing</code>、<code>running</code>、<code>rebuilding</code>、<code>running-fresh</code>、<code>closing</code></td><td><code>closing</code> 和 <code>registered</code> 两个字段，加上代码执行到的位置</td></tr>
+          <tr><td>原生 context 绑定</td><td><code>none</code>、<code>bound</code>、<code>reset</code>、<code>unavailable</code></td><td>四个字段的组合（S21）</td></tr>
+          <tr><td>终态帧</td><td><code>clean</code>、<code>dirty</code></td><td><code>retired</code>、<code>alive</code>，以及 <code>nativeSessionId</code> 是否存在</td></tr>
+          <tr><td>常驻进程</td><td><code>none</code>、<code>busy</code>、<code>idle</code></td><td>各 Runtime 用的字段不一样</td></tr>
+          <tr><td>租约</td><td><code>held</code>、<code>renewing</code>、<code>stalled</code>、<code>renew_failed</code>、<code>lost</code>、<code>recovered_by_other</code></td><td><code>polling</code>、<code>pollingSince</code>、<code>stallReported</code>、<code>renewalDue</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>新增的转换组有 F（终态判定）、K（checkpoint 保存）、P（常驻进程）、N（原生 context 选择）、R（重建）、L（租约），新增的不变式是 J1–J15。每条转换都标了实现位置：已有、在 !257、在 turn-resend、合并时补、MR-3 或 MR-4。完整内容在 <code>session-sm/state-machine.md</code>。</p>
+    <div class="callout">
+      <div class="callout-title">不变式（节选）</div>
+      <ul>
+        <li>J1：同一条用户消息在任何一份原生 context 里最多出现一次。</li>
+        <li>J2：持久化的 checkpoint 不能以没有结果的工具调用结尾。</li>
+        <li>J4：保存过 checkpoint 的 Run，之后每个 Turn 都能看到它，重建后以 handoff 的形式出现。</li>
+        <li>J5：常驻进程只在终态帧为 <code>clean</code> 时保留。</li>
+        <li>J6：每个 Run 只写一次终态。</li>
+        <li>J8：Web 上能看到的错误码只限于允许集合，A 类和 B 类错误只进恢复记录。</li>
+        <li>J10、J11：原实例丢了租约后，不能再保存 checkpoint，也不能写终态；被恢复的 Run 只有一个终态。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="tlc">
+    <h2>TLC 检查</h2>
+    <hr class="rule">
+    <p class="lede">TLA+ 模型用 TLC 2.19 检查，范围是 3 个 Run、2 条消息。我自己重跑了去掉 C6 的配置，结果一致。TLC 检查的是设计本身，不能证明代码实现是对的。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>配置</th><th>检查什么</th><th>结果</th><th class="num">不同状态数</th></tr></thead>
+        <tbody>
+          <tr><td><code>SessionRecovery</code></td><td>Codex 和 Claude Code，带 C6</td><td><span class="tag ok">通过</span></td><td class="num">12480</td></tr>
+          <tr><td><code>SessionRecoveryPi</code></td><td>Pi，建模了收尾 checkpoint</td><td><span class="tag ok">通过</span></td><td class="num">70034</td></tr>
+          <tr><td><code>SessionRecoveryResendFirst</code></td><td>重发优先（D2 b）</td><td><span class="tag ok">通过</span></td><td class="num">12480</td></tr>
+          <tr><td><code>SessionRecoveryPiNoSave</code></td><td>Pi 不保存被中断的提示（D1 d）</td><td><span class="tag ok">通过</span></td><td class="num">39421</td></tr>
+          <tr><td><code>Lease</code></td><td>租约，包括「到期的租约最终会被恢复」这条活性</td><td><span class="tag ok">通过</span></td><td class="num">172</td></tr>
+          <tr><td><code>NoC6</code></td><td>注入缺陷：去掉 C6</td><td><span class="tag danger">违反 J1</span></td><td class="num">7 步反例</td></tr>
+          <tr><td><code>PiFinishOnly</code></td><td>注入缺陷：Pi 只在收尾时判断</td><td><span class="tag danger">违反 J1</span></td><td class="num">8 步</td></tr>
+          <tr><td><code>PiNoSaveLeak</code></td><td>注入缺陷：丢了租约的原实例仍然保存</td><td><span class="tag danger">违反 J1</span></td><td class="num">8 步</td></tr>
+          <tr><td><code>KeepDirty</code>、<code>SaveDirty</code></td><td>注入缺陷：终态帧不干净时仍保留进程，或仍保存</td><td><span class="tag danger">违反 J5、J2</span></td><td class="num">已抓到</td></tr>
+          <tr><td><code>NoPendingGuard</code>、<code>NoTermGuard</code></td><td>注入缺陷：去掉重跑条件，或去掉终态保护</td><td><span class="tag danger">违反 J7、J6</span></td><td class="num">已抓到</td></tr>
+          <tr><td><code>LeaseNoFence</code>、<code>LeaseNoTermGuard</code>、<code>LeaseNoTimer</code></td><td>注入缺陷：租约的三处保护各去掉一处</td><td><span class="tag danger">违反 J10 等</span></td><td class="num">4–6 步</td></tr>
+          <tr><td><code>CurrentPortable</code>、<code>CurrentPi</code>、<code>LeaseCurrent</code></td><td>现有代码</td><td><span class="tag warn">3 个反例</span></td><td class="num">由 MR-3 和 D1 修</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>现有代码有三个反例。第一，Codex 和 Claude Code 的 A 类错误会显示在 Web 上。第二，Pi 用空 context 继续，丢掉了已经保存的 Run。第三，原实例在租约丢失前的最后 1 秒里仍然提交了 checkpoint。</p>
+  </section>
+
+  <section id="evidence">
+    <h2>线上实证</h2>
+    <hr class="rule">
+    <p class="lede">-84 在 Multica 上用 81e51ca 镜像（发布单 3059028）复现了 U4。触发方式是发布导致的 drain，共两轮，第二轮发生在 rqjhh 这个 Pod 上。4 个不调用工具的 Pi Run 被中断后各重发了一次，重发都成功了。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Session</th><th>原 Run 的错误码</th><th class="num">原生会话文件里带编号的 user 行</th></tr></thead>
+        <tbody>
+          <tr><td><code>258695af</code></td><td><code>service_interrupted</code></td><td class="num">2</td></tr>
+          <tr><td><code>da66a1d0</code></td><td><code>runtime_execution_failed</code></td><td class="num">2</td></tr>
+          <tr><td><code>237f6955</code></td><td><code>service_interrupted</code></td><td class="num">2</td></tr>
+          <tr><td><code>26df2961</code></td><td><code>service_interrupted</code>（第二轮）</td><td class="num">2</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>其中一个文件的行顺序如下。每条提示都出现两次，中间夹着被中断的半截回复：</p>
+    <pre><code>user(提示) → assistant stopReason=aborted → user(同一提示) → assistant stopReason=stop</code></pre>
+    <div class="callout warn">
+      <div class="callout-title">错误码异常的原因（读码，81e51ca manager.ts:571-574）</div>
+      <p>drain 期间，执行过程抛出的错误信息如果不符合 <code>native_</code>、<code>execution_</code> 前缀的格式，catch 分支会把错误码设成 <code>runtime_execution_failed</code>。状态却按 <code>current.interrupted</code> 写成 <code>interrupted</code>。turn-resend 判断要不要重发时只看状态，所以这个 Run 也被重发了。结果是 Run 的错误码说的是一回事，Run 的状态说的是另一回事，这正是 S8 的后果。提交 3 引入 <code>StopCause</code> 后，drain 的 Run 会统一记为 <code>service_interrupted</code>。</p>
+    </div>
+    <p>这次只验证了 drain 这条路径（A1），租约恢复这条路径（A2）还没有实测。-84 已经停掉并删除了 14 个复现用的 Session。</p>
+  </section>
+
+  <section id="decide">
+    <h2>需要你决定</h2>
+    <hr class="rule">
+    <p class="lede">下面每一项都是产品或排期上的取舍。能读代码或做实验查清的事实，已经先查清了。</p>
+
+    <h3>D1 和 D2：发布中断正在跑的 Turn 时，怎么避免提示重复</h3>
+    <p>三种组合都经 TLC 确认不会重复提示。它们的区别在于用户看到什么。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>组合</th><th>Codex、Claude Code</th><th>Pi</th><th>用户要不要手动重发</th><th>半截回复是否留在 context</th><th>后续 Queue</th></tr></thead>
+        <tbody>
+          <tr><td><strong>A. 都自动重发（推荐）</strong><br>D2 b + D1 d</td><td>不保存，自动重发</td><td>不保存，自动重发</td><td>不用，三个 Runtime 一致</td><td>不留，重发的 Turn 从头回答</td><td>不暂停</td></tr>
+          <tr><td>B. 按 Runtime 分开（-df 的方案）<br>D2 a + D1 d</td><td>保存，不重发</td><td>不保存，自动重发</td><td>Codex 和 Claude Code 要手动重发，Pi 不用</td><td>Codex 和 Claude Code 留下</td><td>Codex 和 Claude Code 的暂停</td></tr>
+          <tr><td>C. 都保存<br>D2 a + D1 a</td><td>保存，不重发</td><td>保存，不重发</td><td>都要手动重发</td><td>都留下</td><td>暂停</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>推荐 A，理由是 turn-resend 的目标就是让用户在发布时感觉不到中断。选 B 或 C，每次发布时正在跑的 Turn 都会停在 <code>interrupted</code>。这时用户手动再发同一句话，原生 context 里同样会出现两次。A 的代价是被中断那次的半截回复不会进入 context。</p>
+    <p>D1 d 的实际做法是只改 <code>pi-sdk.ts:155</code> 这一处：drain 或租约丢失时，如果这个 Run 还没启动过工具，就不保存收尾 checkpoint。用户主动 Stop 时照常保存。d 还留着两个窄窗口没有盖住，分别是 Run 中途 control 的提交，以及模型 turn 跑满 30 秒后恰好被 drain。在这两种情况下，提示仍会重复一次。</p>
+
+    <h3>D3：Turn 中途重建后重跑（MR-4）的条件</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>选项</th><th>做法</th><th>后果</th></tr></thead>
+        <tbody>
+          <tr><td><strong>a（推荐）</strong></td><td>没启动过工具（<code>started_tools = 0</code>）才重跑，和 turn-resend 的判据一致</td><td>工具不会被重复执行。跑过工具的 Turn 以 <code>native_rebuild_failed</code> 结束，下一个 Turn 走重建</td></tr>
+          <tr><td>b</td><td>没有未完成的工具（<code>pending_tools = 0</code>），也就是设计稿原来的写法</td><td>能自动恢复的 Turn 更多，但已完成的工具可能再执行一次，写操作会重复</td></tr>
+          <tr><td>c</td><td>不做中途重跑</td><td>MR-4 的改动变小。Pi 的中途 A 类错误都以 <code>native_rebuild_failed</code> 结束</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>D4：显式化重构放在哪个 MR</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>选项</th><th>做法</th><th>后果</th></tr></thead>
+        <tbody>
+          <tr><td><strong>a（推荐）</strong></td><td>提交 1、2 并进 !257。提交 3、4、5、7 另开一个不改行为的 MR。提交 8 单独开 MR，用来修 U4</td><td>!257 只多两个小提交。重构单独评审。MR-3 在已经显式的状态上写</td></tr>
+          <tr><td>b</td><td>全部并进 !257</td><td>一次到位，但 !257 要改它原本有意不碰的 <code>manager.ts</code>，行为变更和重构混在一起，评审时分不清哪一行改了行为</td></tr>
+          <tr><td>c</td><td>全部放到 MR-4 之后</td><td>!257 现在就能合，但 MR-3、MR-4 会在隐式状态上继续加分支。提交 2 推迟不了，它必须跟着合并走</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>D5：失败或 Stop 的 Turn 没能保存 checkpoint 时，记录写在哪</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>选项</th><th>做法</th><th>后果</th></tr></thead>
+        <tbody>
+          <tr><td><strong>a（推荐）</strong></td><td>在 !257 里用同一个事务写一条 MySQL 恢复记录</td><td>能在 MySQL 里查到哪些 Turn 丢了 context。只在失败路径上多一次写入，成功的 Turn 不受影响</td></tr>
+          <tr><td>b</td><td>留到 MR-3，和其他恢复记录一起做</td><td>!257 不变。MR-3 合入之前，只能翻 Pod 日志查这类丢失，而生产环境 worker 的日志会被丢弃</td></tr>
+          <tr><td>c</td><td>只保留 <code>console.error</code></td><td>不加代码，但不符合「恢复错误记进 MySQL」的要求</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>D6：续期卡住或没续上时，除了记日志还做不做别的</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>选项</th><th>做法</th><th>后果</th></tr></thead>
+        <tbody>
+          <tr><td><strong>a（推荐）</strong></td><td>现在只加日志。等下次出现时看清是哪一种原因，再改行为</td><td>不改行为。原因查清之前，同样的中断还会偶尔发生。现有的保护能保证最坏结果只是 Run 被中断</td></tr>
+          <tr><td>b</td><td>现在就改：续期失败后 1 秒重试，并给续期调用加超时</td><td>两种原因都能缓解，但这是在原因不明时改行为。超时后那条连接怎么处理，还需要另外设计</td></tr>
+          <tr><td>c</td><td>续期用一条专用的数据库连接</td><td>能排除连接池这个原因，但每个执行实例要多占一条连接，连接断了还要重建</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="plan">
+    <h2>决定之后怎么推进</h2>
+    <hr class="rule">
+    <p class="lede">下面按全部采纳推荐来排。每一步都会先发布到 Multica，在两个 Pod 上验收，再请你确认合入。所有提交都不在成功路径上增加 I/O。</p>
+    <ol>
+      <li><strong>!257 加两个提交。</strong>提交 1 用 <code>settleRun</code> 纯函数替换 <code>checkpointDecision</code> 和终态的三元表达式。D5 a 的恢复记录也在这一步加上。提交 2 是 C6 的判据，跟着后合并的那一边走。</li>
+      <li><strong>!257 和 turn-resend 依次合入。</strong>先验收通过的一方先合，后合的一方 rebase 后重新验收。</li>
+      <li><strong>不改行为的重构 MR。</strong>包括提交 3（<code>StopCause</code>）、提交 4（<code>NativeFrame</code>）、提交 5（<code>WorkerEnd</code>）和提交 7（<code>LeaseState</code>）。</li>
+      <li><strong>U4 修复 MR，即提交 8。</strong>Pi 在 drain 或丢失租约时不保存收尾 checkpoint。验收方式是重做 -84 的复现，要求每个编号只出现 1 次。</li>
+      <li><strong>MR-3。</strong>以提交 6 的 <code>NativeBinding</code> 开头，实现 Turn 开始前的重建。</li>
+      <li><strong>MR-4。</strong>实现 Turn 中途重建，条件按 D3 的选择。</li>
+    </ol>
+    <div class="callout">
+      <div class="callout-title">涉及的其他 session</div>
+      <p>turn-resend 由 -84 负责，它的状态机文档由 -df 维护。-df 的租约日志 MR 是 !258，设计 agent 发现它漏了一条续期失败路径，-df 已在 f1867b3 补上 <code>chat_lease_renew_refresh_failed</code>，!258 现在记 5 种事件。Multica 窗口现在由 -84 使用，-84 的 U4 复现已经结束，接下来发布 Pi 1.7。</p>
+    </div>
+  </section>
+
+  <footer>
+    Sources: session-sm/（implicit-inventory、state-machine、tla/README、code-changes、decisions），.audit/turn-resend-state-machine.md，-84 的 Multica 复现（81e51ca，发布单 3059028），git show 81e51ca:src/chat/manager.ts &nbsp;—&nbsp; generated 2026-11-29 11:10 UTC+8
+  </footer>
+
+</main>
+
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
