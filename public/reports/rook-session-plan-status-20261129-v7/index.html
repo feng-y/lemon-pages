@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Session 方案进展</title>
+<style>
+/* ============================================================================
+   report-html baseline
+   整段内联进报告的 <style>。不要 <link>，不要 @import，不要 web font。
+   ========================================================================= */
+
+:root {
+  color-scheme: light;
+
+  /* 纸感暖底 + 墨色文字；不要用纯白底配冷灰，长文阅读会发涩 */
+  --ground: #FAF8F4;
+  --surface: #FFFFFF;
+  --ink: #1B1C1A;
+  --ink-strong: #0E0F0E;
+  --muted: #6B6E6A;
+  --faint: #9A9C97;
+  --line: #E5E1D8;
+  --line-soft: #F0EDE6;
+
+  --accent: #0F6E75;
+  --accent-strong: #0A5257;
+  --accent-tint: #E2EFEF;
+
+  /* 多序列图：每条序列一个色相。
+     不要用同一色相的三档明度——1.8px 的细线上分不出来，等于没区分。 */
+  --series-1: #0F6E75;  /* 青 */
+  --series-2: #4A5BA8;  /* 靛 */
+  --series-3: #4B5563;  /* 中性灰：参考序列走灰；琥珀与 --warn 同族，会被读成告警 */
+  --series-4: #8C4A7A;  /* 紫 */
+
+  --ok: #2E7D4E;      --ok-tint: #E6F1E9;
+  --warn: #A9700F;    --warn-tint: #F8F0DE;
+  --danger: #B03A2E;  --danger-tint: #F9E8E5;
+
+  /* 事件窗高亮带（图内时间范围标记），不是状态色 */
+  --band: #FBF0D8;
+
+  --code-bg: #F1EEE7;
+
+  /* 只用系统字体栈。标题走 sans：中文 serif 回退（SimSun/Songti）在多数
+     环境里会明显掉档，英文 serif 标题搬到中文报告上不成立。
+     serif 只留给大号数字。 */
+  --serif: ui-serif, Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+          "Liberation Mono", monospace;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --border: 1.5px solid var(--line);
+  --measure: 880px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #141614;
+    --surface: #1C1F1D;
+    --ink: #E6E8E4;
+    --ink-strong: #F5F7F3;
+    --muted: #9BA09A;
+    --faint: #767B75;
+    --line: #2B302C;
+    --line-soft: #232823;
+    --accent: #5FC6CC;
+    --accent-strong: #8AD9DE;
+    --accent-tint: #12312F;
+    --ok: #6FCB96;     --ok-tint: #16301F;
+    --warn: #E0AC55;   --warn-tint: #33280F;
+    --danger: #E88A7D; --danger-tint: #3A1D19;
+    --code-bg: #232823;
+    --band: #33280F;
+    --series-1: #5FC6CC; --series-2: #9AA9E8;
+    --series-3: #9BA3AF; --series-4: #D79AC4;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #141614;
+  --surface: #1C1F1D;
+  --ink: #E6E8E4;
+  --ink-strong: #F5F7F3;
+  --muted: #9BA09A;
+  --faint: #767B75;
+  --line: #2B302C;
+  --line-soft: #232823;
+  --accent: #5FC6CC;
+  --accent-strong: #8AD9DE;
+  --accent-tint: #12312F;
+  --ok: #6FCB96;     --ok-tint: #16301F;
+  --warn: #E0AC55;   --warn-tint: #33280F;
+  --danger: #E88A7D; --danger-tint: #3A1D19;
+  --code-bg: #232823;
+  --band: #33280F;
+  --series-1: #5FC6CC; --series-2: #9AA9E8;
+  --series-3: #9BA3AF; --series-4: #D79AC4;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 56px 24px 120px;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 15px/1.75 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+main { max-width: var(--measure); margin: 0 auto; }
+
+a { color: var(--accent-strong); text-underline-offset: 3px; }
+
+code, kbd, samp {
+  font-family: var(--mono);
+  font-size: .88em;
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: .12em .38em;
+}
+
+/* ---------- header ---------- */
+header { margin-bottom: 36px; }
+.head-top {
+  display: flex; align-items: baseline; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 8px;
+}
+h1 {
+  margin: 0;
+  font-size: 30px; font-weight: 650;
+  letter-spacing: -.015em; line-height: 1.3;
+  color: var(--ink-strong);
+}
+.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+.subtitle code { font-size: 13px; }
+
+/* 明示读者这不是手写文档；按需改文案或删掉 */
+.pill-auto {
+  flex: none;
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  border: var(--border); border-radius: 999px;
+  padding: 5px 11px; white-space: nowrap;
+}
+
+/* ---------- TL;DR ---------- */
+/* 结论先说完。不要用「本文档介绍…」开头。 */
+.tldr {
+  background: var(--surface);
+  border: var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 18px 22px 16px;
+  margin-bottom: 44px;
+}
+.tldr-label {
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .1em;
+  color: var(--accent); margin-bottom: 8px;
+}
+.tldr p { margin: 0; font-size: 15.5px; color: var(--ink-strong); }
+.tldr p + p { margin-top: 10px; }
+
+/* ---------- sections ---------- */
+section { margin-bottom: 52px; }
+h2 {
+  margin: 0 0 6px;
+  font-size: 21px; font-weight: 650;
+  letter-spacing: -.01em; color: var(--ink-strong);
+}
+hr.rule { border: none; border-top: 1px solid var(--line); margin: 0 0 22px; }
+h3 {
+  margin: 26px 0 8px;
+  font-size: 15px; font-weight: 650; color: var(--ink-strong);
+}
+p { margin: 0 0 12px; }
+.lede { color: var(--muted); font-size: 14px; margin: -2px 0 18px; }
+
+/* ---------- 指标带 ---------- */
+.stats {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.stat {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 18px 20px 16px;
+}
+.stat.mark-warn   { border-left: 4px solid var(--warn);   padding-left: 17px; }
+.stat.mark-danger { border-left: 4px solid var(--danger); padding-left: 17px; }
+.stat.mark-ok     { border-left: 4px solid var(--ok);     padding-left: 17px; }
+.stat-num {
+  font-family: var(--serif); font-size: 38px; font-weight: 500;
+  line-height: 1; color: var(--ink-strong); margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-num .unit { font-size: 18px; margin-left: 3px; color: var(--muted); }
+.stat-label {
+  font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted);
+}
+.stat-note { font-family: var(--mono); font-size: 11.5px; margin-top: 7px; color: var(--muted); }
+.stat-note.up   { color: var(--ok); }
+.stat-note.down { color: var(--danger); }
+
+/* ---------- 要点 ---------- */
+.points { list-style: none; margin: 0; padding: 0; }
+.points li {
+  position: relative; padding: 0 0 14px 26px; color: var(--ink);
+}
+.points li::before {
+  content: ""; position: absolute; left: 6px; top: 9px;
+  width: 7px; height: 7px; border-radius: 2px; background: var(--accent);
+}
+.points li strong { color: var(--ink-strong); font-weight: 650; }
+
+/* ---------- 表格 ---------- */
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+thead th {
+  text-align: left; font-size: 11px; font-weight: 650;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  padding: 11px 16px; border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+tbody td {
+  padding: 12px 16px; font-size: 14px;
+  border-bottom: 1px solid var(--line-soft); vertical-align: top;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--ground); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; }
+
+/* ---------- 时间线 ---------- */
+.timeline { position: relative; margin: 0 0 0 4px; padding-left: 26px; border-left: 1.5px solid var(--line); }
+.tl-entry { position: relative; padding: 0 0 20px; }
+.tl-entry:last-child { padding-bottom: 0; }
+.tl-entry::before {
+  content: ""; position: absolute; left: -32.5px; top: 7px;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--line); border: 2px solid var(--ground);
+}
+.tl-entry.is-impact::before   { background: var(--danger); }
+.tl-entry.is-mitigated::before{ background: var(--ok); }
+.tl-entry.is-decision::before { background: var(--accent); }
+.tl-time {
+  display: block; font-family: var(--mono); font-size: 12px;
+  color: var(--muted); margin-bottom: 3px;
+}
+.tl-body { font-size: 14.5px; }
+
+/* ---------- 风险点 ---------- */
+.risk { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.risk::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.risk.low::before    { background: var(--ok); }
+.risk.medium::before { background: var(--warn); }
+.risk.high::before   { background: var(--danger); }
+
+/* ---------- 状态标签 ---------- */
+.tag {
+  display: inline-block; font-size: 11.5px; font-weight: 600;
+  padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+}
+.tag.ok      { color: var(--ok);     background: var(--ok-tint); }
+.tag.warn    { color: var(--warn);   background: var(--warn-tint); }
+.tag.danger  { color: var(--danger); background: var(--danger-tint); }
+.tag.neutral { color: var(--muted);  background: var(--line-soft); }
+.tag.accent  { color: var(--accent-strong); background: var(--accent-tint); }
+
+/* ---------- 提示块 ---------- */
+.callout {
+  border-radius: var(--radius); padding: 16px 20px;
+  background: var(--line-soft); font-size: 14.5px;
+}
+.callout.warn   { background: var(--warn-tint);   color: var(--ink-strong); }
+.callout.danger { background: var(--danger-tint); color: var(--ink-strong); }
+.callout.ok     { background: var(--ok-tint);     color: var(--ink-strong); }
+.callout p:last-child { margin-bottom: 0; }
+.callout-title { font-weight: 650; color: var(--ink-strong); margin-bottom: 5px; }
+
+/* ---------- 图标 ---------- */
+/* Lucide 的描边参数收在这里，片段只留 viewBox 和图形；颜色跟随父元素文字色 */
+.icon {
+  width: 1em; height: 1em; vertical-align: -0.125em; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- 图 ---------- */
+figure { margin: 0 0 18px; }
+.chart {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 20px 22px 14px;
+}
+.chart svg { display: block; width: 100%; height: auto; }
+/* 宽图（viewBox 横向超过 ~800 单位）：窄屏让它横向滚动，别缩到字看不清 */
+.chart.wide { overflow-x: auto; }
+.chart.wide svg { min-width: 680px; }
+figcaption { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+/* caption 要说出结论，不要写「上图为…」 */
+
+/* ---------- 代码块 ---------- */
+pre {
+  margin: 0 0 16px; padding: 14px 16px;
+  background: var(--code-bg); border-radius: var(--radius-sm);
+  overflow-x: auto; font-size: 13px; line-height: 1.6;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+
+/* ---------- 折叠块 ---------- */
+/* 证据附录、查询明细、原始数据、identity 放这里。
+   读者只读完一百行，摊在正文里的附录等于没有。 */
+.fold {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 14px 18px; margin-bottom: 12px;
+}
+.fold > summary {
+  cursor: pointer; font-weight: 650; font-size: 14px;
+  color: var(--ink-strong);
+}
+.fold > summary:hover { color: var(--accent-strong); }
+.fold[open] > summary { margin-bottom: 10px; }
+.fold .fold-body { font-size: 14px; color: var(--muted); }
+.fold .fold-body > :last-child { margin-bottom: 0; }
+
+/* ---------- 锚点 TOC（可选，长报告才用） ---------- */
+/* 断点要放得下 main(880) + 两侧留白 + TOC(160)。1180px 时 TOC 会压到正文，
+   header 右上角的 pill-auto 首当其冲，所以抬到 1320px。 */
+.toc { display: none; }
+@media (min-width: 1320px) {
+  .toc {
+    display: block; position: fixed; top: 72px;
+    right: max(24px, calc(50vw - var(--measure) / 2 - 190px));
+    width: 160px; font-size: 13px;
+  }
+  .toc-title {
+    font-family: var(--mono); font-size: 10px;
+    text-transform: uppercase; letter-spacing: .1em;
+    color: var(--faint); margin-bottom: 10px;
+  }
+  .toc a {
+    display: block; color: var(--muted); text-decoration: none;
+    padding: 5px 0 5px 12px; border-left: 1.5px solid var(--line);
+    line-height: 1.35;
+  }
+  .toc a:hover { color: var(--ink-strong); border-left-color: var(--accent); }
+}
+
+/* ---------- footer ---------- */
+footer {
+  margin-top: 60px; padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono); font-size: 12px; color: var(--faint);
+  line-height: 1.7;
+}
+
+@media (max-width: 640px) {
+  body { padding: 32px 18px 72px; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 19px; }
+  .stat-num { font-size: 32px; }
+  section { margin-bottom: 40px; }
+}
+
+/* ▼ 报告专用样式 ▼ */
+.diagram-label { font-size: 12.5px; fill: var(--ink-strong); }
+.diagram-sub { font-size: 10.5px; fill: var(--muted); }
+</style>
+</head>
+<body>
+
+<nav class="toc">
+  <div class="toc-title">On this page</div>
+  <a href="#tldr">TL;DR</a>
+  <a href="#goal">目标</a>
+  <a href="#problems">问题</a>
+  <a href="#solution">方案</a>
+  <a href="#status">完成到哪里</a>
+  <a href="#merged">已合入</a>
+  <a href="#next">下一步</a>
+</nav>
+
+<main>
+
+  <header>
+    <div class="head-top">
+      <h1>Rook Session 方案：目标、问题、进展与下一步</h1>
+    </div>
+    <p class="subtitle">v2 · 方案同 v1（<code>reports/rook-session-plan</code>），本版同步 2026-11-28 17:35 之后的进展 · 代码基线 main <code>bc03d40</code> · 线上状态截至 2026-11-29 北京时间</p>
+  </header>
+
+  <div class="tldr" id="tldr">
+    <div class="tldr-label">TL;DR</div>
+    <p>方案没有变。目标是在 Pi 之外让 Rook 支持 Claude Code 和 Codex，Runtime 驱动对齐 t3code、Orca 和 Codex app-server：一个 Session 一个常驻进程，压缩、skill、历史和子代理交给 Runtime。Rook 只保留多用户这层，包括执行 UID、ClawSec 与 SSO、Queue、定时任务和智能体 <code>owner</code>。同时修掉旧版本「每个 Turn 起一个进程、Chat 不稳定、各种失败」的问题。</p>
+    <p>v1 之后合入了 10 个和方案相关的 MR，问题 #4（Codex 卡 <code>running</code>）已修复并上线。第 4 步原生子代理已在 Codex 和 Claude Code 上合入并通过线上实测。中断 Turn 的自动续上已合入，Pi、Claude Code、Codex 都有线上业务验收。失败、Stop 和 drain 打断的 Turn 现在保留原生 context 和常驻进程（!257，随 !260 合入）。</p>
+    <p>还没做完的有 4 项。第一，!261（Stop 后残留命令和两处错误记录）和 MR-3（!264，Turn 开始前重建）已合入 main 并随发布单 3059565 上线；核心 checklist 在合入前的 <code>97cbe9a</code> 上通过，<code>05ebe98</code> 上没有重跑；MR-3 的重建路径无法线上触发，只有本地测试。第二，MR-4 未开始。第三，第 5 步 <code>tools</code> 白名单、第 6 步 SSO 状态页和第 7 步 Pi 子代理都未完成。第四，真实双用户隔离仍未验收。线上两个 Pod 当前跑的是 <code>6b1b445</code>（发布单 3059630，Caster 页面和 Pod 的 <code>/chat</code> 都核对过）。它包含 !261、!264、!266、!269。</p>
+  </div>
+
+  <section>
+    <div class="stats">
+      <div class="stat mark-ok">
+        <div class="stat-num">4.5<span class="unit">步</span></div>
+        <div class="stat-label">计划已合入</div>
+        <div class="stat-note">第 1–4 步与 3.5；第 5 步只合入 Runtime 部分</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">15<span class="unit">个 MR</span></div>
+        <div class="stat-label">方案相关已合并</div>
+        <div class="stat-note">v1 时为 5 个，之后新增 10 个</div>
+      </div>
+      <div class="stat mark-warn">
+        <div class="stat-num">2<span class="unit">个 MR</span></div>
+        <div class="stat-label">已合入并上线</div>
+        <div class="stat-note">!261、!264、!266 已上线（<code>6b1b445</code>）；!266 的映射未线上验收</div>
+      </div>
+      <div class="stat mark-danger">
+        <div class="stat-num">2<span class="unit">步 + 3 项</span></div>
+        <div class="stat-label">未开始或未完成</div>
+        <div class="stat-note">第 6、7 步；MR-3、MR-4、双用户隔离</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="goal">
+    <h2>目标</h2>
+    <hr class="rule">
+    <p class="lede">目标与 v1 相同。本版补上用户 2026-11-28 至 11-29 对恢复路径的要求。</p>
+
+    <ul class="points">
+      <li><strong>Runtime 驱动对齐 t3code、Orca 和 Codex app-server。</strong>Pi 保持 persistent worker，Claude Code 每个 Session 一个常驻 <code>query()</code>，Codex 每个 Session 一个常驻 <code>app-server</code>。</li>
+      <li><strong>Rook 只写多用户这一层。</strong>执行 UID 隔离、ClawSec 与用户 SSO 的绑定、Queue、定时任务、智能体的 <code>owner</code> 身份。t3code 和 Orca 都没有这层。</li>
+      <li><strong>修掉旧版本的不稳定。</strong>旧版本每个 Turn 起一个进程，Chat 经常失败。目标是正常 Turn 像直接用 Codex 一样一直跑。</li>
+      <li><strong>恢复路径（2026-11-28 新增）。</strong>失败、Stop、drain 打断的 Turn 保留原生 context 和常驻进程。正常成功的 Turn 不增加开销。只有原生 context 无法恢复时才走 handoff 重建。恢复错误不展示给 Web 用户，记到 MySQL。</li>
+      <li><strong>先部署验证，再合入。</strong>用户 2026-11-29 补充：本地能验证的在本地做完，线上只跑核心 checklist。</li>
+    </ul>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>能力</th><th>t3code / Orca 的做法</th><th>Rook 现状</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Pi 驱动</td><td><code>pi --mode rpc</code>，<code>switch_session</code> 恢复</td><td>每个 Session 一个 persistent worker（已上线）</td></tr>
+          <tr><td>Claude Code 驱动</td><td>Agent SDK <code>query</code> 跨 Turn 常驻</td><td>每个 Session 一个常驻 query（已上线）</td></tr>
+          <tr><td>Codex 驱动</td><td>每个 <code>CODEX_HOME</code> 共享 app-server</td><td>每个 Session 一个 app-server（已上线；每用户一个仍是 TODO）</td></tr>
+          <tr><td>服务重启与中断</td><td>SQLite resume cursor 或 <code>session/load</code></td><td>MySQL checkpoint 加各 Runtime 原生 resume；中断的 Turn 自动续上一次（已上线）</td></tr>
+          <tr><td>子代理</td><td>Codex 子 thread 单独跟踪，Stop 能停到子 thread</td><td>Codex 子 thread 单独计时、Stop 停到子 thread；Claude Code 后台 Agent 在 Turn 内跑完（已上线）</td></tr>
+          <tr><td>多智能体</td><td>委派结果回到父 thread</td><td>Claude Code 和 Codex 个人智能体已在 Multica 回复；<code>tools</code> 白名单未在执行边界生效</td></tr>
+          <tr><td>多用户 / 定时任务</td><td>都不支持</td><td>执行 UID 加用户 SSO；定时任务每小时验证创建者 SSO（已实现，双用户隔离未验收）</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="problems">
+    <h2>问题</h2>
+    <hr class="rule">
+    <p class="lede">#1–#7 沿用 v1 编号并更新状态，#8 起是 v1 之后撞到的问题。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>#</th><th>问题</th><th>处理</th><th>状态</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="num">1</td><td>Pi Stop 落在原生绑定完成前，下一轮报 <code>native_context_changed</code></td><td><code>f65a7dd</code>，随 <code>5187486</code> 合入</td><td><span class="tag ok">已修复</span></td></tr>
+          <tr><td class="num">2</td><td>Claude Code 每个 Turn 起一个进程</td><td><code>c85b441</code>：常驻 <code>query()</code></td><td><span class="tag ok">已上线</span></td></tr>
+          <tr><td class="num">3</td><td>Codex 每个 Turn 起一个 app-server；<code>read-only</code> sandbox 在容器里起不来</td><td><code>fb5f77e</code>：每 Session 常驻 app-server，Chat Run 用 <code>danger-full-access</code></td><td><span class="tag ok">已上线</span></td></tr>
+          <tr><td class="num">4</td><td>Codex Turn 卡在 <code>running</code>：模型流没有空闲上限</td><td>!238 <code>79826bc</code>：<code>stream_idle_timeout_ms=120000</code>；!243 再加 60 秒响应头上限和 180 秒父 thread 兜底</td><td><span class="tag ok">已上线</span></td></tr>
+          <tr><td class="num">5</td><td>两个 session 同时发布 Multica，互相覆盖验收窗口</td><td>发布前和占用方协调，一个时间只让一个 session 发</td><td><span class="tag ok">已按规则执行</span></td></tr>
+          <tr><td class="num">6</td><td>非 Pi Runtime 的默认 skill 绑定在 rebase 时丢失</td><td><code>/code/b/rook</code> 本地提交 <code>057c530</code>（默认 magpie-mode），未推送；已核对：main 未覆盖。<code>src/chat/session-skills.ts:33</code> 在没有显式 skill 时对 Claude Code 和 Codex 返回空列表</td><td><span class="tag warn">未合入</span></td></tr>
+          <tr><td class="num">7</td><td>已删除 Session 的 worker 和 app-server 没有退出</td><td>记在 <code>codex-stop-hang.todo.md</code></td><td><span class="tag danger">未修</span></td></tr>
+          <tr><td class="num">8</td><td>Provider 偶发不返回响应头，Codex Turn 拖到超时</td><td>!243 <code>3ba4a75</code>：loopback 转发 60 秒回 504，由 Codex 重连；8 个并发真实 Turn 全部成功</td><td><span class="tag ok">已上线</span></td></tr>
+          <tr><td class="num">9</td><td>失败的原因只在 worker stderr，Web 和 MySQL 看不到</td><td>!242 <code>c2163db</code>：原生错误文本写进 <code>errorDetail</code></td><td><span class="tag ok">已上线</span></td></tr>
+          <tr><td class="num">10</td><td>失败、Stop 或 drain 后关进程，下一轮丢掉被打断那一轮的 context</td><td>!257（随 !260 <code>bc03d40</code> 合入）：保留原生 context 和常驻进程</td><td><span class="tag ok">已合入并验收</span></td></tr>
+          <tr><td class="num">11</td><td>发布滚动打断的 Turn 需要用户手动重发</td><td>!260：checkpoint 保存原提示后自动续上一次；Pi 的标记 bug 由 <code>11fed16</code> 修复</td><td><span class="tag ok">已合入并验收</span></td></tr>
+          <tr><td class="num">12</td><td>!257 之后，Codex 在工具运行中被 Stop，命令留在后台，Web 上停不了</td><td>!261：有未完成的工具 item 时先绑定 rollout，再关 app-server</td><td><span class="tag ok">线上已验收</span></td></tr>
+          <tr><td class="num">13</td><td>context 未保存的原因、被 Stop 或 drain 覆盖的原错误码，没有落到 MySQL</td><td>!261：写 <code>checkpoint_skipped</code> 和 <code>error_replaced</code> 两类 recovery 记录，Web 不显示</td><td><span class="tag ok">线上已验收</span></td></tr>
+          <tr><td class="num">14</td><td>Claude Code 返回 <code>400 You have reached the limit</code> 时错误码不是限流</td><td>应映射为 <code>native_model_rate_limited</code></td><td><span class="tag danger">未修</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <details class="fold">
+      <summary>v1 已知的测试偏差</summary>
+      <p><code>tests/kanban.test.ts:239</code> 的并发断言有竞态。<code>tests/pi-lease-cluster.test.ts</code> 在机器负载 80 以上时超时。两者都不是产品缺陷，但会干扰「全量测试失败」的判断。</p>
+    </details>
+  </section>
+
+  <section id="solution">
+    <h2>方案</h2>
+    <hr class="rule">
+    <p class="lede">常驻、复用 key、冻结和工具边界与 v1 相同。变化最大的是失败和中断后的恢复路径。</p>
+
+    <h3>恢复路径</h3>
+    <svg viewBox="0 0 720 210" role="img" aria-label="Turn 结束后的恢复路径" style="width:100%;height:auto;max-width:720px">
+      <rect x="8" y="80" width="120" height="48" rx="8" fill="none" stroke="var(--line)"/>
+      <text x="68" y="102" text-anchor="middle" class="diagram-label">Turn 结束</text>
+      <text x="68" y="118" text-anchor="middle" class="diagram-sub">成功 / 失败 / Stop / drain</text>
+      <line x1="128" y1="104" x2="178" y2="40" stroke="var(--accent)"/>
+      <line x1="128" y1="104" x2="178" y2="104" stroke="var(--accent)"/>
+      <line x1="128" y1="104" x2="178" y2="170" stroke="var(--accent)"/>
+      <rect x="180" y="16" width="250" height="48" rx="8" fill="none" stroke="var(--line)"/>
+      <text x="305" y="37" text-anchor="middle" class="diagram-label">成功：checkpoint 写 MySQL</text>
+      <text x="305" y="53" text-anchor="middle" class="diagram-sub">进程常驻，零额外开销</text>
+      <rect x="180" y="80" width="250" height="48" rx="8" fill="none" stroke="var(--line)"/>
+      <text x="305" y="101" text-anchor="middle" class="diagram-label">失败 / Stop / drain：保留 context</text>
+      <text x="305" y="117" text-anchor="middle" class="diagram-sub">!257；有残留命令时关进程（!261）</text>
+      <rect x="180" y="146" width="250" height="48" rx="8" fill="none" stroke="var(--line)"/>
+      <text x="305" y="167" text-anchor="middle" class="diagram-label">滚动发布打断：自动续上一次</text>
+      <text x="305" y="183" text-anchor="middle" class="diagram-sub">!260，三个 Runtime 已验收</text>
+      <line x1="430" y1="104" x2="478" y2="104" stroke="var(--accent)"/>
+      <rect x="480" y="80" width="230" height="48" rx="8" fill="none" stroke="var(--line)" stroke-dasharray="4 3"/>
+      <text x="595" y="101" text-anchor="middle" class="diagram-label">context 不可恢复：handoff 重建</text>
+      <text x="595" y="117" text-anchor="middle" class="diagram-sub">MR-3 / MR-4，未开始</text>
+    </svg>
+
+    <ul class="points">
+      <li><strong>正常 Turn 不变慢。</strong>成功的 Turn 只写 checkpoint，不加 MySQL 往返、握手或文件读取。</li>
+      <li><strong>打断不等于丢 context。</strong>失败、Stop 和 drain 都把这一轮写进 checkpoint，常驻进程保留。Codex 的 Stop 碰上还在跑的工具 item 时，先绑定 rollout，再关 app-server，让命令随进程结束（!261）。</li>
+      <li><strong>恢复错误只进 MySQL。</strong>context 没保存的原因记为 <code>checkpoint_skipped</code>，被覆盖的原错误码记为 <code>error_replaced</code>（!261）。</li>
+      <li><strong>handoff 只在原生 context 无法恢复时用。</strong>MR-1（!250）已合入存储部分。MR-3 在 Turn 开始前重建，删掉 Pi 的空 context 恢复，并给三个 Runtime 加 <code>forget</code>。MR-4 做 Turn 中途重建重跑和循环保护。</li>
+    </ul>
+
+    <h3>超时分层（Codex）</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>上限</th><th>谁执行</th><th>到点后</th></tr></thead>
+        <tbody>
+          <tr><td>响应头 60 秒</td><td>Rook loopback 转发</td><td>回 504，Codex 重连，最多 5 次</td></tr>
+          <tr><td>流空闲 120 秒</td><td>Codex <code>stream_idle_timeout_ms</code></td><td>Codex 重试，用尽后 Turn 失败</td></tr>
+          <tr><td>父 thread 静默 180 秒</td><td>Rook，且没有进行中的 item</td><td><code>turn/interrupt</code>，Turn 记为 <code>native_model_timeout</code></td></tr>
+          <tr><td>子 thread 静默 180 秒</td><td>Rook，每个 thread 单独计时</td><td>只中断子 Turn，父 Turn 继续</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <details class="fold">
+      <summary>v1 已有、未变的部分</summary>
+      <p>复用 key 按内容算，不含 runId 和临时路径；key 变了就换进程，并用原生 resume 接上。冻结只在空闲 worker 超过 <code>ROOK_CHAT_MAX_IDLE_WORKERS</code>（默认 4）时踢走最早空闲的一个，保留本地文件；恢复时比对本地文件和 MySQL head。Chat Run 放开全部工具，带 <code>runContext</code> 的定时 Run 保持受限。执行 UID 是三个 Runtime 共用的唯一边界。</p>
+    </details>
+  </section>
+
+  <section id="status">
+    <h2>完成到哪里</h2>
+    <hr class="rule">
+    <p class="lede">代码、上线、验收分开写。未验收的不算完成。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>步骤</th><th>内容</th><th>代码</th><th>线上验收</th></tr></thead>
+        <tbody>
+          <tr><td class="num">1</td><td>Pi 冻结与恢复</td><td><span class="tag ok">已合入</span> <code>047e0f2</code></td><td>B1–B6 通过；B6 修复随 <code>5b98beb</code> 上线</td></tr>
+          <tr><td class="num">2</td><td>Claude Code 常驻 query</td><td><span class="tag ok">已合入</span> <code>c85b441</code></td><td>两轮续聊、Stop 后下一轮、滚动发布续跑通过</td></tr>
+          <tr><td class="num">3</td><td>Codex 常驻 app-server</td><td><span class="tag ok">已合入</span> <code>fb5f77e</code></td><td>两轮续聊、执行 UID、文件读写通过；Stop 卡住已由 !238 修复</td></tr>
+          <tr><td class="num">3.5</td><td>共享 Rook prompt、Turn 开始事件</td><td><span class="tag ok">已合入</span> <code>549b810</code></td><td>通过</td></tr>
+          <tr><td class="num">4</td><td>原生子代理，Stop 停到子 thread</td><td><span class="tag ok">已合入</span> !248 <code>ba52eef</code></td><td>Codex 子 Turn、子 thread 单独计时、Stop、退役后恢复通过；Claude Code 后台 Agent 通过。Codex 子代理写文件未核对</td></tr>
+          <tr><td class="num">5</td><td>智能体跑 Claude Code 和 Codex；<code>tools</code> 白名单在执行边界生效</td><td><span class="tag warn">部分</span> !252 <code>a312056</code></td><td>Claude Code 和 Codex 个人智能体已在私聊回复。<code>tools</code> 只保存和校验，未拦截连接器操作</td></tr>
+          <tr><td class="num">6</td><td>设置页显示智能体 SSO 状态和最近验证时间</td><td><span class="tag danger">未开始</span></td><td><code>probeOwners</code> 每小时验证已实现，页面未做</td></tr>
+          <tr><td class="num">7</td><td>Pi 子代理 extension</td><td><span class="tag danger">未开始</span></td><td>参考 dsh-subagent</td></tr>
+          <tr><td>R1</td><td>中断 Turn 自动续上</td><td><span class="tag ok">已合入</span> !260 <code>bc03d40</code></td><td>Pi、Claude Code、Codex 业务验收通过（<code>109c9a5</code>、<code>11fed16</code>）</td></tr>
+          <tr><td>R2</td><td>MR-1 handoff 存储</td><td><span class="tag ok">已合入</span> !250 <code>8a18181</code></td><td>只有构件，未接入路径</td></tr>
+          <tr><td>R3</td><td>MR-2 失败、Stop、drain 保留 context</td><td><span class="tag ok">已合入</span> !257 → !260</td><td>Multica 上 Stop 和 drain 后下一轮能答出被打断那一轮的口令</td></tr>
+          <tr><td>R3.1</td><td>!261 Stop 残留命令、两类 recovery 记录</td><td><span class="tag warn">MR 已开</span> <code>5cc39c0</code></td><td>本地 check、build、65 个相关测试和 28 个真实二进制测试通过。线上（发布单 3059478）：codex <code>stopcmd</code> 后两个 Pod 的 <code>sleep</code> 进程数为 0；pi、claude-code、codex 的 <code>stopctx</code> 都保留了被 Stop 的 Turn，native session 不变，checkpoint 前进</td></tr>
+          <tr><td>R4</td><td>MR-3 Turn 前重建</td><td><span class="tag warn">已发布，重建路径未线上验收</span></td><td>MR !264，<code>97cbe9a</code>（含 <code>1c735ac</code> 和 Claude Code 错误映射），叠在 !261 上。check、build、chat-manager 17 个用例通过；全量 <code>npm test</code> 在 <code>1c735ac</code> 上 694/695 通过，0 失败。Nyx 构建 3173750，Caster 发布单 3059478，两个 Pod 都是 <code>97cbe9a</code>。重建路径需要原生 context 缺失才触发，线上无法构造，只有本地测试。97cbe9a 上没有重跑全量 <code>npm test</code></td></tr>
+          <tr><td>R5</td><td>MR-4 Turn 中重建重跑、循环保护</td><td><span class="tag danger">未开始</span></td><td>—</td></tr>
+          <tr><td>—</td><td>真实双用户隔离</td><td>—</td><td><span class="tag danger">未验收</span> 开放给普通用户前必须实测</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>!261 线上核心 checklist</h3>
+    <ul class="points">
+      <li>已通过：两个 Pod 的 <code>/chat</code> 都包含 <code>97cbe9a</code>，<code>/readyz</code> 返回 200。</li>
+      <li>已通过：Codex <code>stopcmd</code>，Stop 后两个 Pod 上都找不到那条 <code>sleep</code>，被 Stop 的 Turn 留在 context。</li>
+      <li>已通过：pi、claude-code、codex 的 <code>stopctx</code>。claude-code 的第 1 轮仍报 <code>native_incomplete</code>：中转站返回 HTTP 400 且文本为 "You have reached the limit"，这是限流，但状态码是 400，现有映射不识别。!266 已按 errorDetail 文本映射，已合入并上线，线上未验收。</li>
+    </ul>
+
+    <div class="callout">
+      <p><strong>当前线上版本。</strong>两个 Pod 的 <code>/chat</code> 都是 <code>6b1b445</code>，<code>/readyz</code> 200，Caster 显示 2/2 Healthy。它包含 !266（<code>713f50f</code>，400 限流文本映射成 <code>native_model_rate_limited</code>），但映射没有线上验收。重跑 claude-code 用例，第一次 280 秒无输出被超时杀掉（原因不明），第二次三轮都通过且第 1 轮成功。中转站此时不限流，映射没被触发，只有本地测试覆盖。Paladin 配置没有逐项对比。</p>
+    </div>
+  </section>
+
+  <section id="merged">
+    <h2>已合入</h2>
+    <hr class="rule">
+    <p class="lede">以 main <code>bc03d40</code> 为基线，用 <code>git merge-base --is-ancestor</code> 核对过。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>MR</th><th>合并提交</th><th>内容</th><th>日期</th></tr></thead>
+        <tbody>
+          <tr><td>!225</td><td><code>047e0f2</code></td><td>Pi Session 被踢走后恢复</td><td>11-27</td></tr>
+          <tr><td>!229</td><td><code>c85b441</code></td><td>Claude Code 常驻 <code>query()</code></td><td>11-27</td></tr>
+          <tr><td>!232</td><td><code>fb5f77e</code></td><td>Codex 常驻 app-server</td><td>11-28</td></tr>
+          <tr><td>!233</td><td><code>549b810</code></td><td>共享 Rook prompt、Turn 开始事件</td><td>11-28</td></tr>
+          <tr><td>!236</td><td><code>5b98beb</code></td><td><code>release:record</code> retag 版本传源码提交</td><td>11-28</td></tr>
+          <tr><td>!238</td><td><code>79826bc</code></td><td>Codex 模型流 120 秒空闲上限</td><td>11-28</td></tr>
+          <tr><td>!240</td><td><code>9c1212e</code></td><td><code>5b98beb</code> 发布记录</td><td>11-28</td></tr>
+          <tr><td>!242</td><td><code>c2163db</code></td><td>响应头等待上限、原生错误写进 <code>errorDetail</code></td><td>11-28</td></tr>
+          <tr><td>!248</td><td><code>ba52eef</code></td><td>Codex 和 Claude Code 原生子代理</td><td>11-28</td></tr>
+          <tr><td>!243</td><td><code>3ba4a75</code></td><td>Codex 响应头卡住时重连、转发只连配置的 Provider</td><td>11-29</td></tr>
+          <tr><td>!250</td><td><code>8a18181</code></td><td>handoff 存储（MR-1）</td><td>11-29</td></tr>
+          <tr><td>!251</td><td><code>bb6ac51</code></td><td>部署环境启用托管 skill 目录</td><td>11-29</td></tr>
+          <tr><td>!252</td><td><code>a312056</code></td><td>智能体凭据 ADR、Claude Code 和 Codex 智能体验收记录</td><td>11-29</td></tr>
+          <tr><td>!200</td><td><code>8ec9f7a</code></td><td>Runtime 关闭和 Queue 相关测试</td><td>11-29</td></tr>
+          <tr><td>!260</td><td><code>bc03d40</code></td><td>中断 Turn 自动续上；含 !257 保留 context；Pi 原提示标记修复</td><td>11-29</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <details class="fold">
+      <summary>同期合入、但不属于这份方案</summary>
+      <p>!227 <code>5187486</code> Chat 修复；!237 <code>c57260d</code> 自动化定时器健康；!211 <code>0cc8d8d</code> Run 上限；!246 <code>2666402</code> SuperAgent inbox；!249 <code>f1fe2d9</code> Kanban review 恢复；<code>1c51abc</code>、<code>086e641</code> Kanban 审查；<code>1b16c03</code> Bot inbox 死锁重试；<code>b60824f</code> owner Provider 测试；<code>25886b9</code> 状态设计约定。</p>
+    </details>
+
+    <h3>未合入</h3>
+    <ul class="points">
+      <li><strong>!261</strong> <code>release_fix/native-stop-followup-20261129</code>，head <code>5cc39c0</code>。线上核心 checklist 已通过，等用户合入。</li>
+      <li><strong>默认 skill 绑定</strong> <code>/code/b/rook</code> 的 <code>release_fix/runtime-tools-20261126</code> 本地提交 <code>057c530</code>，远端分支停在更早的提交。这个工作区属于另一个 session。</li>
+      <li><strong><code>release_fix/agents-primary-nav-20261127</code></strong> 仍不在 main 历史里。</li>
+    </ul>
+  </section>
+
+  <section id="next">
+    <h2>下一步</h2>
+    <hr class="rule">
+    <p class="lede">第 1 项是当前工作，第 2–4 项按顺序做。</p>
+    <ul class="points">
+      <li><strong>验收 !266 的限流映射。</strong>重跑 claude-code 用例，看限流时错误码是否为 <code>native_model_rate_limited</code>；中转站不限流时无法在线上触发。</li>
+      <li><strong>第一批（今晚）。</strong>Claude Code 错误映射到 <code>native_model_*</code>；认证失败只在 Run 里报错（自定义 Provider 保存时已逐个探测模型，认证失败的存不进去）；MR-3 和错误映射已推送为 !264，已和 !261 打成一个镜像发布并通过线上核心 checklist。</li>
+      <li><strong>MR-4。</strong>Turn 中途重建重跑，加循环保护。</li>
+      <li><strong>第 5–7 步。</strong>执行边界按 <code>tools</code> 拦截连接器操作；设置页显示 SSO 状态；Pi 子代理 extension。</li>
+      <li><strong>横切收尾。</strong>真实双用户隔离验收；Claude Code 限流错误映射到 <code>native_model_rate_limited</code>；已删除 Session 的 worker 和 app-server 退出；Codex 每用户一个 app-server。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>需要你决定或注意</h2>
+    <hr class="rule">
+    <ul class="points">
+      <li><strong>双用户隔离。</strong>工具放开后，执行 UID 是唯一边界。Claude Code 和 Codex 现在只在选择器上对普通用户置灰，开放前必须实测。</li>
+      <li><strong>默认 skill 绑定。</strong><code>057c530</code> 在另一个 session 的工作区里没有推送。已核对 !251 没有覆盖：main 上 Claude Code 和 Codex 没有显式 skill 时不绑定 magpie-mode。需要那个 session 推送并开 MR。</li>
+      <li><strong>冻结文档。</strong>已核对，仍不一致。<code>TODO.md</code> 第 3b 步把「空闲 30 分钟冻结」列为目标，代码仍按空闲 worker 数量踢走（<code>maxIdleWorkers</code>，<code>src/chat/isolated.ts:599</code>）。</li>
+    </ul>
+  </section>
+
+  <details class="fold">
+    <summary>来源与证据附录</summary>
+    <p>Git：main <code>bc03d40</code>（2026-11-29 16:31 +0800），合并提交和 MR 号来自 <code>git log</code>，祖先关系逐个核对。</p>
+    <p>线上：<code>deployment.md</code> 的 Multica <code>41f2fa5</code>、<code>81e51ca</code>、<code>109c9a5</code>、<code>11fed16</code> 记录；2026-11-29 从一个 Pod 的 <code>/chat</code> 打包读到 <code>11fed16</code>。</p>
+    <p>Scratch（<code>.scratch/superagent-20261125/</code>）：<code>runtime-sm/handoff-design.md</code>、<code>verify-257/RESULT.md</code>、<code>codex-stop-hang.todo.md</code>、<code>session-plan-20261127.md</code>。</p>
+    <p>v1：<code>reports/rook-session-plan-status</code>（2026-11-28 17:35，基线 <code>c57260d</code>）。</p>
+  </details>
+
+  <footer>Sources: git log main <code>bc03d40</code>、deployment.md、.scratch 进度文档、Multica Pod 实测 — generated 2026-11-29 晚 +0800</footer>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
