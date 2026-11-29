@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="pele pele-state" viewBox="0 0 713 769" width="713" height="769" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_tw:var(--pele-title-weight,bold);--_fm:var(--pele-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="state"><style>
+.pele {
+  --pele-bg: #ffffff;
+  --pele-fg: #1c1c1c;
+  --pele-muted: #656565;
+  --pele-line: #808080;
+  --pele-surface: #fcfcfc;
+  --pele-surface-alt: #f1f1f1;
+  --pele-border: #c9c9c9;
+}
+.pele .blue rect { fill: #c3e0ff; }
+.pele .orange rect { fill: #f0d3bf; }
+.pele .purple rect { fill: #e3d5ff; }
+.pele .yellow rect { fill: #f0dcbf; }
+.pele .teal rect { fill: #bfe3df; }
+.pele .tan rect { fill: #e5d9ce; }
+.pele .pink rect { fill: #ffcbe6; }
+.pele .breaks rect {
+  fill: #ffecee !important;
+  stroke: #e72e3b !important;
+  stroke-width: 2.5px !important;
+}
+.pele .breaks text {
+  fill: #cd2834 !important;
+}
+.pele .mayBreak rect {
+  fill: #fff3e6 !important;
+  stroke: #e8730c !important;
+  stroke-width: 2.5px !important;
+}
+.pele .mayBreak text {
+  fill: #b85a06 !important;
+}
+.pele .bugPath rect {
+  stroke: #1680f3 !important;
+  stroke-width: 2.5px !important;
+}
+.pele .repeats rect {
+  stroke: #9b35d6 !important;
+  stroke-width: 2.5px !important;
+  stroke-dasharray: 6 3;
+}
+@media (prefers-color-scheme: dark) {
+  .pele {
+    --pele-bg: #1f1f1f;
+    --pele-fg: #f5f5f5;
+    --pele-muted: #acacac;
+    --pele-line: #939393;
+    --pele-surface: #121212;
+    --pele-surface-alt: #2c2c2c;
+    --pele-border: #4e4e4e;
+  }
+  .pele .blue rect { fill: #1b3857; }
+  .pele .orange rect { fill: #573117; }
+  .pele .purple rect { fill: #3c2e57; }
+  .pele .yellow rect { fill: #573d17; }
+  .pele .teal rect { fill: #174641; }
+  .pele .tan rect { fill: #3d3127; }
+  .pele .pink rect { fill: #57233e; }
+  .pele .breaks rect {
+    fill: #2e2021 !important;
+    stroke: #cf2b35 !important;
+  }
+  .pele .breaks text {
+    fill: #ff6463 !important;
+  }
+  .pele .mayBreak rect {
+    fill: #2e2619 !important;
+    stroke: #d0700f !important;
+  }
+  .pele .mayBreak text {
+    fill: #ffa257 !important;
+  }
+  .pele .bugPath rect {
+    stroke: #116dd2 !important;
+  }
+  .pele .repeats rect {
+    stroke: #9a3fcf !important;
+  }
+}
+</style><text class="pele-title" font-weight="var(--_tw)" text-anchor="middle" xml:space="preserve"><tspan x="356.5" y="25.6">event inbox 与 Run</tspan></text><g transform="translate(0,36)"><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge pele-transition" data-id="edge0"><path d="M127,22L127,59"/><path class="pele-marker" d="M127,66L123.64,58L130.36,58Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge1"><path d="M119,110C119,119.25 63,119.25 63,128.5L63,172"/><path class="pele-marker" d="M63,179L59.64,171L66.36,171Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge2"><path d="M135,110C135,119.25 191,119.25 191,128.5L191,172"/><path class="pele-marker" d="M191,179L187.64,171L194.36,171Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge3"><path d="M183,223C183,257.5 96.28,257.5 96.28,292L96.28,562C96.28,614.75 160.9,614.75 160.9,667.5L160.9,673.5"/><path class="pele-marker" d="M160.9,680.5L157.54,672.5L164.26,672.5Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge4"><path d="M199,223C199,232.25 339.78,232.25 339.78,241.5L339.78,285"/><path class="pele-marker" d="M339.78,292L336.42,284L343.14,284Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge5"><path d="M305.78,336L305.78,348.31C305.78,356.28 194.28,356.28 194.28,364.25L194.28,562C194.28,614.75 176.9,614.75 176.9,667.5L176.9,673.5"/><path class="pele-marker" d="M176.9,680.5L173.54,672.5L180.26,672.5Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge6"><path d="M321.78,336L321.78,345.63C321.78,351.81 295.78,351.81 295.78,358L295.78,383C295.78,388.63 363.5,388.63 363.5,394.25L363.5,398"/><path class="pele-marker" d="M363.5,405L360.14,397L366.86,397Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge7"><path d="M353.78,336L353.78,348.31C353.78,353.63 544.67,358.93 544.67,364.25L544.67,511"/><path class="pele-marker" d="M544.67,518L541.31,510L548.03,510Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge8"><path d="M363.5,449C363.5,461.38 293.28,461.38 293.28,473.75L293.28,562C293.28,614.75 192.9,614.75 192.9,667.5L192.9,673.5"/><path class="pele-marker" d="M192.9,680.5L189.54,672.5L196.26,672.5Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge9"><path d="M387.5,405L387.5,395.38C387.5,389.19 455.22,389.19 455.22,383L455.22,358C455.22,353.69 337.78,351.06 337.78,346.75L337.78,343"/><path class="pele-marker" d="M337.78,336L341.14,344L334.42,344Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge10"><path d="M497.21,562C497.21,579.36 470.26,590 426.3,590C382.34,590 355.39,605.2 355.39,630L355.39,655C355.39,660.26 208.9,663.62 208.9,668.88L208.9,673.5"/><path class="pele-marker" d="M208.9,680.5L205.54,672.5L212.26,672.5Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge11"><path d="M513.21,562C513.21,586.8 504.5,602 490.3,602C476.1,602 467.39,612.64 467.39,630L467.39,673.5"/><path class="pele-marker" d="M467.39,680.5L464.03,672.5L470.75,672.5Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge12"><path d="M529.21,562C529.21,596 621.39,596 621.39,630L621.39,673.5"/><path class="pele-marker" d="M621.39,680.5L618.03,672.5L624.75,672.5Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge13"><path d="M383.5,449L383.5,492.5C383.5,498.59 509.94,500.28 509.94,506.38L509.94,511"/><path class="pele-marker" d="M509.94,518L506.58,510L513.3,510Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="14"><g class="pele-edge-label" data-id="edge1"><rect x="10" y="130.5" width="106" height="21" rx="3" fill="var(--_bg)"/><text x="63" y="145.9" text-anchor="middle">验签或权限失败</text></g><g class="pele-edge-label" data-id="edge2"><rect x="145" y="130.5" width="92" height="21" rx="3" fill="var(--_bg)"/><text x="191" y="145.9" text-anchor="middle">持久化并签收</text></g><g class="pele-edge-label" data-id="edge3"><rect x="57.28" y="416.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="96.28" y="431.9" text-anchor="middle">停止或撤权</text></g><g class="pele-edge-label" data-id="edge4"><rect x="300.78" y="243.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="339.78" y="258.9" text-anchor="middle">领取处理权</text></g><g class="pele-edge-label" data-id="edge5"><rect x="155.28" y="416.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="194.28" y="431.9" text-anchor="middle">停止或撤权</text></g><g class="pele-edge-label" data-id="edge6"><rect x="235.78" y="360" width="120" height="21" rx="3" fill="var(--_bg)"/><text x="295.78" y="375.4" text-anchor="middle">处理权到期后接手</text></g><g class="pele-edge-label" data-id="edge7"><rect x="469.89" y="416.5" width="149.57" height="21" rx="3" fill="var(--_bg)"/><text x="544.67" y="431.9" text-anchor="middle">以当前处理权受理 Run</text></g><g class="pele-edge-label" data-id="edge8"><rect x="254.28" y="529.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="293.28" y="544.9" text-anchor="middle">停止或撤权</text></g><g class="pele-edge-label" data-id="edge9"><rect x="375.78" y="360" width="158.89" height="21" rx="3" fill="var(--_bg)"/><text x="455.22" y="375.4" text-anchor="middle">新 Worker 接手同一请求</text></g><g class="pele-edge-label" data-id="edge10"><rect x="316.39" y="632" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="355.39" y="647.4" text-anchor="middle">停止或撤权</text></g><g class="pele-edge-label" data-id="edge11"><rect x="414.39" y="632" width="106" height="21" rx="3" fill="var(--_bg)"/><text x="467.39" y="647.4" text-anchor="middle">结算结果并结束</text></g><g class="pele-edge-label" data-id="edge12"><rect x="540.39" y="632" width="162" height="21" rx="3" fill="var(--_bg)"/><text x="621.39" y="647.4" text-anchor="middle">记录失败及副作用待核对</text></g><g class="pele-edge-label" data-id="edge13"><rect x="308.72" y="469.5" width="149.57" height="21" rx="3" fill="var(--_bg)"/><text x="383.5" y="484.9" text-anchor="middle">以当前处理权受理 Run</text></g></g><g class="pele-nodes"><g class="pele-node pele-state" data-id="s0" transform="translate(127,88)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">未签收</text></g><g class="pele-node pele-state" data-id="s1" transform="translate(63,201)"><rect x="-48" y="-22" width="96" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">拒绝签收</text></g><g class="pele-node pele-state" data-id="s2" transform="translate(191,201)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">待领取</text></g><g class="pele-node pele-state" data-id="s3" transform="translate(181.78,702.5)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">已取消</text></g><g class="pele-node pele-state" data-id="s4" transform="translate(339.78,314)"><rect x="-56" y="-22" width="112" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">持有处理权</text></g><g class="pele-node pele-state" data-id="s5" transform="translate(375.5,427)"><rect x="-64" y="-22" width="128" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">旧处理权失效</text></g><g class="pele-node pele-state" data-id="s6" transform="translate(514.84,540)"><rect x="-56.9" y="-22" width="113.79" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">Run 已受理</text></g><g class="pele-node pele-state" data-id="s7" transform="translate(467.39,702.5)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">已结算</text></g><g class="pele-node pele-state" data-id="s8" transform="translate(621.39,702.5)"><rect x="-48" y="-22" width="96" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">执行失败</text></g><g class="pele-node pele-state-start" data-id="root_start" transform="translate(127,15)"><circle r="7" fill="var(--_l)"/></g></g></g></svg>

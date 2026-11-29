@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="pele pele-state" viewBox="0 0 689 652" width="689" height="652" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_tw:var(--pele-title-weight,bold);--_fm:var(--pele-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="state"><style>
+.pele {
+  --pele-bg: #ffffff;
+  --pele-fg: #1c1c1c;
+  --pele-muted: #656565;
+  --pele-line: #808080;
+  --pele-surface: #fcfcfc;
+  --pele-surface-alt: #f1f1f1;
+  --pele-border: #c9c9c9;
+}
+.pele .blue rect { fill: #c3e0ff; }
+.pele .orange rect { fill: #f0d3bf; }
+.pele .purple rect { fill: #e3d5ff; }
+.pele .yellow rect { fill: #f0dcbf; }
+.pele .teal rect { fill: #bfe3df; }
+.pele .tan rect { fill: #e5d9ce; }
+.pele .pink rect { fill: #ffcbe6; }
+.pele .breaks rect {
+  fill: #ffecee !important;
+  stroke: #e72e3b !important;
+  stroke-width: 2.5px !important;
+}
+.pele .breaks text {
+  fill: #cd2834 !important;
+}
+.pele .mayBreak rect {
+  fill: #fff3e6 !important;
+  stroke: #e8730c !important;
+  stroke-width: 2.5px !important;
+}
+.pele .mayBreak text {
+  fill: #b85a06 !important;
+}
+.pele .bugPath rect {
+  stroke: #1680f3 !important;
+  stroke-width: 2.5px !important;
+}
+.pele .repeats rect {
+  stroke: #9b35d6 !important;
+  stroke-width: 2.5px !important;
+  stroke-dasharray: 6 3;
+}
+@media (prefers-color-scheme: dark) {
+  .pele {
+    --pele-bg: #1f1f1f;
+    --pele-fg: #f5f5f5;
+    --pele-muted: #acacac;
+    --pele-line: #939393;
+    --pele-surface: #121212;
+    --pele-surface-alt: #2c2c2c;
+    --pele-border: #4e4e4e;
+  }
+  .pele .blue rect { fill: #1b3857; }
+  .pele .orange rect { fill: #573117; }
+  .pele .purple rect { fill: #3c2e57; }
+  .pele .yellow rect { fill: #573d17; }
+  .pele .teal rect { fill: #174641; }
+  .pele .tan rect { fill: #3d3127; }
+  .pele .pink rect { fill: #57233e; }
+  .pele .breaks rect {
+    fill: #2e2021 !important;
+    stroke: #cf2b35 !important;
+  }
+  .pele .breaks text {
+    fill: #ff6463 !important;
+  }
+  .pele .mayBreak rect {
+    fill: #2e2619 !important;
+    stroke: #d0700f !important;
+  }
+  .pele .mayBreak text {
+    fill: #ffa257 !important;
+  }
+  .pele .bugPath rect {
+    stroke: #116dd2 !important;
+  }
+  .pele .repeats rect {
+    stroke: #9a3fcf !important;
+  }
+}
+</style><text class="pele-title" font-weight="var(--_tw)" text-anchor="middle" xml:space="preserve"><tspan x="344.5" y="25.6">timer 到期与取消</tspan></text><g transform="translate(0,36)"><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge pele-transition" data-id="edge0"><path d="M258,22L258,59"/><path class="pele-marker" d="M258,66L254.64,58L261.36,58Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge1"><path d="M258,110L258,172"/><path class="pele-marker" d="M258,179L254.64,171L261.36,171Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge2"><path d="M266,223C266,232.25 381,232.25 381,241.5L381,285"/><path class="pele-marker" d="M381,292L377.64,284L384.36,284Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge3"><path d="M250,223C250,257.5 84,257.5 84,292L84,532.25C84,541.63 226,541.63 226,551L226,557"/><path class="pele-marker" d="M226,564L222.64,556L229.36,556Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge4"><path d="M389,336L389,364C389,387.13 410,387.13 410,410.25L410,532.25C410,541.5 258,541.75 258,551L258,557"/><path class="pele-marker" d="M258,564L254.64,556L261.36,556Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge5"><path d="M373,336L373,349C373,365.74 359.32,376 337,376C314.68,376 301,386.64 301,404L301,429C301,434.63 254,434.63 254,440.25L254,444"/><path class="pele-marker" d="M254,451L250.64,443L257.36,443Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge6"><path d="M405,336L405,348.25C405,358.02 440.25,364 497.75,364C555.26,364 590.5,379.2 590.5,404L590.5,444"/><path class="pele-marker" d="M590.5,451L587.14,443L593.86,443Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge7"><path d="M230,451L230,441.38C230,435.19 147,435.19 147,429L147,404C147,379.2 186.9,364 252,364C317.1,364 357,358.02 357,348.25L357,343"/><path class="pele-marker" d="M357,336L360.36,344L353.64,344Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge8"><path d="M242,495L242,557"/><path class="pele-marker" d="M242,564L238.64,556L245.36,556Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge9"><path d="M590.5,495L590.5,557"/><path class="pele-marker" d="M590.5,564L587.14,556L593.86,556Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="14"><g class="pele-edge-label" data-id="edge1"><rect x="184" y="130.5" width="148" height="21" rx="3" fill="var(--_bg)"/><text x="258" y="145.9" text-anchor="middle">登记一次性或周期计划</text></g><g class="pele-edge-label" data-id="edge2"><rect x="349" y="243.5" width="64" height="21" rx="3" fill="var(--_bg)"/><text x="381" y="258.9" text-anchor="middle">时点到期</text></g><g class="pele-edge-label" data-id="edge3"><rect x="10" y="303.5" width="148" height="21" rx="3" fill="var(--_bg)"/><text x="84" y="318.9" text-anchor="middle">取消、停用或版本失效</text></g><g class="pele-edge-label" data-id="edge4"><rect x="336" y="462.5" width="148" height="21" rx="3" fill="var(--_bg)"/><text x="410" y="477.9" text-anchor="middle">取消、停用或版本失效</text></g><g class="pele-edge-label" data-id="edge5"><rect x="220" y="406" width="162" height="21" rx="3" fill="var(--_bg)"/><text x="301" y="421.4" text-anchor="middle">暂不可入箱，保留原时点</text></g><g class="pele-edge-label" data-id="edge6"><rect x="502.5" y="406" width="176" height="21" rx="3" fill="var(--_bg)"/><text x="590.5" y="421.4" text-anchor="middle">入箱与推进计划同事务提交</text></g><g class="pele-edge-label" data-id="edge7"><rect x="94" y="406" width="106" height="21" rx="3" fill="var(--_bg)"/><text x="147" y="421.4" text-anchor="middle">按同一时点重试</text></g><g class="pele-edge-label" data-id="edge8"><rect x="168" y="515.5" width="148" height="21" rx="3" fill="var(--_bg)"/><text x="242" y="530.9" text-anchor="middle">取消、停用或版本失效</text></g><g class="pele-edge-label" data-id="edge9"><rect x="523.5" y="515.5" width="134" height="21" rx="3" fill="var(--_bg)"/><text x="590.5" y="530.9" text-anchor="middle">重启后按时点查回执</text></g></g><g class="pele-nodes"><g class="pele-node pele-state" data-id="s0" transform="translate(258,88)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">未设置</text></g><g class="pele-node pele-state" data-id="s1" transform="translate(258,201)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">已排期</text></g><g class="pele-node pele-state" data-id="s2" transform="translate(381,314)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">待投递</text></g><g class="pele-node pele-state" data-id="s3" transform="translate(242,586)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">已取消</text></g><g class="pele-node pele-state" data-id="s4" transform="translate(242,473)"><rect x="-64" y="-22" width="128" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">保留到期时点</text></g><g class="pele-node pele-state" data-id="s5" transform="translate(590.5,473)"><rect x="-56" y="-22" width="112" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">时点已结算</text></g><g class="pele-node pele-state" data-id="s6" transform="translate(590.5,586)"><rect x="-64" y="-22" width="128" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">原回执已确认</text></g><g class="pele-node pele-state-start" data-id="root_start" transform="translate(258,15)"><circle r="7" fill="var(--_l)"/></g></g></g></svg>
