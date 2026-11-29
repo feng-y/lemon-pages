@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>!257 合入评估</title>
+<style>
+/* ============================================================================
+   report-html baseline
+   整段内联进报告的 <style>。不要 <link>，不要 @import，不要 web font。
+   ========================================================================= */
+
+:root {
+  color-scheme: light;
+
+  /* 纸感暖底 + 墨色文字；不要用纯白底配冷灰，长文阅读会发涩 */
+  --ground: #FAF8F4;
+  --surface: #FFFFFF;
+  --ink: #1B1C1A;
+  --ink-strong: #0E0F0E;
+  --muted: #6B6E6A;
+  --faint: #9A9C97;
+  --line: #E5E1D8;
+  --line-soft: #F0EDE6;
+
+  --accent: #0F6E75;
+  --accent-strong: #0A5257;
+  --accent-tint: #E2EFEF;
+
+  /* 多序列图：每条序列一个色相。
+     不要用同一色相的三档明度——1.8px 的细线上分不出来，等于没区分。 */
+  --series-1: #0F6E75;  /* 青 */
+  --series-2: #4A5BA8;  /* 靛 */
+  --series-3: #4B5563;  /* 中性灰：参考序列走灰；琥珀与 --warn 同族，会被读成告警 */
+  --series-4: #8C4A7A;  /* 紫 */
+
+  --ok: #2E7D4E;      --ok-tint: #E6F1E9;
+  --warn: #A9700F;    --warn-tint: #F8F0DE;
+  --danger: #B03A2E;  --danger-tint: #F9E8E5;
+
+  /* 事件窗高亮带（图内时间范围标记），不是状态色 */
+  --band: #FBF0D8;
+
+  --code-bg: #F1EEE7;
+
+  /* 只用系统字体栈。标题走 sans：中文 serif 回退（SimSun/Songti）在多数
+     环境里会明显掉档，英文 serif 标题搬到中文报告上不成立。
+     serif 只留给大号数字。 */
+  --serif: ui-serif, Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+          "Liberation Mono", monospace;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --border: 1.5px solid var(--line);
+  --measure: 880px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #141614;
+    --surface: #1C1F1D;
+    --ink: #E6E8E4;
+    --ink-strong: #F5F7F3;
+    --muted: #9BA09A;
+    --faint: #767B75;
+    --line: #2B302C;
+    --line-soft: #232823;
+    --accent: #5FC6CC;
+    --accent-strong: #8AD9DE;
+    --accent-tint: #12312F;
+    --ok: #6FCB96;     --ok-tint: #16301F;
+    --warn: #E0AC55;   --warn-tint: #33280F;
+    --danger: #E88A7D; --danger-tint: #3A1D19;
+    --code-bg: #232823;
+    --band: #33280F;
+    --series-1: #5FC6CC; --series-2: #9AA9E8;
+    --series-3: #9BA3AF; --series-4: #D79AC4;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #141614;
+  --surface: #1C1F1D;
+  --ink: #E6E8E4;
+  --ink-strong: #F5F7F3;
+  --muted: #9BA09A;
+  --faint: #767B75;
+  --line: #2B302C;
+  --line-soft: #232823;
+  --accent: #5FC6CC;
+  --accent-strong: #8AD9DE;
+  --accent-tint: #12312F;
+  --ok: #6FCB96;     --ok-tint: #16301F;
+  --warn: #E0AC55;   --warn-tint: #33280F;
+  --danger: #E88A7D; --danger-tint: #3A1D19;
+  --code-bg: #232823;
+  --band: #33280F;
+  --series-1: #5FC6CC; --series-2: #9AA9E8;
+  --series-3: #9BA3AF; --series-4: #D79AC4;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 56px 24px 120px;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 15px/1.75 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+main { max-width: var(--measure); margin: 0 auto; }
+
+a { color: var(--accent-strong); text-underline-offset: 3px; }
+
+code, kbd, samp {
+  font-family: var(--mono);
+  font-size: .88em;
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: .12em .38em;
+}
+
+/* ---------- header ---------- */
+header { margin-bottom: 36px; }
+.head-top {
+  display: flex; align-items: baseline; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 8px;
+}
+h1 {
+  margin: 0;
+  font-size: 30px; font-weight: 650;
+  letter-spacing: -.015em; line-height: 1.3;
+  color: var(--ink-strong);
+}
+.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+.subtitle code { font-size: 13px; }
+
+/* 明示读者这不是手写文档；按需改文案或删掉 */
+.pill-auto {
+  flex: none;
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  border: var(--border); border-radius: 999px;
+  padding: 5px 11px; white-space: nowrap;
+}
+
+/* ---------- TL;DR ---------- */
+/* 结论先说完。不要用「本文档介绍…」开头。 */
+.tldr {
+  background: var(--surface);
+  border: var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 18px 22px 16px;
+  margin-bottom: 44px;
+}
+.tldr-label {
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .1em;
+  color: var(--accent); margin-bottom: 8px;
+}
+.tldr p { margin: 0; font-size: 15.5px; color: var(--ink-strong); }
+.tldr p + p { margin-top: 10px; }
+
+/* ---------- sections ---------- */
+section { margin-bottom: 52px; }
+h2 {
+  margin: 0 0 6px;
+  font-size: 21px; font-weight: 650;
+  letter-spacing: -.01em; color: var(--ink-strong);
+}
+hr.rule { border: none; border-top: 1px solid var(--line); margin: 0 0 22px; }
+h3 {
+  margin: 26px 0 8px;
+  font-size: 15px; font-weight: 650; color: var(--ink-strong);
+}
+p { margin: 0 0 12px; }
+.lede { color: var(--muted); font-size: 14px; margin: -2px 0 18px; }
+
+/* ---------- 指标带 ---------- */
+.stats {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.stat {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 18px 20px 16px;
+}
+.stat.mark-warn   { border-left: 4px solid var(--warn);   padding-left: 17px; }
+.stat.mark-danger { border-left: 4px solid var(--danger); padding-left: 17px; }
+.stat.mark-ok     { border-left: 4px solid var(--ok);     padding-left: 17px; }
+.stat-num {
+  font-family: var(--serif); font-size: 38px; font-weight: 500;
+  line-height: 1; color: var(--ink-strong); margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-num .unit { font-size: 18px; margin-left: 3px; color: var(--muted); }
+.stat-label {
+  font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted);
+}
+.stat-note { font-family: var(--mono); font-size: 11.5px; margin-top: 7px; color: var(--muted); }
+.stat-note.up   { color: var(--ok); }
+.stat-note.down { color: var(--danger); }
+
+/* ---------- 要点 ---------- */
+.points { list-style: none; margin: 0; padding: 0; }
+.points li {
+  position: relative; padding: 0 0 14px 26px; color: var(--ink);
+}
+.points li::before {
+  content: ""; position: absolute; left: 6px; top: 9px;
+  width: 7px; height: 7px; border-radius: 2px; background: var(--accent);
+}
+.points li strong { color: var(--ink-strong); font-weight: 650; }
+
+/* ---------- 表格 ---------- */
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+thead th {
+  text-align: left; font-size: 11px; font-weight: 650;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  padding: 11px 16px; border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+tbody td {
+  padding: 12px 16px; font-size: 14px;
+  border-bottom: 1px solid var(--line-soft); vertical-align: top;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--ground); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; }
+
+/* ---------- 时间线 ---------- */
+.timeline { position: relative; margin: 0 0 0 4px; padding-left: 26px; border-left: 1.5px solid var(--line); }
+.tl-entry { position: relative; padding: 0 0 20px; }
+.tl-entry:last-child { padding-bottom: 0; }
+.tl-entry::before {
+  content: ""; position: absolute; left: -32.5px; top: 7px;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--line); border: 2px solid var(--ground);
+}
+.tl-entry.is-impact::before   { background: var(--danger); }
+.tl-entry.is-mitigated::before{ background: var(--ok); }
+.tl-entry.is-decision::before { background: var(--accent); }
+.tl-time {
+  display: block; font-family: var(--mono); font-size: 12px;
+  color: var(--muted); margin-bottom: 3px;
+}
+.tl-body { font-size: 14.5px; }
+
+/* ---------- 风险点 ---------- */
+.risk { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.risk::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.risk.low::before    { background: var(--ok); }
+.risk.medium::before { background: var(--warn); }
+.risk.high::before   { background: var(--danger); }
+
+/* ---------- 状态标签 ---------- */
+.tag {
+  display: inline-block; font-size: 11.5px; font-weight: 600;
+  padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+}
+.tag.ok      { color: var(--ok);     background: var(--ok-tint); }
+.tag.warn    { color: var(--warn);   background: var(--warn-tint); }
+.tag.danger  { color: var(--danger); background: var(--danger-tint); }
+.tag.neutral { color: var(--muted);  background: var(--line-soft); }
+.tag.accent  { color: var(--accent-strong); background: var(--accent-tint); }
+
+/* ---------- 提示块 ---------- */
+.callout {
+  border-radius: var(--radius); padding: 16px 20px;
+  background: var(--line-soft); font-size: 14.5px;
+}
+.callout.warn   { background: var(--warn-tint);   color: var(--ink-strong); }
+.callout.danger { background: var(--danger-tint); color: var(--ink-strong); }
+.callout.ok     { background: var(--ok-tint);     color: var(--ink-strong); }
+.callout p:last-child { margin-bottom: 0; }
+.callout-title { font-weight: 650; color: var(--ink-strong); margin-bottom: 5px; }
+
+/* ---------- 图标 ---------- */
+/* Lucide 的描边参数收在这里，片段只留 viewBox 和图形；颜色跟随父元素文字色 */
+.icon {
+  width: 1em; height: 1em; vertical-align: -0.125em; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- 图 ---------- */
+figure { margin: 0 0 18px; }
+.chart {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 20px 22px 14px;
+}
+.chart svg { display: block; width: 100%; height: auto; }
+/* 宽图（viewBox 横向超过 ~800 单位）：窄屏让它横向滚动，别缩到字看不清 */
+.chart.wide { overflow-x: auto; }
+.chart.wide svg { min-width: 680px; }
+figcaption { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+/* caption 要说出结论，不要写「上图为…」 */
+
+/* ---------- 代码块 ---------- */
+pre {
+  margin: 0 0 16px; padding: 14px 16px;
+  background: var(--code-bg); border-radius: var(--radius-sm);
+  overflow-x: auto; font-size: 13px; line-height: 1.6;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+
+/* ---------- 折叠块 ---------- */
+/* 证据附录、查询明细、原始数据、identity 放这里。
+   读者只读完一百行，摊在正文里的附录等于没有。 */
+.fold {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 14px 18px; margin-bottom: 12px;
+}
+.fold > summary {
+  cursor: pointer; font-weight: 650; font-size: 14px;
+  color: var(--ink-strong);
+}
+.fold > summary:hover { color: var(--accent-strong); }
+.fold[open] > summary { margin-bottom: 10px; }
+.fold .fold-body { font-size: 14px; color: var(--muted); }
+.fold .fold-body > :last-child { margin-bottom: 0; }
+
+/* ---------- 锚点 TOC（可选，长报告才用） ---------- */
+/* 断点要放得下 main(880) + 两侧留白 + TOC(160)。1180px 时 TOC 会压到正文，
+   header 右上角的 pill-auto 首当其冲，所以抬到 1320px。 */
+.toc { display: none; }
+@media (min-width: 1320px) {
+  .toc {
+    display: block; position: fixed; top: 72px;
+    right: max(24px, calc(50vw - var(--measure) / 2 - 190px));
+    width: 160px; font-size: 13px;
+  }
+  .toc-title {
+    font-family: var(--mono); font-size: 10px;
+    text-transform: uppercase; letter-spacing: .1em;
+    color: var(--faint); margin-bottom: 10px;
+  }
+  .toc a {
+    display: block; color: var(--muted); text-decoration: none;
+    padding: 5px 0 5px 12px; border-left: 1.5px solid var(--line);
+    line-height: 1.35;
+  }
+  .toc a:hover { color: var(--ink-strong); border-left-color: var(--accent); }
+}
+
+/* ---------- footer ---------- */
+footer {
+  margin-top: 60px; padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono); font-size: 12px; color: var(--faint);
+  line-height: 1.7;
+}
+
+@media (max-width: 640px) {
+  body { padding: 32px 18px 72px; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 19px; }
+  .stat-num { font-size: 32px; }
+  section { margin-bottom: 40px; }
+}
+
+</style>
+</head>
+<body>
+<nav class="toc">
+  <div class="toc-title">On this page</div>
+  <a href="#tldr">TL;DR</a>
+  <a href="#findings">审查发现</a>
+  <a href="#ok">核对无问题的点</a>
+  <a href="#evidence">验收证据</a>
+  <a href="#decide">需要决定</a>
+</nav>
+
+<main>
+
+  <header>
+    <div class="head-top">
+      <h1>!257 合入评估</h1>
+      <span class="tag accent">待合入</span>
+    </div>
+    <p class="subtitle">MR !257：失败、Stop 或 drain 打断的 Turn 保留原生 context 和常驻进程。head c6b3280，基于 main 8ec9f7a，合并无冲突。两个独立 reviewer 加 Multica 验收。</p>
+  </header>
+
+  <div class="tldr" id="tldr">
+    <div class="tldr-label">TL;DR</div>
+    <p>建议现在合入，同时开一个后续 MR 处理两项 should-fix。两个独立 reviewer 都没有找到 blocker，成功路径零开销逐行核实过。唯一的回退是 Codex 在命令执行中被 Stop 后，命令继续在后台跑。Codex 目前只有管理员能选，而且包含 !257 的 turn-resend 镜像已经在 Multica 上运行，所以合入 main 不改变线上状态。</p>
+  </div>
+
+  <section>
+    <div class="stats">
+      <div class="stat mark-ok">
+        <div class="stat-num">0</div>
+        <div class="stat-label">blocker</div>
+        <div class="stat-note">两个 reviewer 结论都是 merge with follow-ups</div>
+      </div>
+      <div class="stat mark-warn">
+        <div class="stat-num">2</div>
+        <div class="stat-label">should-fix</div>
+        <div class="stat-note">1 项是回退，1 项是记录缺口</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">79<span class="unit">/79</span></div>
+        <div class="stat-label">改动的 6 个测试文件</div>
+        <div class="stat-note">reviewer B 在私有 MySQL 加锁定版本的 Claude Code、Codex 上跑通</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">3<span class="unit">×2</span></div>
+        <div class="stat-label">Runtime × Pod 的 Stop 验收</div>
+        <div class="stat-note">全部召回被 Stop 的 Turn；8ec9f7a 基线上 Codex 和 Claude Code 召回失败</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="findings">
+    <h2>审查发现</h2>
+    <hr class="rule">
+    <p class="lede">两个 reviewer 只拿到代码和产品意图，没有拿到作者的验收结论。下表去重合并，按严重程度排序。「核实」一列是作者对照代码的复核。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>#</th><th>级别</th><th>问题</th><th>谁发现</th><th>核实</th><th>建议</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1</td><td><span class="risk high">should-fix</span></td>
+            <td>Codex 在 <code>exec_command</code> 执行中被 Stop，app-server 被保留，命令继续在后台跑，直到 worker 被回收。base 会关掉 app-server，命令随进程结束。Web 上没有入口查看或结束这个命令。<code>codex-app-server.ts:491-502</code></td>
+            <td>B（<code>pgrep</code> 实测）</td>
+            <td>已核实。diff 把「非成功就关进程」改成了「<code>turn/completed</code> 到达就保留」。Codex 在 rollout 里也写了 running unified exec processes may still be running。这是回退，与直接用 Codex CLI 的行为一致。</td>
+            <td>后续 MR：Stop 时有命令在跑，先保存 rollout 再关 app-server。见「需要决定」。</td>
+          </tr>
+          <tr>
+            <td>2</td><td><span class="risk high">should-fix</span></td>
+            <td>失败或 Stop 的 Turn 在 bind 阶段失败（transcript 读不到、校验失败、含凭据、超限）时，跳过保存的原因只打 stderr，不写 MySQL。worker 的 stdio 被丢弃，这行日志也看不到。<code>native.ts:418</code>、<code>codex-app-server.ts:495</code>、<code>isolated.ts:134</code>、<code>store.ts:733</code></td>
+            <td>A、B</td>
+            <td>已核实。<code>finishRun</code> 拿不到 checkpoint，不写 <code>checkpoint_skipped</code>。不是回退，base 在这些情况下也不保存、不记录。不满足「恢复错误记录到 MySQL」。</td>
+            <td>后续 MR：worker 把跳过原因随结果交回，<code>finishRun</code> 写 recovery 记录。</td>
+          </tr>
+          <tr>
+            <td>3</td><td><span class="risk medium">follow-up</span></td>
+            <td>Run 被打断时，cancel 超时、续租失败、worker 退出这些失败路径设了 <code>failure</code>，<code>rook_chat_run_error_v1</code> 只记 <code>service_interrupted</code>，底层原因丢失。<code>isolated.ts:571</code>、<code>manager.ts:774</code></td>
+            <td>作者</td>
+            <td>读代码核实。与 #2 同一类记录缺口。</td>
+            <td>和 #2 一起做。</td>
+          </tr>
+          <tr>
+            <td>4</td><td><span class="risk medium">follow-up</span></td>
+            <td><code>checkpoint.save</code> 抛出非 <code>ChatError</code>（如连接错误）时事务回滚，Run 的原错误码和 <code>errorDetail</code> 被 <code>runtime_execution_failed</code> 覆盖。<code>store.ts:741</code></td>
+            <td>B</td>
+            <td>MR「已知限制」第 1 条已写。</td>
+            <td>保留为已知限制。</td>
+          </tr>
+          <tr>
+            <td>5</td><td><span class="risk medium">follow-up</span></td>
+            <td>因自身输入失败的 Turn（如单条 prompt 超限）现在也会保存，下一轮接着它可能继续失败。<code>buildHandoff</code> 在 <code>src</code> 里没有调用方。</td>
+            <td>A</td>
+            <td>MR「已知限制」第 4 条已写，由 MR-3（Turn 开始前重建）处理。</td>
+            <td>MR-3。</td>
+          </tr>
+          <tr>
+            <td>6</td><td><span class="risk medium">follow-up</span></td>
+            <td>Claude Code 判断失败或 Stop 的 Turn 可续时，不校验 <code>init.model</code> 和 <code>rook</code> MCP，有问题的常驻进程要多失败一轮才退役。<code>claude-code.ts:227</code></td>
+            <td>A</td>
+            <td>MR「已知限制」第 3 条已写。</td>
+            <td>保留为已知限制。</td>
+          </tr>
+          <tr>
+            <td>7</td><td><span class="risk low">follow-up</span></td>
+            <td>超时，或 Codex Stop 时还有子 thread 在跑，进程仍被关掉，这一轮 context 仍然丢失。</td>
+            <td>B</td>
+            <td>base 同样如此，<code>RUNTIME_CONTRACTS.md</code> 已写。不是回退。</td>
+            <td>不在本 MR 范围。</td>
+          </tr>
+          <tr>
+            <td>8</td><td><span class="risk low">nit</span></td>
+            <td><code>try</code> 分支保存失败会留下按内容寻址的 part 行，只占存储。<code>context.ts:423</code></td>
+            <td>A</td>
+            <td>不影响正确性。</td>
+            <td>不处理。</td>
+          </tr>
+          <tr>
+            <td>9</td><td><span class="risk low">nit</span></td>
+            <td>新增的 <code>chat-manager</code> 测试把 <code>src</code> 换回 8ec9f7a 照样通过；「回复刚结束就 Stop」的用例只打 diagnostic，不断言 <code>stopped</code>；<code>native-context.test.ts:84</code> 少一个空格。</td>
+            <td>A、B</td>
+            <td>B 实测了第一点。</td>
+            <td>后续 MR 顺手修。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="ok">
+    <h2>核对无问题的点</h2>
+    <hr class="rule">
+    <ul class="points">
+      <li><strong>成功路径零开销。</strong><code>checkpointDecision</code> 是纯函数，<code>save</code> 分支的 SQL 与 base 相同，<code>writeRecovery</code> 只在非成功路径执行。两个 reviewer 都逐行读过。</li>
+      <li><strong>常驻进程不会带着错误的 context 被复用。</strong>保存被跳过时，worker 的 <code>contextSha</code> 与 MySQL 不一致，下一轮关掉旧进程，从 MySQL 恢复。续租失败、cancel 超时、worker 崩溃都走 <code>failure</code>，不保存，也不保留进程。</li>
+      <li><strong>Claude Code 在 Stop 后的 transcript 成对。</strong>测试断言 Provider 收到的每个 <code>tool_use</code> 都有 <code>tool_result</code>，被踢走后从 MySQL 恢复也一样。「回复刚结束就 Stop」跑了 5 次，下一轮都正常。</li>
+      <li><strong>Pi 行为基本不变。</strong>只是保留 <code>active.checkpoint</code>，失败后下一轮少一次 MySQL 全量读。</li>
+      <li><strong><code>finishRun</code> 事务。</strong><code>try</code> 分支只吞 <code>ChatError</code>，MySQL 错误照常回滚。</li>
+    </ul>
+  </section>
+
+  <section id="evidence">
+    <h2>验收证据</h2>
+    <hr class="rule">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>路径</th><th>Codex</th><th>Claude Code</th><th>Pi</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Stop（Caster 3059147，两个 Pod 各一次）</td><td><span class="tag ok">通过</span></td><td><span class="tag ok">通过</span></td><td><span class="tag ok">通过</span></td></tr>
+          <tr><td>drain（Caster 3059162，同一镜像重发）</td><td><span class="tag ok">两个 Pod 通过</span></td><td><span class="tag ok">两个 Pod 通过</span></td><td><span class="tag warn">一个 Pod 通过</span>另一次模型没执行 sleep，不算样本</td></tr>
+          <tr><td>真实业务 drain（turn-resend 109c9a5，已合入 !257）</td><td>未单独核对</td><td><span class="tag ok">两个 Run 走 R3 续跑</span></td><td>另一个 session 正在验收</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>通过的判据：下一个 Turn 用同一个 native session，并且召回了被打断的 Turn 里记下的口令。drain 后，被打断的 Run 在 <code>rook_chat_run_error_v1</code> 各有一行，<code>rook_chat_run_content_v2</code> 没有 recovery 记录，这与代码一致。<code>checkpoint_skipped</code> 记录只有单元测试覆盖，线上两条路径都没有触发它。</p>
+  </section>
+
+  <section id="decide">
+    <h2>需要决定</h2>
+    <hr class="rule">
+    <div class="callout warn">
+      <div class="callout-title">Codex 在 Stop 时正在跑的命令怎么处理</div>
+      <p><strong>A（推荐）</strong>：Stop 时如果有命令在跑，先保存 rollout，再关掉 app-server。命令被结束，被 Stop 的 Turn 的 context 照样保留，下一轮从 MySQL 恢复。行为与 Claude Code 一致，代价只落在「Stop 时有命令在跑」的那一轮。</p>
+      <p><strong>B</strong>：保持现状，与直接用 Codex CLI 一致。命令在后台跑到结束，或者等 worker 被回收。Web 上看不到它，也结束不了它。</p>
+      <p><strong>C</strong>：先在 !257 里修完 A，再发布、验收、合入。比 A 多一轮发布和封网审批，线上状态不会因此更早改善，因为 turn-resend 镜像已经带着 !257 在跑。</p>
+    </div>
+    <div class="callout ok">
+      <div class="callout-title">合入时机</div>
+      <p>选 A 或 B 都可以现在合入 !257。#1、#2、#3 和测试 nit 放进同一个后续 MR，走同样的发布和验收。</p>
+    </div>
+  </section>
+
+  <footer>
+    Sources: git diff 8ec9f7a..c6b3280；两个独立 reviewer（opus、fable）的读码与测试；Caster 3059147、3059162；Multica 验收日志与 MySQL 只读查询 &nbsp;—&nbsp; generated 2026-11-29 15:40 CST
+  </footer>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
