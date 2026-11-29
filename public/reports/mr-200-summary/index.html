@@ -410,7 +410,7 @@ footer {
     <div class="tldr-label">TL;DR</div>
     <p>MR !200 把 Runtime 的三个事实拆开并在服务端准入。启动检查只写就绪，管理员开关写加密的 <code>runtime-enablement</code> 文档，执行器由部署决定。新建会话、发送、入队和 fork 都在事务内按三项校验，分别返回 <code>runtime_not_open</code>、<code>native_runtime_not_available</code>、<code>startup_dependencies_unavailable</code>。</p>
     <p>新增「启动依赖」页和 8 项启动检查，覆盖 DW CLI、ClawSec、系统 skill 来源和三个 Runtime 的 CLI。相对合并前的 <code>main</code>（<code>b60824f</code>），分支净变化 61 个文件、+2129/−667，55 个提交，其中 13 个是同步 <code>main</code> 的合并提交。</p>
-    <p>验证完成。两套全量测试 0 失败；Multica 实例上 claude-code 与 codex 真实对话均 <code>succeeded</code>。MR 于 2026-11-29 10:05:54（+08）合并为 <code>8ec9f7a</code>，远端源分支已删除。</p>
+    <p>验证完成。两套全量测试 0 失败；合并前在 Multica 实例的 <code>53d7884</code> 上通过验收。MR 于 2026-11-29 10:05:54（+08）合并为 <code>8ec9f7a</code>。合并后从 <code>8ec9f7a</code> 重新构建并上线（发布单 <code>3059049</code>），8 项启动检查全部通过，pi、claude-code、codex 三个 Runtime 的真实对话均 <code>succeeded</code>。</p>
   </div>
 
   <section>
@@ -575,6 +575,29 @@ footer {
         <p>第一次脚本跑 codex 返回 409 <code>configuration_conflict</code>。原因是 <code>createSession</code> 在同一事务里写 <code>session</code> 和 <code>user</code> 文档，会推进全局 revision。脚本开头只读一次 revision，第二条会话复用旧值被拒。脚本改为每次对话前重读 <code>/api/configuration</code>，重跑通过。这是脚本问题，不是产品问题。</p>
       </div>
     </details>
+
+    <h3>合并后验收（2026-11-29 11:11–11:30 +08）</h3>
+    <p>合并后用同一个提交重新构建并上线，确认合并后的 main 本身在实例上可用，而不是只验证了分支构建。</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>项目</th><th>结果</th><th>依据</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>镜像构建</td><td><span class="tag ok">3173559 成功</span></td><td>Nyx，源码 <code>8ec9f7a</code>，镜像 <code>8ec9f7a...-nyx</code></td></tr>
+          <tr><td>上线</td><td><span class="tag ok">3059049 finished</span></td><td>prod/sh001、rolling、2 副本，变更审批 <code>FLOWe414…</code> 已批准</td></tr>
+          <tr><td>线上提交</td><td><span class="tag ok">8ec9f7a 一致</span></td><td>web bundle 含完整 <code>8ec9f7a3913…</code></td></tr>
+          <tr><td>启动依赖</td><td><span class="tag ok">8 项全部 passed</span></td><td>POST 重跑（<code>03:28:54Z</code>）仍全部通过</td></tr>
+          <tr><td>claude-code</td><td><span class="tag ok">succeeded，回复 OK</span></td><td>Run <code>7ebc5a11</code>、<code>8bde149a</code></td></tr>
+          <tr><td>codex</td><td><span class="tag ok">succeeded，回复 OK</span></td><td>Run <code>2a41c191</code>、<code>437fd52d</code></td></tr>
+          <tr><td>pi（上线回测补跑）</td><td><span class="tag ok">succeeded，回复 OK</span></td><td>Run <code>77d68eba</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul class="points" style="margin-top:14px">
+      <li><strong>先验收、后回测，两轮都跑在线上实例。</strong>第一轮覆盖 claude-code 与 codex，第二轮补上 pi，三个 Runtime 都真实跑通。</li>
+      <li><strong>部署没有改变准入结论。</strong>三个 Runtime 的 <code>enabled</code>、<code>readiness=ready</code>、<code>executor=true</code>、<code>available=true</code> 与合并前一致。</li>
+    </ul>
   </section>
 
   <section id="s4">
@@ -607,6 +630,10 @@ footer {
         <span class="tl-time">11-29 10:05</span>
         <div class="tl-body"><strong>合并。</strong>MR 在 <code>4c4c8d0</code> 上 mergeable、无冲突、讨论已解决，合并为 <code>8ec9f7a</code>，远端源分支删除。</div>
       </div>
+      <div class="tl-entry is-decision">
+        <span class="tl-time">11-29 11:11</span>
+        <div class="tl-body"><strong>合并后验收。</strong>从 <code>8ec9f7a</code> 构建镜像（Nyx <code>3173559</code>），发布单 <code>3059049</code> 上线。8 项启动检查通过，三个 Runtime 真实对话均成功，随后补跑一轮上线回测。</div>
+      </div>
     </div>
 
     <h3>合并冲突的取舍</h3>
@@ -631,7 +658,7 @@ footer {
           <tr><td>ClawSec 激活</td><td><span class="tag warn">部分未实测</span></td><td>同上</td></tr>
           <tr><td>反馈移交弹窗</td><td><span class="tag warn">部分未实测</span></td><td>同上</td></tr>
           <tr><td>滚动窗口内旧 bundle</td><td><span class="tag warn">未实测</span></td><td>旧 web bundle 与新后端并存的兼容性</td></tr>
-          <tr><td>合并后的 main 实例验收</td><td><span class="tag neutral">未重跑</span></td><td>验收在 <code>53d7884</code>；<code>8ec9f7a</code> 多一个 main 的 agent-tasks 死锁重试和两处测试改动</td></tr>
+          <tr><td>合并后的 main 实例验收</td><td><span class="tag ok">已完成</span></td><td>发布单 <code>3059049</code>，8 项检查通过，三个 Runtime 对话均成功</td></tr>
         </tbody>
       </table>
     </div>
@@ -643,7 +670,7 @@ footer {
   </section>
 
   <footer>
-    Sources: MR !200 描述、<code>git log b60824f..4c4c8d0</code>、<code>mysql-verify3.log</code>、<code>nomysql-verify2.log</code>、Caster 发布单 <code>3058967</code>、GitLab merge API &nbsp;—&nbsp; generated 2026-11-29 10:20 +08
+    Sources: MR !200 描述、<code>git log b60824f..4c4c8d0</code>、<code>mysql-verify3.log</code>、<code>nomysql-verify2.log</code>、Caster 发布单 <code>3058967</code> 与 <code>3059049</code>、<code>post-merge-8ec9f7a/verify.log</code> 与 <code>regression.log</code>、GitLab merge API &nbsp;—&nbsp; generated 2026-11-29 11:40 +08
   </footer>
 
 </main>
