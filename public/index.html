@@ -7,8 +7,9 @@
 <title>柠檬集 · Lemon Pages</title>
 <style>
 :root {
-  --canvas: #fff; --ink: #252b31; --muted: #68727c; --line: #e3e7e9;
-  --surface: #f6f7f8; --accent: #51632e; --selected: #edf2e3; --lemon: #eaf0ab;
+  --canvas: #f4f5f2; --paper: #fff; --ink: #26332e; --muted: #65716a;
+  --line: #dfe4dd; --surface: #eef1eb; --accent: #38553d; --selected: #e9efdf;
+  --lemon: #e5ed9f;
   font: 16px/1.55 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   color: var(--ink); background: var(--canvas);
 }
@@ -19,78 +20,94 @@ button, input, select { font: inherit; color: inherit; }
 button { border: 0; background: none; cursor: pointer; }
 button:disabled { cursor: default; opacity: .45; }
 a { color: inherit; text-underline-offset: .2em; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.topbar { min-height: 64px; padding: 10px 28px; border-bottom: 1px solid var(--line); }
-.brand { max-width: 1360px; margin: auto; display: flex; align-items: center; gap: 10px; font-weight: 650; }
-.logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--lemon); color: #354219; font-size: 16px; }
-.brand-en { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 7px; }
-.sidebar-toggle { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-left: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; font-size: 13px; font-weight: 400; white-space: nowrap; flex: none; }
-.sidebar-toggle:hover, .sidebar-toggle[aria-expanded="true"] { background: var(--selected); }
-.sidebar-toggle svg { width: 16px; height: 16px; flex: none; }
-.layout { display: grid; grid-template-columns: 198px minmax(0, 1fr); max-width: 1424px; min-height: calc(100vh - 64px); margin: auto; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.topbar { background: var(--paper); border-bottom: 1px solid var(--line); padding: 15px 32px; }
+.topbar-inner { max-width: 1200px; margin: auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; }
+.logo { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid #d8e18d; border-radius: 10px; background: var(--lemon); color: #344425; font-size: 22px; font-weight: 700; }
+.brand-name { font-size: 19px; line-height: 1.3; font-weight: 650; letter-spacing: -.3px; }
+.brand-en { display: block; font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .1em; margin-top: 2px; }
+.sidebar-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 9px 13px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; white-space: nowrap; flex: none; }
+.sidebar-toggle:hover, .sidebar-toggle[aria-expanded="true"] { background: var(--selected); border-color: #becbad; }
+.sidebar-toggle svg { width: 18px; height: 18px; flex: none; }
+.layout { display: grid; grid-template-columns: 218px minmax(0, 1fr); max-width: 1440px; min-height: calc(100vh - 75px); margin: auto; }
 .layout.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
-.sidebar { padding: 26px 14px; background: var(--surface); border-right: 1px solid var(--line); }
+.sidebar { padding: 34px 16px; background: #eef1eb; border-right: 1px solid var(--line); }
 .sidebar-inner { position: sticky; top: 24px; }
-.side-label { font-size: 13px; color: var(--muted); margin: 0 12px 9px; }
-.project-navigation { display: grid; gap: 4px; }
-.project-button { display: flex; align-items: center; justify-content: space-between; gap: 9px; width: 100%; min-height: 44px; border-radius: 7px; padding: 9px 12px; text-align: left; font-size: 14px; }
+.side-label { font-size: 12px; color: var(--muted); margin: 0 12px 12px; }
+.project-navigation { display: grid; gap: 5px; }
+.project-button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 46px; border-radius: 7px; padding: 10px 12px; text-align: left; font-size: 14px; }
 .project-button span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .project-button span:last-child { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; }
-.project-button[aria-pressed="true"], .project-button:hover { background: var(--selected); }
+.project-button[aria-pressed="true"], .project-button:hover { background: var(--paper); }
 .project-button[aria-pressed="true"] { font-weight: 650; }
-.sidebar-total { margin: 24px 12px 0; padding-top: 17px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
-.content { min-width: 0; padding: 25px 34px 40px; }
-.breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; min-width: 0; margin: -7px 0 11px; font-size: 13px; color: var(--muted); }
-.breadcrumbs button { min-height: 44px; padding: 7px 2px; color: var(--accent); }
+.sidebar-total { margin: 24px 12px 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.content { min-width: 0; width: 100%; max-width: 1200px; margin: 0 auto; padding: 38px 32px 40px; }
+.breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; min-width: 0; margin: -18px 0 20px; font-size: 14px; color: var(--muted); }
+.breadcrumbs button { min-height: 44px; padding: 8px 0; color: var(--accent); }
 .breadcrumbs button:hover { text-decoration: underline; }
 .breadcrumbs .crumb-current { min-width: 0; overflow-wrap: anywhere; }
-.crumb-separator { color: #a0a7ae; }
-.page-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 18px; }
-h1 { font-size: 27px; font-weight: 650; line-height: 1.3; letter-spacing: -.4px; overflow-wrap: anywhere; }
-.heading-meta { color: var(--muted); font-size: 13px; margin-top: 5px; }
-.search { display: flex; align-items: center; gap: 9px; width: min(300px, 100%); min-height: 44px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); }
+.crumb-separator { color: #a0aaa1; }
+.page-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 26px; }
+.heading-copy { min-width: 0; }
+.eyebrow { font-size: 11px; letter-spacing: .14em; font-weight: 650; color: var(--muted); margin-bottom: 10px; }
+h1 { font-size: 34px; font-weight: 650; line-height: 1.25; letter-spacing: -.8px; overflow-wrap: anywhere; }
+.heading-meta { color: var(--muted); font-size: 14px; margin-top: 10px; }
+.search { display: flex; align-items: center; gap: 10px; flex: 0 1 370px; min-width: 230px; min-height: 48px; padding: 10px 13px; border: 1px solid #d6ddd3; border-radius: 9px; color: var(--muted); background: var(--paper); }
 .search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-.search svg { width: 17px; height: 17px; flex: none; }
-.search input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--ink); outline: 0; font-size: 14px; }
+.search svg { width: 19px; height: 19px; flex: none; }
+.search input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--ink); outline: 0; font-size: 15px; }
 .search input::placeholder { color: var(--muted); }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; border-bottom: 1px solid var(--line); }
-.views { display: flex; align-items: center; gap: 22px; }
-.views button { min-height: 44px; padding: 9px 0 11px; color: var(--muted); border-bottom: 2px solid transparent; font-size: 14px; }
-.views button[aria-pressed="true"] { color: var(--ink); font-weight: 650; border-bottom-color: var(--accent); }
-.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 6px; }
-select { max-width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); padding: 8px 28px 8px 10px; font-size: 13px; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m2 2 4 4 4-4' fill='none' stroke='%2368727c' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; }
-.result-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 0; color: var(--muted); font-size: 13px; }
-.entry-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
-.entry-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-width: 0; min-height: 116px; padding: 17px 19px; border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); text-align: left; }
-.entry-card:hover { border-color: #aeb99c; background: #fafcf6; }
-.entry-name { font-size: 18px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
-.entry-meta { color: var(--muted); font-size: 13px; }
-.entry-hints { width: 100%; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-.archive-head, .archive-row { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 18px; align-items: center; }
-.archive-head { padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
-.archive-row { padding: 7px 0; border-bottom: 1px solid var(--line); }
-.doc-row-meta { display: grid; grid-template-columns: 86px 68px minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; }
+.toolbar { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 0 0 15px; border-bottom: 1px solid var(--line); }
+.views { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 9px; background: #eceedf; }
+.views button { min-height: 40px; padding: 7px 18px; color: var(--muted); border-radius: 6px; font-size: 14px; white-space: nowrap; }
+.views button[aria-pressed="true"] { background: var(--paper); color: var(--ink); font-weight: 650; }
+.filter-panel { position: relative; flex: none; margin-left: auto; }
+.filter-panel > summary { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); font-size: 14px; cursor: pointer; list-style: none; white-space: nowrap; }
+.filter-panel > summary::-webkit-details-marker { display: none; }
+.filter-panel > summary svg { width: 16px; height: 16px; }
+.filter-panel[open] > summary { background: var(--selected); border-color: #b7c5a7; }
+.filters { position: absolute; z-index: 5; right: 0; top: calc(100% + 8px); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(370px, calc(100vw - 36px)); padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); }
+.filter-field { min-width: 0; color: var(--muted); font-size: 12px; }
+.filter-field span { display: block; margin-bottom: 6px; }
+select { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); padding: 8px 28px 8px 10px; font-size: 14px; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m2 2 4 4 4-4' fill='none' stroke='%2365716a' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; }
+.result-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 18px 0 14px; color: var(--muted); font-size: 13px; }
+.entry-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.entry-card { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 0; min-height: 126px; padding: 20px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); text-align: left; }
+.entry-card:hover { border-color: #a6b397; background: #fbfcf8; }
+.entry-topline { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.entry-name { font-size: 18px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.entry-project { flex-shrink: 0; max-width: 45%; min-width: 0; color: var(--accent); border: 1px solid #dce4d2; background: #f1f5e9; border-radius: 5px; padding: 1px 7px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.entry-hints { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.entry-meta { color: var(--muted); font-size: 12px; margin-top: auto; }
+.archive-list { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--paper); }
+.archive-head, .archive-row { display: grid; grid-template-columns: minmax(0, 1fr) 315px; gap: 20px; align-items: center; }
+.archive-head { padding: 12px 20px; border-bottom: 1px solid var(--line); background: #f9faf6; color: var(--muted); font-size: 12px; }
+.archive-row { padding: 15px 20px; border-bottom: 1px solid #e7ebe3; }
+.archive-row:last-child { border-bottom: 0; }
+.doc-row-meta { display: grid; grid-template-columns: 80px 90px minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; }
 .doc-row-meta > :last-child { justify-self: end; }
 .doc-main { min-width: 0; }
-.doc-title { display: block; min-height: 44px; padding: 9px 0; font-size: 16px; font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
-.doc-title:hover { text-decoration: underline; }
-.doc-context { display: block; margin: -2px 0 5px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.category-tag, .archive-date { color: var(--muted); font-size: 13px; }
-.archive-date { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.doc-title { display: block; min-height: 36px; padding: 5px 0; font-size: 16px; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.doc-title:hover { text-decoration: underline; color: var(--accent); }
+.doc-context { display: block; margin: 3px 0 0; color: #7c877e; font-size: 12px; overflow-wrap: anywhere; }
+.doc-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 3px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.category-tag { display: inline-flex; align-items: center; padding: 3px 6px; width: fit-content; border-radius: 4px; background: #eff3e9; color: #526349; font-size: 12px; }
+.archive-date { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .history { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 8px 0; color: var(--accent); font-size: 13px; text-align: right; }
 .history:hover { text-decoration: underline; }
 .single-version { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; text-align: right; }
-.empty { padding: 30px 0; color: var(--muted); }
+.empty { padding: 40px 24px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--muted); }
 .empty button { min-height: 44px; margin-top: 8px; padding: 8px 0; color: var(--accent); text-decoration: underline; }
-.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 18px; color: var(--muted); font-size: 13px; }
+.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 22px; color: var(--muted); font-size: 13px; }
 .page-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.page-buttons button { min-height: 44px; min-width: 44px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: var(--canvas); }
+.page-buttons button { min-height: 44px; min-width: 44px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
 .page-buttons button[aria-current] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .page-buttons button:not(:disabled):not([aria-current]):hover { background: var(--surface); }
-.page-footer { margin-top: 20px; color: var(--muted); font-size: 12px; }
-.static-archive { max-width: 1080px; margin: auto; padding: 26px; }
-.static-archive > p { margin: 7px 0 20px; color: var(--muted); font-size: 14px; }
-.static-project { margin-bottom: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.page-footer { margin-top: 22px; color: var(--muted); font-size: 12px; }
+.static-archive { max-width: 1080px; margin: auto; padding: 32px; }
+.static-archive > p { margin: 10px 0 24px; color: var(--muted); font-size: 14px; }
+.static-project { margin-bottom: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); }
 .static-project > summary, .static-collection > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 60px; padding: 15px 17px; cursor: pointer; list-style: none; }
 .static-project > summary::-webkit-details-marker, .static-collection > summary::-webkit-details-marker { display: none; }
 .static-project > summary::after, .static-collection > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); flex: none; margin-left: 1px; }
@@ -108,11 +125,11 @@ select { max-width: 100%; min-height: 44px; border: 1px solid var(--line); borde
 .doc-description, .doc-meta { color: var(--muted); font-size: 13px; margin-top: 4px; }
 .static-history { font-size: 14px; margin-top: 6px; }
 .static-history summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
-dialog { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(500px, 100%); height: 100dvh; max-width: 100%; max-height: 100dvh; padding: 28px; border: 0; background: var(--canvas); box-shadow: -12px 0 60px #1d302026; color: var(--ink); }
+dialog { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(500px, 100%); height: 100dvh; max-width: 100%; max-height: 100dvh; padding: 28px; border: 0; background: var(--paper); box-shadow: -12px 0 60px #1d302026; color: var(--ink); }
 dialog::backdrop { background: #18251c40; }
-.dialog-close { float: right; min-width: 44px; min-height: 44px; border-radius: 5px; font-size: 21px; }
+.dialog-close { float: right; min-width: 44px; min-height: 44px; border-radius: 5px; font-size: 24px; }
 .dialog-close:hover { background: var(--surface); }
-.drawer-title { margin: 14px 44px 14px 0; font-size: 23px; overflow-wrap: anywhere; }
+.drawer-title { margin: 14px 44px 14px 0; font-size: 24px; overflow-wrap: anywhere; }
 .drawer-description, .drawer-meta { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .drawer-meta { margin: 15px 0 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
 .history-heading { font-size: 16px; margin-bottom: 22px; }
@@ -126,51 +143,63 @@ dialog::backdrop { background: #18251c40; }
 .revision time, .revision-date { font-size: 13px; color: var(--muted); }
 .revision p { color: var(--muted); font-size: 14px; margin: 9px 0; white-space: pre-wrap; }
 .revision a { display: inline-block; min-height: 44px; padding: 10px 0; color: var(--accent); font-size: 14px; }
-@media (min-width: 1220px) { .entry-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 1040px) {
-  .layout { grid-template-columns: 180px minmax(0, 1fr); }
-  .sidebar { padding: 24px 12px; }
-  .content { padding: 23px 25px 36px; }
-  .page-heading .search { width: 100%; }
-  .archive-head, .archive-row { grid-template-columns: minmax(0, 1fr) 250px; gap: 12px; }
-  .doc-row-meta { grid-template-columns: 72px 54px minmax(0, 1fr); gap: 9px; }
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: 195px minmax(0, 1fr); }
+  .sidebar { padding: 28px 12px; }
+  .content { padding: 30px 26px; }
+  .archive-head, .archive-row { grid-template-columns: minmax(0, 1fr) 275px; gap: 14px; }
+  .doc-row-meta { grid-template-columns: 72px 84px minmax(0, 1fr); gap: 8px; }
+}
+@media (max-width: 900px) {
+  .page-heading { align-items: stretch; flex-direction: column; gap: 18px; }
+  .search { flex: none; width: 100%; }
+  .archive-head { display: none; }
+  .archive-row { display: block; }
+  .doc-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 10px; }
+  .history, .single-version { text-align: left; }
+  .history { min-height: 32px; padding: 3px 0; }
 }
 @media (max-width: 720px) {
-  .topbar { min-height: 56px; padding: 6px 16px; }
-  .brand { gap: 8px; font-size: 15px; }
-  .logo { width: 28px; height: 28px; }
-  .brand-en { font-size: 12px; margin-left: 5px; }
+  .topbar { padding: 10px 18px; }
+  .topbar-inner { gap: 10px; }
+  .brand { gap: 9px; }
+  .logo { width: 36px; height: 36px; font-size: 20px; }
+  .brand-name { font-size: 17px; }
+  .brand-en { font-size: 10px; }
+  .sidebar-toggle { min-height: 42px; padding: 8px 10px; font-size: 13px; gap: 6px; }
+  .sidebar-toggle svg { width: 16px; height: 16px; }
   .layout { display: block; min-height: 0; }
-  .sidebar { padding: 12px 16px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .sidebar { padding: 14px 18px; border-right: 0; border-bottom: 1px solid var(--line); }
   .sidebar-inner { position: static; }
   .sidebar-total { margin-top: 12px; padding-top: 12px; }
-  .content { padding: 18px 16px 28px; }
-  .breadcrumbs { margin: -8px 0 7px; gap: 2px 7px; font-size: 13px; }
-  h1 { font-size: 23px; }
-  .page-heading { gap: 12px; margin-bottom: 11px; }
-  .heading-meta { font-size: 12px; margin-top: 4px; }
-  .search { width: 100%; }
+  .content { padding: 24px 18px 30px; }
+  .breadcrumbs { margin: -14px 0 12px; gap: 2px 8px; font-size: 13px; }
+  .page-heading { gap: 16px; margin-bottom: 20px; }
+  .eyebrow { font-size: 10px; margin-bottom: 7px; }
+  h1 { font-size: 28px; letter-spacing: -.5px; }
+  .heading-meta { font-size: 13px; margin-top: 8px; }
+  .search { min-width: 0; min-height: 46px; }
   .search input { font-size: 16px; }
-  .toolbar { gap: 4px; }
-  .views { gap: 22px; }
-  .filters { width: 100%; padding-bottom: 9px; gap: 8px; }
-  .filters select { flex: 1; min-width: 0; font-size: 14px; }
-  .result-toolbar { padding: 10px 0; font-size: 12px; }
-  .entry-grid { grid-template-columns: minmax(0, 1fr); gap: 11px; }
-  .entry-card { min-height: 106px; padding: 14px 16px; gap: 5px; }
+  .toolbar { gap: 8px; padding-bottom: 13px; }
+  .views button { padding: 7px 14px; font-size: 14px; }
+  .filter-panel > summary { padding: 9px 10px; }
+  .result-toolbar { padding: 15px 0 12px; font-size: 12px; }
+  .entry-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .entry-card { min-height: 112px; padding: 16px; gap: 8px; }
   .entry-name { font-size: 17px; }
-  .entry-meta, .entry-hints { font-size: 12px; }
-  .archive-head { display: none; }
-  .archive-row { display: block; padding: 8px 0 11px; }
-  .doc-title { font-size: 16px; padding: 8px 0; line-height: 1.55; }
-  .doc-context { font-size: 12px; margin: 0 0 5px; }
-  .doc-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 15px; }
-  .category-tag, .archive-date, .history, .single-version { font-size: 13px; }
-  .history, .single-version { text-align: left; }
-  .pagination { justify-content: center; gap: 10px; }
+  .entry-hints { font-size: 13px; -webkit-line-clamp: 1; }
+  .entry-meta { font-size: 12px; }
+  .archive-row { padding: 15px 16px; }
+  .doc-title { font-size: 16px; min-height: 44px; padding: 6px 0; line-height: 1.5; }
+  .doc-context { font-size: 12px; margin-top: 8px; }
+  .doc-summary { font-size: 14px; }
+  .doc-row-meta { gap: 5px 12px; margin-top: 9px; }
+  .history { min-height: 44px; padding: 8px 0; }
+  .pagination { justify-content: center; gap: 12px; }
   .page-total { width: 100%; text-align: center; }
-  .page-buttons { justify-content: center; }
-  .static-archive { padding: 20px 16px; }
+  .page-buttons { justify-content: center; gap: 5px; }
+  .page-buttons button { min-width: 40px; padding: 7px 8px; }
+  .static-archive { padding: 24px 18px; }
   .static-project > summary { padding: 14px; }
   .static-collection { margin-inline: 12px; }
   .static-list { padding-left: 16px; }
@@ -184,114 +213,114 @@ dialog::backdrop { background: #18251c40; }
 </style>
 </head>
 <body>
-<header class="topbar"><div class="brand"><span class="logo" aria-hidden="true">柠</span><span>柠檬集 <span class="brand-en">Lemon Pages</span></span><button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-controls="project-sidebar" aria-expanded="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span>展开项目</span></button></div></header>
+<header class="topbar"><div class="topbar-inner"><a class="brand" id="brand-home" href="./"><span class="logo" aria-hidden="true">柠</span><span class="brand-name">柠檬集<span class="brand-en">LEMON PAGES</span></span></a><button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-controls="project-sidebar" aria-expanded="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span>展开项目</span></button></div></header>
 <main id="static-archive" class="static-archive">
-  <h1>项目资料目录</h1>
-  <p>51 篇文档</p>
-  <details class="static-project"><summary><span>Rook</span><span>15 个专题 · 43 篇文档</span></summary>
-<details class="static-collection"><summary><span>会话恢复与中断处理</span><span>11 篇文档</span></summary><ul class="static-list">
-<li><h4 class="static-doc-title"><a href="./reports/rook-session-plan-status-20261129-v3/">Rook Session 方案进展</a></h4><p class="doc-description">Rook Session 方案：目标、问题、进展与下一步</p><p class="doc-meta">分析报告 · reports/rook-session-plan-status-20261129-v3/</p><details class="static-history"><summary>3 个版本</summary><ul><li><a href="./reports/rook-session-plan-status-20261129-v3/">v3</a></li><li><a href="./reports/rook-session-plan-status-20261129/">v2</a></li><li><a href="./reports/rook-session-plan-status/">v1</a></li></ul></details></li>
+  <h1>专题资料库</h1>
+  <p>22 个专题</p>
+  <details class="static-project"><summary><span>Rook</span><span>15 个专题</span></summary>
+<details class="static-collection"><summary><span>Runtime 准入与启动检查</span></summary><p class="doc-meta">4 份资料</p><ul class="static-list">
+<li><h4 class="static-doc-title"><a href="./reports/rook-session-state-machines-20261129-v4/">Rook Session 状态机与可达非法状态</a></h4><p class="doc-meta">分析报告 · reports/rook-session-state-machines-20261129-v4/</p><details class="static-history"><summary>历史版本</summary><p>4 个版本</p><ul><li><a href="./reports/rook-session-state-machines-20261129-v4/">v4</a></li><li><a href="./reports/rook-session-state-machines-20261129-v3/">v3</a></li><li><a href="./reports/rook-session-state-machines-20261129-v2/">v2</a></li><li><a href="./reports/rook-session-state-machines-20261129/">v1</a></li></ul></details></li>
+<li><h4 class="static-doc-title"><a href="./reports/mr-200-summary/">MR !200 做了什么</a></h4><p class="doc-meta">分析报告 · reports/mr-200-summary/</p></li>
+<li><h4 class="static-doc-title"><a href="./reports/rook-mr-merge-assessment-20261128/">Rook MR 合入评估</a></h4><p class="doc-meta">分析报告 · reports/rook-mr-merge-assessment-20261128/</p></li>
+<li><h4 class="static-doc-title"><a href="./reports/rook-runtime-admission-review-fix/">Rook Runtime 准入评审修复</a></h4><p class="doc-meta">分析报告 · reports/rook-runtime-admission-review-fix/</p></li>
+</ul></details>
+<details class="static-collection"><summary><span>会话恢复与中断处理</span></summary><p class="doc-meta">11 份资料</p><ul class="static-list">
+<li><h4 class="static-doc-title"><a href="./reports/rook-session-plan-status-20261129-v3/">Rook Session 方案进展</a></h4><p class="doc-description">Rook Session 方案：目标、问题、进展与下一步</p><p class="doc-meta">分析报告 · reports/rook-session-plan-status-20261129-v3/</p><details class="static-history"><summary>历史版本</summary><p>3 个版本</p><ul><li><a href="./reports/rook-session-plan-status-20261129-v3/">v3</a></li><li><a href="./reports/rook-session-plan-status-20261129/">v2</a></li><li><a href="./reports/rook-session-plan-status/">v1</a></li></ul></details></li>
 <li><h4 class="static-doc-title"><a href="./reports/rook-mr257-merge-review/">!257 合入评估</a></h4><p class="doc-meta">分析报告 · reports/rook-mr257-merge-review/</p></li>
 <li><h4 class="static-doc-title"><a href="./reports/rook-turn-interrupt-recovery-ux-20261129/">Turn 中断后的恢复体验</a></h4><p class="doc-meta">分析报告 · reports/rook-turn-interrupt-recovery-ux-20261129/</p></li>
 <li><h4 class="static-doc-title"><a href="./reports/rook-session-state-machine-20261129/">Rook Session 恢复状态机</a></h4><p class="doc-meta">技术方案 · reports/rook-session-state-machine-20261129/</p></li>
 <li><h4 class="static-doc-title"><a href="./reports/rook-session-recovery-progress-20261129/">Rook Session 恢复进展</a></h4><p class="doc-meta">分析报告 · reports/rook-session-recovery-progress-20261129/</p></li>
-<li><h4 class="static-doc-title"><a href="./reports/rook-session-handoff-20261128-v3/">Rook Session 恢复与 handoff 设计</a></h4><p class="doc-description">Rook Session 恢复与 handoff 设计</p><p class="doc-meta">技术方案 · reports/rook-session-handoff-20261128-v3/</p><details class="static-history"><summary>3 个版本</summary><ul><li><a href="./reports/rook-session-handoff-20261128-v3/">v3</a></li><li><a href="./reports/rook-session-handoff-20261128-v2/">v2</a></li><li><a href="./reports/rook-session-handoff-20261128/">v1</a></li></ul></details></li>
+<li><h4 class="static-doc-title"><a href="./reports/rook-session-handoff-20261128-v3/">Rook Session 恢复与 handoff 设计</a></h4><p class="doc-description">Rook Session 恢复与 handoff 设计</p><p class="doc-meta">技术方案 · reports/rook-session-handoff-20261128-v3/</p><details class="static-history"><summary>历史版本</summary><p>3 个版本</p><ul><li><a href="./reports/rook-session-handoff-20261128-v3/">v3</a></li><li><a href="./reports/rook-session-handoff-20261128-v2/">v2</a></li><li><a href="./reports/rook-session-handoff-20261128/">v1</a></li></ul></details></li>
 <li><h4 class="static-doc-title"><a href="./reports/rook-runtime-state-machine-20261128/">Rook Runtime 状态机评估</a></h4><p class="doc-meta">分析报告 · reports/rook-runtime-state-machine-20261128/</p></li>
 <li><h4 class="static-doc-title"><a href="./reports/multica-047e0f2-deploy-verify/">Multica 部署验收：main 047e0f2</a></h4><p class="doc-meta">分析报告 · reports/multica-047e0f2-deploy-verify/</p></li>
 <li><h4 class="static-doc-title"><a href="./reports/rook-session-plan/">Rook Chat 会话方案</a></h4><p class="doc-meta">技术方案 · reports/rook-session-plan/</p></li>
 <li><h4 class="static-doc-title"><a href="./reports/rook-session-freeze-review/">Pi 冻结审查</a></h4><p class="doc-meta">分析报告 · reports/rook-session-freeze-review/</p></li>
 <li><h4 class="static-doc-title"><a href="./reports/rook-chat-plan/">Rook Chat 方案</a></h4><p class="doc-meta">技术方案 · reports/rook-chat-plan/</p></li>
 </ul></details>
-<details class="static-collection"><summary><span>Bot 交办与持续执行</span><span>6 篇文档</span></summary><ul class="static-list">
-<li><h4 class="static-doc-title"><a href="./reports/bot-superagent-kanban-progress-4b/">Bot、SuperAgent 与 Kanban 进度</a></h4><p class="doc-meta">技术方案 · reports/bot-superagent-kanban-progress-4b/</p><details class="static-history"><summary>10 个版本</summary><ul><li><a href="./reports/bot-superagent-kanban-progress-4b/">v10</a></li><li><a href="./reports/bot-superagent-kanban-statecharts/">v9</a></li><li><a href="./reports/bot-superagent-kanban-next/">v8</a></li><li><a href="./reports/agent-kanban-progress-memory/">v7</a></li><li><a href="./reports/agent-kanban-progress-production/">v6</a></li><li><a href="./reports/agent-kanban-progress-merge/">v5</a></li><li><a href="./reports/agent-kanban-progress-runtime/">v4</a></li><li><a href="./reports/agent-kanban-progress-timers/">v3</a></li><li><a href="./reports/agent-kanban-progress-inbox/">v2</a></li><li><a href="./reports/agent-kanban-progress/">v1</a></li></ul></details></li>
+<details class="static-collection"><summary><span>告警接入与自动排查</span></summary><p class="doc-meta">2 份资料</p><ul class="static-list">
+<li><h4 class="static-doc-title"><a href="./reports/rook-phone-alarm-webhook/">电话告警触发 Rook</a></h4><p class="doc-meta">技术方案 · reports/rook-phone-alarm-webhook/</p></li>
+<li><h4 class="static-doc-title"><a href="./reports/rook-alarm-webhook/">Rook 告警 Webhook 接入方案</a></h4><p class="doc-meta">技术方案 · reports/rook-alarm-webhook/</p></li>
+</ul></details>
+<details class="static-collection"><summary><span>Bot 交办与持续执行</span></summary><p class="doc-meta">6 份资料</p><ul class="static-list">
+<li><h4 class="static-doc-title"><a href="./reports/bot-superagent-kanban-progress-4b/">Bot、SuperAgent 与 Kanban 进度</a></h4><p class="doc-meta">技术方案 · reports/bot-superagent-kanban-progress-4b/</p><details class="static-history"><summary>历史版本</summary><p>10 个版本</p><ul><li><a href="./reports/bot-superagent-kanban-progress-4b/">v10</a></li><li><a href="./reports/bot-superagent-kanban-statecharts/">v9</a></li><li><a href="./reports/bot-superagent-kanban-next/">v8</a></li><li><a href="./reports/agent-kanban-progress-memory/">v7</a></li><li><a href="./reports/agent-kanban-progress-production/">v6</a></li><li><a href="./reports/agent-kanban-progress-merge/">v5</a></li><li><a href="./reports/agent-kanban-progress-runtime/">v4</a></li><li><a href="./reports/agent-kanban-progress-timers/">v3</a></li><li><a href="./reports/agent-kanban-progress-inbox/">v2</a></li><li><a href="./reports/agent-kanban-progress/">v1</a></li></ul></details></li>
 <li><h4 class="static-doc-title"><a href="./reports/bot-definition/">Bot 的定义与运行边界</a></h4><p class="doc-meta">技术方案 · reports/bot-definition/</p></li>
-<li><h4 class="static-doc-title"><a href="./reports/rook-review-bot-ui-v3/">Rook Review Bot 界面预览</a></h4><p class="doc-meta">设计原型 · reports/rook-review-bot-ui-v3/</p><details class="static-history"><summary>3 个版本</summary><ul><li><a href="./reports/rook-review-bot-ui-v3/">v3</a></li><li><a href="./reports/rook-review-bot-ui-v2/">v2</a></li><li><a href="./reports/rook-review-bot-ui/">v1</a></li></ul></details></li>
-<li><h4 class="static-doc-title"><a href="./reports/agent-workflow-design-v3/">智能体与 SuperAgent 设计方案</a></h4><p class="doc-meta">技术方案 · reports/agent-workflow-design-v3/</p><details class="static-history"><summary>3 个版本</summary><ul><li><a href="./reports/agent-workflow-design-v3/">v3</a></li><li><a href="./reports/agent-workflow-design-v2/">v2</a></li><li><a href="./reports/agent-workflow-design/">v1</a></li></ul></details></li>
-<li><h4 class="static-doc-title"><a href="./reports/rook-superagent-plan-v6/">Rook SuperAgent 设计草案</a></h4><p class="doc-meta">技术方案 · reports/rook-superagent-plan-v6/</p><details class="static-history"><summary>6 个版本</summary><ul><li><a href="./reports/rook-superagent-plan-v6/">v6</a></li><li><a href="./reports/rook-superagent-plan-v5/">v5</a></li><li><a href="./reports/rook-superagent-plan-v4/">v4</a></li><li><a href="./reports/rook-superagent-plan-v3/">v3</a></li><li><a href="./reports/rook-superagent-plan-v2/">v2</a></li><li><a href="./reports/rook-superagent-plan/">v1</a></li></ul></details></li>
+<li><h4 class="static-doc-title"><a href="./reports/rook-review-bot-ui-v3/">Rook Review Bot 界面预览</a></h4><p class="doc-meta">设计原型 · reports/rook-review-bot-ui-v3/</p><details class="static-history"><summary>历史版本</summary><p>3 个版本</p><ul><li><a href="./reports/rook-review-bot-ui-v3/">v3</a></li><li><a href="./reports/rook-review-bot-ui-v2/">v2</a></li><li><a href="./reports/rook-review-bot-ui/">v1</a></li></ul></details></li>
+<li><h4 class="static-doc-title"><a href="./reports/agent-workflow-design-v3/">智能体与 SuperAgent 设计方案</a></h4><p class="doc-meta">技术方案 · reports/agent-workflow-design-v3/</p><details class="static-history"><summary>历史版本</summary><p>3 个版本</p><ul><li><a href="./reports/agent-workflow-design-v3/">v3</a></li><li><a href="./reports/agent-workflow-design-v2/">v2</a></li><li><a href="./reports/agent-workflow-design/">v1</a></li></ul></details></li>
+<li><h4 class="static-doc-title"><a href="./reports/rook-superagent-plan-v6/">Rook SuperAgent 设计草案</a></h4><p class="doc-meta">技术方案 · reports/rook-superagent-plan-v6/</p><details class="static-history"><summary>历史版本</summary><p>6 个版本</p><ul><li><a href="./reports/rook-superagent-plan-v6/">v6</a></li><li><a href="./reports/rook-superagent-plan-v5/">v5</a></li><li><a href="./reports/rook-superagent-plan-v4/">v4</a></li><li><a href="./reports/rook-superagent-plan-v3/">v3</a></li><li><a href="./reports/rook-superagent-plan-v2/">v2</a></li><li><a href="./reports/rook-superagent-plan/">v1</a></li></ul></details></li>
 <li><h4 class="static-doc-title"><a href="./reports/building-always-on-agents/">Rook：Kanban 里的常驻智能体</a></h4><p class="doc-description">Anthropic《Building always-on agents》中文摘要：事件收件箱、定时器、记忆、权限、发件箱五个原语，以及它们如何组成一个持续运行的 Agent。</p><p class="doc-meta">技术方案 · reports/building-always-on-agents/</p></li>
 </ul></details>
-<details class="static-collection"><summary><span>Runtime 准入与启动检查</span><span>4 篇文档</span></summary><ul class="static-list">
-<li><h4 class="static-doc-title"><a href="./reports/rook-session-state-machines-20261129-v4/">Rook Session 状态机与可达非法状态</a></h4><p class="doc-meta">分析报告 · reports/rook-session-state-machines-20261129-v4/</p><details class="static-history"><summary>4 个版本</summary><ul><li><a href="./reports/rook-session-state-machines-20261129-v4/">v4</a></li><li><a href="./reports/rook-session-state-machines-20261129-v3/">v3</a></li><li><a href="./reports/rook-session-state-machines-20261129-v2/">v2</a></li><li><a href="./reports/rook-session-state-machines-20261129/">v1</a></li></ul></details></li>
-<li><h4 class="static-doc-title"><a href="./reports/mr-200-summary/">MR !200 做了什么</a></h4><p class="doc-meta">分析报告 · reports/mr-200-summary/</p></li>
-<li><h4 class="static-doc-title"><a href="./reports/rook-mr-merge-assessment-20261128/">Rook MR 合入评估</a></h4><p class="doc-meta">分析报告 · reports/rook-mr-merge-assessment-20261128/</p></li>
-<li><h4 class="static-doc-title"><a href="./reports/rook-runtime-admission-review-fix/">Rook Runtime 准入评审修复</a></h4><p class="doc-meta">分析报告 · reports/rook-runtime-admission-review-fix/</p></li>
+<details class="static-collection"><summary><span>会话恢复与执行身份决策</span></summary><p class="doc-meta">1 份资料</p><ul class="static-list">
+<li><h4 class="static-doc-title"><a href="./reports/rook-two-decisions/">Rook 两项待决策</a></h4><p class="doc-meta">技术方案 · reports/rook-two-decisions/</p></li>
 </ul></details>
-<details class="static-collection"><summary><span>反馈进入 Kanban</span><span>4 篇文档</span></summary><ul class="static-list">
+<details class="static-collection"><summary><span>自动化任务独立执行</span></summary><p class="doc-meta">4 份资料</p><ul class="static-list">
+<li><h4 class="static-doc-title"><a href="./reports/automation-timer-review-20261128/">自动化 timer 审查与修复</a></h4><p class="doc-meta">分析报告 · reports/automation-timer-review-20261128/</p></li>
+<li><h4 class="static-doc-title"><a href="./reports/automation-first-release-merge-assessment/">自动化任务首版合入评估</a></h4><p class="doc-meta">分析报告 · reports/automation-first-release-merge-assessment/</p></li>
+<li><h4 class="static-doc-title"><a href="./reports/automation-execution-ui-v3/">自动化任务执行详情原型</a></h4><p class="doc-meta">设计原型 · reports/automation-execution-ui-v3/</p><details class="static-history"><summary>历史版本</summary><p>3 个版本</p><ul><li><a href="./reports/automation-execution-ui-v3/">v3</a></li><li><a href="./reports/automation-execution-ui-v2/">v2</a></li><li><a href="./reports/automation-execution-ui/">v1</a></li></ul></details></li>
+<li><h4 class="static-doc-title"><a href="./reports/scheduled-execution-review/">独立自动化执行设计评审</a></h4><p class="doc-meta">技术方案 · reports/scheduled-execution-review/</p></li>
+</ul></details>
+<details class="static-collection"><summary><span>预览功能开放</span></summary><p class="doc-meta">1 份资料</p><ul class="static-list">
+<li><h4 class="static-doc-title"><a href="./reports/rook-preview-features/">预览功能开关：三套方案</a></h4><p class="doc-meta">技术方案 · reports/rook-preview-features/</p></li>
+</ul></details>
+<details class="static-collection"><summary><span>多机执行与会话亲和</span></summary><p class="doc-meta">1 份资料</p><ul class="static-list">
+<li><h4 class="static-doc-title"><a href="./reports/rook-backend-affinity-v3/">Rook 多机执行归属</a></h4><p class="doc-meta">技术方案 · reports/rook-backend-affinity-v3/</p><details class="static-history"><summary>历史版本</summary><p>3 个版本</p><ul><li><a href="./reports/rook-backend-affinity-v3/">v3</a></li><li><a href="./reports/rook-backend-affinity-v2/">v2</a></li><li><a href="./reports/rook-backend-affinity/">v1</a></li></ul></details></li>
+</ul></details>
+<details class="static-collection"><summary><span>Skill 安装与管理</span></summary><p class="doc-meta">1 份资料</p><ul class="static-list">
+<li><h4 class="static-doc-title"><a href="./reports/rook-skill-installation/">Rook skill 安装方案</a></h4><p class="doc-meta">技术方案 · reports/rook-skill-installation/</p></li>
+</ul></details>
+<details class="static-collection"><summary><span>Chat 界面与滚动</span></summary><p class="doc-meta">1 份资料</p><ul class="static-list">
+<li><h4 class="static-doc-title"><a href="./reports/multica-chat-ui-verification-20261126/">Multica 产品图标与 Chat 滚动验收</a></h4><p class="doc-meta">分析报告 · reports/multica-chat-ui-verification-20261126/</p></li>
+</ul></details>
+<details class="static-collection"><summary><span>Runtime 与模型选择</span></summary><p class="doc-meta">2 份资料</p><ul class="static-list">
+<li><h4 class="static-doc-title"><a href="./reports/multica-runtime-verification-20261126/">Multica Runtime 验收</a></h4><p class="doc-meta">分析报告 · reports/multica-runtime-verification-20261126/</p></li>
+<li><h4 class="static-doc-title"><a href="./reports/rook-runtime-picker/">Rook Runtime 选择器</a></h4><p class="doc-description">Runtime 选择器</p><p class="doc-meta">设计原型 · reports/rook-runtime-picker/</p></li>
+</ul></details>
+<details class="static-collection"><summary><span>界面字号与排版</span></summary><p class="doc-meta">1 份资料</p><ul class="static-list">
+<li><h4 class="static-doc-title"><a href="./reports/rook-type-scale-20261126/">Rook 页面与字体评估</a></h4><p class="doc-description">页面与字体评估</p><p class="doc-meta">分析报告 · reports/rook-type-scale-20261126/</p></li>
+</ul></details>
+<details class="static-collection"><summary><span>反馈进入 Kanban</span></summary><p class="doc-meta">4 份资料</p><ul class="static-list">
 <li><h4 class="static-doc-title"><a href="./reports/multica-v2026-1125-022-verify/">Multica v2026.1125.022 验证报告</a></h4><p class="doc-meta">分析报告 · reports/multica-v2026-1125-022-verify/</p></li>
 <li><h4 class="static-doc-title"><a href="./reports/rook-release-v028/">Rook v0.1.28 发布记录</a></h4><p class="doc-meta">分析报告 · reports/rook-release-v028/</p></li>
 <li><h4 class="static-doc-title"><a href="./reports/rook-feedback-kanban/">Rook 反馈看板验收</a></h4><p class="doc-description">生产看板截图：反馈需求标题、提交人与业务标签。</p><p class="doc-meta">分析报告 · reports/rook-feedback-kanban/</p></li>
 <li><h4 class="static-doc-title"><a href="./reports/feedback-planning-design/">负反馈进入 Kanban 待规划</a></h4><p class="doc-meta">技术方案 · reports/feedback-planning-design/</p></li>
 </ul></details>
-<details class="static-collection"><summary><span>自动化任务独立执行</span><span>4 篇文档</span></summary><ul class="static-list">
-<li><h4 class="static-doc-title"><a href="./reports/automation-timer-review-20261128/">自动化 timer 审查与修复</a></h4><p class="doc-meta">分析报告 · reports/automation-timer-review-20261128/</p></li>
-<li><h4 class="static-doc-title"><a href="./reports/automation-first-release-merge-assessment/">自动化任务首版合入评估</a></h4><p class="doc-meta">分析报告 · reports/automation-first-release-merge-assessment/</p></li>
-<li><h4 class="static-doc-title"><a href="./reports/automation-execution-ui-v3/">自动化任务执行详情原型</a></h4><p class="doc-meta">设计原型 · reports/automation-execution-ui-v3/</p><details class="static-history"><summary>3 个版本</summary><ul><li><a href="./reports/automation-execution-ui-v3/">v3</a></li><li><a href="./reports/automation-execution-ui-v2/">v2</a></li><li><a href="./reports/automation-execution-ui/">v1</a></li></ul></details></li>
-<li><h4 class="static-doc-title"><a href="./reports/scheduled-execution-review/">独立自动化执行设计评审</a></h4><p class="doc-meta">技术方案 · reports/scheduled-execution-review/</p></li>
-</ul></details>
-<details class="static-collection"><summary><span>Kanban 全高泳道</span><span>2 篇文档</span></summary><ul class="static-list">
+<details class="static-collection"><summary><span>Kanban 全高泳道</span></summary><p class="doc-meta">2 份资料</p><ul class="static-list">
 <li><h4 class="static-doc-title"><a href="./reports/rook-board-v027/">Rook 看板线上效果</a></h4><p class="doc-meta">设计原型 · reports/rook-board-v027/</p></li>
 <li><h4 class="static-doc-title"><a href="./reports/rook-kanban-lanes/">Rook 看板全高泳道</a></h4><p class="doc-meta">设计原型 · reports/rook-kanban-lanes/</p></li>
 </ul></details>
-<details class="static-collection"><summary><span>Runtime 与模型选择</span><span>2 篇文档</span></summary><ul class="static-list">
-<li><h4 class="static-doc-title"><a href="./reports/multica-runtime-verification-20261126/">Multica Runtime 验收</a></h4><p class="doc-meta">分析报告 · reports/multica-runtime-verification-20261126/</p></li>
-<li><h4 class="static-doc-title"><a href="./reports/rook-runtime-picker/">Rook Runtime 选择器</a></h4><p class="doc-description">Runtime 选择器</p><p class="doc-meta">设计原型 · reports/rook-runtime-picker/</p></li>
-</ul></details>
-<details class="static-collection"><summary><span>告警接入与自动排查</span><span>2 篇文档</span></summary><ul class="static-list">
-<li><h4 class="static-doc-title"><a href="./reports/rook-phone-alarm-webhook/">电话告警触发 Rook</a></h4><p class="doc-meta">技术方案 · reports/rook-phone-alarm-webhook/</p></li>
-<li><h4 class="static-doc-title"><a href="./reports/rook-alarm-webhook/">Rook 告警 Webhook 接入方案</a></h4><p class="doc-meta">技术方案 · reports/rook-alarm-webhook/</p></li>
-</ul></details>
-<details class="static-collection"><summary><span>工作台与任务详情</span><span>2 篇文档</span></summary><ul class="static-list">
+<details class="static-collection"><summary><span>工作台与任务详情</span></summary><p class="doc-meta">2 份资料</p><ul class="static-list">
 <li><h4 class="static-doc-title"><a href="./reports/task-detail-wide-whitespace/">需求页宽屏排法</a></h4><p class="doc-description">宽屏留白怎么排</p><p class="doc-meta">设计原型 · reports/task-detail-wide-whitespace/</p></li>
-<li><h4 class="static-doc-title"><a href="./reports/rook-tabs-design-v2/">Rook 工作台设计</a></h4><p class="doc-description">Rook 的四个视图</p><p class="doc-meta">设计原型 · reports/rook-tabs-design-v2/</p><details class="static-history"><summary>2 个版本</summary><ul><li><a href="./reports/rook-tabs-design-v2/">v2</a></li><li><a href="./reports/rook-tabs-design/">v1</a></li></ul></details></li>
-</ul></details>
-<details class="static-collection"><summary><span>Chat 界面与滚动</span><span>1 篇文档</span></summary><ul class="static-list">
-<li><h4 class="static-doc-title"><a href="./reports/multica-chat-ui-verification-20261126/">Multica 产品图标与 Chat 滚动验收</a></h4><p class="doc-meta">分析报告 · reports/multica-chat-ui-verification-20261126/</p></li>
-</ul></details>
-<details class="static-collection"><summary><span>Skill 安装与管理</span><span>1 篇文档</span></summary><ul class="static-list">
-<li><h4 class="static-doc-title"><a href="./reports/rook-skill-installation/">Rook skill 安装方案</a></h4><p class="doc-meta">技术方案 · reports/rook-skill-installation/</p></li>
-</ul></details>
-<details class="static-collection"><summary><span>会话恢复与执行身份决策</span><span>1 篇文档</span></summary><ul class="static-list">
-<li><h4 class="static-doc-title"><a href="./reports/rook-two-decisions/">Rook 两项待决策</a></h4><p class="doc-meta">技术方案 · reports/rook-two-decisions/</p></li>
-</ul></details>
-<details class="static-collection"><summary><span>多机执行与会话亲和</span><span>1 篇文档</span></summary><ul class="static-list">
-<li><h4 class="static-doc-title"><a href="./reports/rook-backend-affinity-v3/">Rook 多机执行归属</a></h4><p class="doc-meta">技术方案 · reports/rook-backend-affinity-v3/</p><details class="static-history"><summary>3 个版本</summary><ul><li><a href="./reports/rook-backend-affinity-v3/">v3</a></li><li><a href="./reports/rook-backend-affinity-v2/">v2</a></li><li><a href="./reports/rook-backend-affinity/">v1</a></li></ul></details></li>
-</ul></details>
-<details class="static-collection"><summary><span>界面字号与排版</span><span>1 篇文档</span></summary><ul class="static-list">
-<li><h4 class="static-doc-title"><a href="./reports/rook-type-scale-20261126/">Rook 页面与字体评估</a></h4><p class="doc-description">页面与字体评估</p><p class="doc-meta">分析报告 · reports/rook-type-scale-20261126/</p></li>
-</ul></details>
-<details class="static-collection"><summary><span>预览功能开放</span><span>1 篇文档</span></summary><ul class="static-list">
-<li><h4 class="static-doc-title"><a href="./reports/rook-preview-features/">预览功能开关：三套方案</a></h4><p class="doc-meta">技术方案 · reports/rook-preview-features/</p></li>
+<li><h4 class="static-doc-title"><a href="./reports/rook-tabs-design-v2/">Rook 工作台设计</a></h4><p class="doc-description">Rook 的四个视图</p><p class="doc-meta">设计原型 · reports/rook-tabs-design-v2/</p><details class="static-history"><summary>历史版本</summary><p>2 个版本</p><ul><li><a href="./reports/rook-tabs-design-v2/">v2</a></li><li><a href="./reports/rook-tabs-design/">v1</a></li></ul></details></li>
 </ul></details>
 </details>
-<details class="static-project"><summary><span>Magpie</span><span>3 个专题 · 3 篇文档</span></summary>
-<details class="static-collection"><summary><span>模型迭代 AI-native 建设</span><span>1 篇文档</span></summary><ul class="static-list">
+<details class="static-project"><summary><span>Magpie</span><span>3 个专题</span></summary>
+<details class="static-collection"><summary><span>模型迭代 AI-native 建设</span></summary><p class="doc-meta">1 份资料</p><ul class="static-list">
 <li><h4 class="static-doc-title"><a href="./reports/model-engineering-ai-native/">模型迭代端到端 AI-native 建设</a></h4><p class="doc-meta">技术方案 · reports/model-engineering-ai-native/</p></li>
 </ul></details>
-<details class="static-collection"><summary><span>状态图渲染一致性</span><span>1 篇文档</span></summary><ul class="static-list">
-<li><h4 class="static-doc-title"><a href="./reports/magpie-statechart-parity/">Magpie statechart 样式一致性验证</a></h4><p class="doc-meta">分析报告 · reports/magpie-statechart-parity/</p></li>
-</ul></details>
-<details class="static-collection"><summary><span>部署路径核实与验收</span><span>1 篇文档</span></summary><ul class="static-list">
+<details class="static-collection"><summary><span>部署路径核实与验收</span></summary><p class="doc-meta">1 份资料</p><ul class="static-list">
 <li><h4 class="static-doc-title"><a href="./reports/magpie-deployment-path-verification/">部署路径核实验证</a></h4><p class="doc-meta">分析报告 · reports/magpie-deployment-path-verification/</p></li>
 </ul></details>
+<details class="static-collection"><summary><span>状态图渲染一致性</span></summary><p class="doc-meta">1 份资料</p><ul class="static-list">
+<li><h4 class="static-doc-title"><a href="./reports/magpie-statechart-parity/">Magpie statechart 样式一致性验证</a></h4><p class="doc-meta">分析报告 · reports/magpie-statechart-parity/</p></li>
+</ul></details>
 </details>
-<details class="static-project"><summary><span>DaVinci</span><span>1 个专题 · 2 篇文档</span></summary>
-<details class="static-collection"><summary><span>系统分层</span><span>2 篇文档</span></summary><ul class="static-list">
+<details class="static-project"><summary><span>DaVinci</span><span>1 个专题</span></summary>
+<details class="static-collection"><summary><span>系统分层</span></summary><p class="doc-meta">2 份资料</p><ul class="static-list">
 <li><h4 class="static-doc-title"><a href="./reports/davinci-system-layering-plan/">DaVinci 分层落地方案</a></h4><p class="doc-description">system-layering</p><p class="doc-meta">技术方案 · reports/davinci-system-layering-plan/</p></li>
 <li><h4 class="static-doc-title"><a href="./reports/davinci-system-layering/">DaVinci 系统分层</a></h4><p class="doc-meta">技术方案 · reports/davinci-system-layering/</p></li>
 </ul></details>
 </details>
-<details class="static-project"><summary><span>Inference</span><span>1 个专题 · 1 篇文档</span></summary>
-<details class="static-collection"><summary><span>AD Caster 接入</span><span>1 篇文档</span></summary><ul class="static-list">
+<details class="static-project"><summary><span>Inference</span><span>1 个专题</span></summary>
+<details class="static-collection"><summary><span>AD Caster 接入</span></summary><p class="doc-meta">1 份资料</p><ul class="static-list">
 <li><h4 class="static-doc-title"><a href="./reports/inference-ad-caster/">AD Caster 接入 Inference</a></h4><p class="doc-description">DESIGN-003 AD Caster 接入 Inference</p><p class="doc-meta">未分类 · reports/inference-ad-caster/</p></li>
 </ul></details>
 </details>
-<details class="static-project"><summary><span>Lemon Pages</span><span>1 个专题 · 1 篇文档</span></summary>
-<details class="static-collection"><summary><span>首页导航</span><span>1 篇文档</span></summary><ul class="static-list">
+<details class="static-project"><summary><span>Lemon Pages</span><span>1 个专题</span></summary>
+<details class="static-collection"><summary><span>首页导航</span></summary><p class="doc-meta">1 份资料</p><ul class="static-list">
 <li><h4 class="static-doc-title"><a href="./reports/navigation-ui-prototype/">页面导航交互原型</a></h4><p class="doc-description">月度索引、内容分类、分页及版本打开规则的交互设计原型。</p><p class="doc-meta">设计原型 · reports/navigation-ui-prototype/</p></li>
 </ul></details>
 </details>
-<details class="static-project"><summary><span>待归属</span><span>1 个专题 · 1 篇文档</span></summary>
-<details class="static-collection"><summary><span>Runtime 发布验收</span><span>1 篇文档</span></summary><ul class="static-list">
+<details class="static-project"><summary><span>其他专题</span><span>1 个专题</span></summary>
+<details class="static-collection"><summary><span>Runtime 发布验收</span></summary><p class="doc-meta">1 份资料</p><ul class="static-list">
 <li><h4 class="static-doc-title"><a href="./reports/agent-runtime-release-acceptance-20261128/">智能体运行时发布验收</a></h4><p class="doc-meta">分析报告 · reports/agent-runtime-release-acceptance-20261128/</p></li>
 </ul></details>
 </details>
@@ -300,12 +329,12 @@ dialog::backdrop { background: #18251c40; }
   <aside id="project-sidebar" class="sidebar" hidden><div class="sidebar-inner"><p class="side-label">项目</p><nav class="project-navigation" aria-label="选择项目"></nav><p class="sidebar-total"></p></div></aside>
   <main class="content" tabindex="-1">
     <nav id="breadcrumbs" class="breadcrumbs" aria-label="当前位置" hidden></nav>
-    <div class="page-heading"><div><h1 id="project-title">项目</h1><p class="heading-meta" id="project-meta" hidden></p></div><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" id="search" aria-label="搜索文档" placeholder="搜索全部文档"></label></div>
-    <div class="toolbar"><div class="views" role="group" aria-label="目录视图"><button type="button" data-view="directory" aria-pressed="true">目录</button><button type="button" data-view="recent" aria-pressed="false">最近更新</button></div><div class="filters"><select id="category-filter" aria-label="文档类型"></select><select id="month-filter" aria-label="更新月份（UTC）"></select></div></div>
+    <div class="page-heading"><div class="heading-copy"><p class="eyebrow" id="page-eyebrow">TOPIC LIBRARY</p><h1 id="project-title">专题资料库</h1><p class="heading-meta" id="project-meta"></p></div><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" id="search" aria-label="搜索专题或内容" placeholder="搜索专题或内容"></label></div>
+    <div class="toolbar"><div class="views" role="group" aria-label="目录视图"><button type="button" data-view="directory" aria-pressed="true">专题目录</button><button type="button" data-view="recent" aria-pressed="false">最近更新</button></div><details class="filter-panel" id="filter-panel"><summary><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 5h14M5 10h10M7 15h6"/></svg><span id="filter-label">筛选</span></summary><div class="filters"><label class="filter-field"><span>文档类型</span><select id="category-filter" aria-label="文档类型"></select></label><label class="filter-field"><span>更新月份（UTC）</span><select id="month-filter" aria-label="更新月份（UTC）"></select></label></div></details></div>
     <div class="result-toolbar"><p id="result-count" role="status"></p></div>
     <div id="directory-groups"></div>
-    <nav class="pagination" aria-label="文档分页" hidden></nav>
-    <footer class="page-footer" hidden>更新时间以 UTC 计</footer>
+    <nav class="pagination" aria-label="专题分页" hidden></nav>
+    <footer class="page-footer">更新时间以 UTC 计</footer>
   </main>
 </div>
 <dialog id="history-dialog" aria-labelledby="drawer-title"><form method="dialog"><button class="dialog-close" aria-label="关闭版本历史" autofocus>×</button></form><div id="drawer"></div></dialog>
@@ -320,7 +349,7 @@ dialog::backdrop { background: #18251c40; }
   const sidebarToggle = document.getElementById("sidebar-toggle");
   const categoryFilter = document.getElementById("category-filter");
   const monthFilter = document.getElementById("month-filter");
-  const documentFilters = document.querySelector(".filters");
+  const documentFilters = document.getElementById("filter-panel");
   const breadcrumbs = document.getElementById("breadcrumbs");
   const resultsLabel = document.getElementById("result-count");
   const pagination = document.querySelector(".pagination");
@@ -332,18 +361,34 @@ dialog::backdrop { background: #18251c40; }
   const projectOf = topic => topic.project || "";
   const collectionOf = topic => topic.collection || "";
   const monthOf = topic => topic.updated ? topic.updated.slice(0, 7) : "unknown";
+
+  function groupTopics(rows) {
+    const groups = new Map();
+    for (const topic of rows) {
+      const project = projectOf(topic), collection = collectionOf(topic);
+      const key = JSON.stringify(collection ? [project, collection] : [project, null, topic.id]);
+      if (!groups.has(key)) groups.set(key, {
+        key, project, collection, topic: collection ? null : topic.id,
+        title: collection || topic.title, rows: [], updated: topic.updated
+      });
+      const group = groups.get(key);
+      group.rows.push(topic);
+      if (topic.updated && (!group.updated || Date.parse(topic.updated) > Date.parse(group.updated))) group.updated = topic.updated;
+    }
+    const stamp = group => group.updated ? Date.parse(group.updated) : -Infinity;
+    return [...groups.values()].sort((a, b) => stamp(b) - stamp(a) || textOrder(a.title, b.title) || textOrder(a.key, b.key));
+  }
+
+  const allGroups = groupTopics(topics);
+  const searchTexts = new Map(topics.map(topic => [topic, matchingText(topic)]));
   const projectCounts = new Map();
-  const collectionCounts = new Map();
-  for (const topic of topics) {
-    const project = projectOf(topic), key = JSON.stringify([project, collectionOf(topic)]);
-    projectCounts.set(project, (projectCounts.get(project) || 0) + 1);
-    collectionCounts.set(key, (collectionCounts.get(key) || 0) + 1);
+  const projectButtons = new Map();
+  for (const group of allGroups) {
+    projectCounts.set(group.project, (projectCounts.get(group.project) || 0) + 1);
   }
   const nameOrder = (a, b) => a === b ? 0 : a < b ? -1 : 1;
   const rankedOrder = (a, b, count) => Number(!a) - Number(!b) || count(b) - count(a) || nameOrder(a, b);
   const projectOrder = (a, b) => rankedOrder(a, b, name => projectCounts.get(name) || 0);
-  const collectionOrder = project => (a, b) => rankedOrder(a, b,
-    name => collectionCounts.get(JSON.stringify([project, name])) || 0);
   const categories = [...new Set(topics.map(topic => topic.category))].sort(textOrder);
   const projectNames = [...projectCounts.keys()].sort(projectOrder);
   const collectionNames = [...new Set(topics.map(collectionOf))];
@@ -376,11 +421,15 @@ dialog::backdrop { background: #18251c40; }
   function readState() {
     const params = new URLSearchParams(location.search);
     const page = Number(params.get("page"));
-    const project = params.has("project") && projectNames.includes(params.get("project")) ? params.get("project") : null;
-    const collection = params.has("collection") && collectionNames.includes(params.get("collection")) ? params.get("collection") : null;
+    let project = params.has("project") && projectNames.includes(params.get("project")) ? params.get("project") : null;
+    const focused = topics.find(topic => topic.id === params.get("topic")
+      && (project === null || projectOf(topic) === project));
+    if (focused) project = projectOf(focused);
+    const scopedCollections = project === null ? collectionNames : [...new Set(topics.filter(topic => projectOf(topic) === project).map(collectionOf))];
+    const collection = !focused && params.has("collection") && scopedCollections.includes(params.get("collection")) ? params.get("collection") : null;
     const legacyRecent = params.has("month") || (Number.isSafeInteger(page) && page > 1);
     return {
-      project, collection,
+      project, collection, topic: focused ? focused.id : null,
       category: categories.includes(params.get("category")) ? params.get("category") : null,
       month: archiveMonths.includes(params.get("month")) ? params.get("month") : null,
       query: params.get("q") || "",
@@ -390,15 +439,19 @@ dialog::backdrop { background: #18251c40; }
   }
 
   let state = readState();
+  documentFilters.open = Boolean(state.category || state.month);
   let editingSearch = false;
+  let composingSearch = false;
+  let renderedResultsKey = null;
+  let renderedBreadcrumbKey = null;
 
   function writeURL(replace) {
     const url = new URL(location.href);
     const values = {
-      project: state.project, collection: state.collection, category: state.category,
+      project: state.project, collection: state.collection, topic: state.topic, category: state.category,
       month: state.month, q: state.query || null,
-      view: state.view === "recent" || state.month || (documentListState() && state.page > 1) ? state.view : null,
-      page: documentListState() && state.page > 1 ? state.page : null
+      view: state.view === "recent" || state.month || state.page > 1 ? state.view : null,
+      page: state.page > 1 ? state.page : null
     };
     for (const [key, value] of Object.entries(values)) {
       if (value === null) url.searchParams.delete(key);
@@ -409,21 +462,38 @@ dialog::backdrop { background: #18251c40; }
     else history.pushState(null, "", url);
   }
 
-  function changeFilters(filters, focusContent = true) {
+  function finishSearchEditing() {
+    if (composingSearch) {
+      composingSearch = false;
+      search.value = state.query;
+    }
     editingSearch = false;
+  }
+
+  function changeFilters(filters, focusContent = true) {
+    finishSearchEditing();
     state = { ...state, ...filters, page: 1 };
     render();
     writeURL(false);
     if (focusContent) content.focus({ preventScroll: true });
   }
 
-  function documentListState() {
-    return state.view === "recent" || Boolean(state.query.trim()) || state.collection !== null
-      || state.category !== null || state.month !== null;
+  function detailState() {
+    return state.view === "directory" && (state.topic !== null || (state.project !== null && Boolean(state.collection)));
+  }
+
+  function detailTitle() {
+    return state.topic !== null ? topics.find(topic => topic.id === state.topic).title : state.collection;
   }
 
   function navigateDirectory(project, collection = null) {
-    changeFilters({ project, collection, view: "directory", query: "", category: null, month: null });
+    changeFilters({ project, collection, topic: null, view: "directory", query: "", category: null, month: null });
+    window.scrollTo(0, 0);
+  }
+
+  function openGroup(group) {
+    changeFilters({ project: group.project, collection: group.collection || null, topic: group.topic,
+      view: "directory", query: "", category: null, month: null });
     window.scrollTo(0, 0);
   }
 
@@ -435,26 +505,37 @@ dialog::backdrop { background: #18251c40; }
   }
 
   sidebarToggle.addEventListener("click", () => setProjectNavigation(sidebar.hidden));
+  document.getElementById("brand-home").addEventListener("click", event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigateDirectory(null);
+    if (window.matchMedia("(max-width: 720px)").matches) setProjectNavigation(false);
+  });
+  document.addEventListener("click", event => {
+    if (!documentFilters.contains(event.target)) documentFilters.open = false;
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && documentFilters.open && !dialog.open) {
+      documentFilters.open = false;
+      documentFilters.querySelector("summary").focus();
+    }
+  });
 
   function matchingText(topic) {
     return [topic.title, topic.description, topic.project, topic.collection,
       ...topic.versions.map(version => version.summary)].filter(Boolean).join(" ").toLowerCase();
   }
 
-  function matches(topic) {
-    const query = state.query.toLowerCase().trim();
+  function matches(topic, query) {
     return (state.project === null || projectOf(topic) === state.project)
       && (state.collection === null || collectionOf(topic) === state.collection)
+      && (state.topic === null || topic.id === state.topic)
       && (!state.category || topic.category === state.category)
       && (!state.month || monthOf(topic) === state.month)
-      && (!query || matchingText(topic).includes(query));
+      && (!query || searchTexts.get(topic).includes(query));
   }
 
-  function renderProjectNavigation() {
-    const active = document.activeElement;
-    const wasFocused = active && projectNavigation.contains(active);
-    const focusProject = wasFocused ? active.dataset.projectIndex : null;
-    projectNavigation.replaceChildren();
+  function buildProjectNavigation() {
     [null, ...projectNames].forEach((project, index) => {
       const button = action(undefined, "project-button", () => {
         navigateDirectory(project);
@@ -462,13 +543,19 @@ dialog::backdrop { background: #18251c40; }
       });
       button.dataset.projectIndex = String(index);
       button.setAttribute("aria-pressed", String(project === state.project));
-      button.append(element("span", "", project === null ? "项目首页" : project || "待归属"),
-        element("span", "", project === null ? topics.length : projectCounts.get(project)));
+      button.append(element("span", "", project === null ? "全部专题" : project || "其他专题"),
+        element("span", "", (project === null ? allGroups.length : projectCounts.get(project)) + " 个专题"));
+      projectButtons.set(project, button);
       projectNavigation.append(button);
-      if (focusProject === String(index)) button.focus({ preventScroll: true });
     });
-    const versions = topics.reduce((count, topic) => count + topic.versions.length, 0);
-    document.querySelector(".sidebar-total").textContent = topics.length + " 篇文档 · " + versions + " 个版本";
+    document.querySelector(".sidebar-total").textContent = allGroups.length + " 个专题";
+  }
+
+  function renderProjectNavigation() {
+    for (const [project, button] of projectButtons) {
+      const pressed = String(project === state.project);
+      if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
+    }
   }
 
   function fillOptions(select, values, allLabel, selected, label) {
@@ -482,12 +569,13 @@ dialog::backdrop { background: #18251c40; }
   categoryFilter.addEventListener("change", () => changeFilters({ category: categoryFilter.value === "all" ? null : categoryFilter.value.slice(6) }, false));
   monthFilter.addEventListener("change", () => changeFilters({ month: monthFilter.value === "all" ? null : monthFilter.value.slice(6) }, false));
   document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => {
-    if (button.dataset.view === "directory") navigateDirectory(state.project, state.collection);
-    else changeFilters({ view: "recent" });
+    if (button.dataset.view === "directory") navigateDirectory(state.project);
+    else changeFilters({ view: "recent", collection: null, topic: null });
   }));
 
   function pageButton(page, label, name, disabled = false) {
     const button = action(label, "", () => {
+      finishSearchEditing();
       if (state.page === page) return;
       state.page = page;
       render();
@@ -501,9 +589,10 @@ dialog::backdrop { background: #18251c40; }
     return button;
   }
 
-  function renderPagination(total, pages) {
+  function renderPagination(total, pages, detail) {
     pagination.replaceChildren();
-    pagination.hidden = !documentListState() || pages < 2;
+    pagination.hidden = pages < 2;
+    pagination.setAttribute("aria-label", detail ? "资料分页" : "专题分页");
     if (pagination.hidden) return;
     const numbers = pages <= 7 ? Array.from({ length: pages }, (_, index) => index + 1)
       : [1, ...[state.page - 1, state.page, state.page + 1].filter(page => page > 1 && page < pages), pages];
@@ -516,13 +605,13 @@ dialog::backdrop { background: #18251c40; }
       last = page;
     }
     buttons.append(pageButton(state.page + 1, "下一页", "下一页", state.page === pages));
-    pagination.append(element("span", "page-total", "共 " + total + " 篇文档 · " + pages + " 页"), buttons);
+    pagination.append(element("span", "page-total", "共 " + total + (detail ? " 份资料" : " 个专题") + " · " + pages + " 页"), buttons);
   }
 
   function showVersions(topic) {
     const title = element("h2", "drawer-title", topic.title);
     title.id = "drawer-title";
-    const details = [projectOf(topic) || "待归属", collectionOf(topic) || "待归档", topic.category].join(" / ");
+    const details = [projectOf(topic), collectionOf(topic), topic.category].filter(Boolean).join(" / ");
     const list = element("ol", "revisions");
     topic.versions.forEach((version, index) => {
       const item = element("li", "revision");
@@ -546,12 +635,14 @@ dialog::backdrop { background: #18251c40; }
     const row = element("article", "archive-row");
     const body = element("div", "doc-main");
     body.append(link(topic.title, "doc-title", topic.versions[0]));
-    if (showContext) body.append(element("span", "doc-context", (projectOf(topic) || "待归属") + " / " + (collectionOf(topic) || "待归档")));
-    const date = topic.updated ? element("time", "archive-date", topic.updated.slice(5, 10)) : element("span", "archive-date", "—");
+    const summary = topic.description || topic.versions[0].summary;
+    if (summary && summary.trim() !== topic.title.trim()) body.append(element("p", "doc-summary", summary));
+    if (showContext) body.append(element("span", "doc-context", [projectOf(topic), collectionOf(topic)].filter(Boolean).join(" / ")));
+    const date = topic.updated ? element("time", "archive-date", topic.updated.slice(0, 10)) : element("span", "archive-date", "—");
     if (topic.updated) { date.dateTime = topic.updated; date.title = topic.updated.slice(0, 16).replace("T", " ") + " UTC"; }
     const multiple = topic.versions.length > 1;
-    const version = multiple ? action(topic.versions[0].label + " · " + topic.versions.length + " 版", "history", () => showVersions(topic))
-      : element("span", "single-version", topic.versions[0].label);
+    const version = multiple ? action("历史版本", "history", () => showVersions(topic))
+      : element("span", "single-version", "最新版");
     if (multiple) { version.setAttribute("aria-haspopup", "dialog"); version.setAttribute("aria-label", "查看 " + topic.title + " 的版本历史"); }
     const metadata = element("div", "doc-row-meta");
     metadata.append(element("span", "category-tag", topic.category), date, version);
@@ -563,56 +654,39 @@ dialog::backdrop { background: #18251c40; }
     const head = element("div", "archive-head");
     const metadata = element("div", "doc-row-meta");
     for (const label of ["类型", "更新", "版本"]) metadata.append(element("span", "", label));
-    head.append(element("span", "", "文档"), metadata);
+    head.append(element("span", "", "资料"), metadata);
     return head;
   }
 
-  function entryCard(name, meta, hints, handler) {
-    const card = action(undefined, "entry-card", handler);
-    card.append(element("span", "entry-name", name), element("span", "entry-meta", meta));
-    if (hints) card.append(element("span", "entry-hints", hints));
-    return card;
-  }
-
-  function renderProjectCards(results) {
+  function renderTopicCards(groups) {
     const grid = element("div", "entry-grid");
-    let count = 0;
-    for (const project of projectNames) {
-      const rows = results.filter(topic => projectOf(topic) === project);
-      if (!rows.length) continue;
-      const collections = [...new Set(rows.map(collectionOf))].sort(collectionOrder(project));
-      const hints = collections.slice(0, 3).map(value => value || "待归档").join(" · ");
-      const card = entryCard(project || "待归属", rows.length + " 篇文档 · " + collections.length + " 个专题", hints,
-        () => navigateDirectory(project));
-      card.dataset.project = project;
-      grid.append(card);
-      count++;
-    }
-    resultsLabel.textContent = count + " 个项目";
-    archive.append(grid);
-  }
-
-  function renderCollectionCards(results) {
-    const grid = element("div", "entry-grid");
-    const names = [...new Set(results.map(collectionOf))].sort(collectionOrder(state.project));
-    for (const collection of names) {
-      const rows = results.filter(topic => collectionOf(topic) === collection);
-      const versions = rows.reduce((count, topic) => count + topic.versions.length, 0);
-      const hints = [...new Set(rows.map(topic => topic.category))].sort(textOrder).join(" · ");
-      const card = entryCard(collection || "待归档", rows.length + " 篇文档 · " + versions + " 个版本", hints,
-        () => navigateDirectory(state.project, collection));
-      card.dataset.collection = collection;
+    for (const group of groups) {
+      const card = action(undefined, "entry-card", () => openGroup(group));
+      const topline = element("span", "entry-topline");
+      topline.append(element("span", "entry-name", group.title));
+      if (group.project) topline.append(element("span", "entry-project", group.project));
+      const previews = group.rows.slice(0, 2).map(topic => {
+        const summary = topic.description || topic.versions[0].summary;
+        return topic.title === group.title && summary ? summary : topic.title;
+      });
+      card.append(topline, element("span", "entry-hints", previews.join(" / ")),
+        element("span", "entry-meta", group.updated ? group.updated.slice(0, 10) + " 更新" : "时间未记录"));
+      card.dataset.project = group.project;
+      card.dataset.collection = group.collection;
+      if (group.topic !== null) card.dataset.topic = group.topic;
       grid.append(card);
     }
-    resultsLabel.textContent = names.length + " 个专题";
     archive.append(grid);
   }
 
   function renderBreadcrumbs() {
+    const key = JSON.stringify([state.project, detailState(), state.collection, state.topic]);
+    if (key === renderedBreadcrumbKey) return;
+    renderedBreadcrumbKey = key;
     breadcrumbs.replaceChildren();
-    breadcrumbs.hidden = state.project === null && !documentListState();
+    breadcrumbs.hidden = state.project === null && !detailState();
     if (breadcrumbs.hidden) return;
-    breadcrumbs.append(action("项目", "", () => navigateDirectory(null)));
+    breadcrumbs.append(action("全部专题", "", () => navigateDirectory(null)));
     const separator = () => {
       const span = element("span", "crumb-separator", "/");
       span.setAttribute("aria-hidden", "true");
@@ -620,66 +694,72 @@ dialog::backdrop { background: #18251c40; }
     };
     if (state.project !== null) {
       separator();
-      if (documentListState()) {
-        breadcrumbs.append(action(state.project || "待归属", "", () => navigateDirectory(state.project)));
+      if (detailState()) {
+        breadcrumbs.append(action(state.project || "其他专题", "", () => navigateDirectory(state.project)));
       } else {
-        const current = element("span", "crumb-current", state.project || "待归属");
+        const current = element("span", "crumb-current", state.project || "其他专题");
         current.setAttribute("aria-current", "page");
         breadcrumbs.append(current);
       }
     }
-    if (state.collection !== null) {
+    if (detailState()) {
       separator();
-      const current = element("span", "crumb-current", state.collection || "待归档");
+      const current = element("span", "crumb-current", detailTitle());
       current.setAttribute("aria-current", "page");
       breadcrumbs.append(current);
     }
   }
 
   function render() {
-    const results = topics.filter(topic => matches(topic));
-    const listing = documentListState();
-    const pages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
-    state.page = listing ? Math.min(state.page, pages) : 1;
-    const scope = [state.project === null ? "全部项目" : state.project || "待归属",
-      state.collection === null ? "" : state.collection || "待归档"].filter(Boolean).join(" / ");
-    const heading = state.view === "recent" ? "最近更新" : state.query.trim() ? "搜索结果"
-      : state.collection !== null ? state.collection || "待归档" : state.category || state.month ? "筛选结果"
-      : state.project !== null ? state.project || "待归属" : "项目";
+    const query = state.query.toLowerCase().trim();
+    const results = topics.filter(topic => matches(topic, query));
+    const detail = detailState();
+    const entries = detail ? results : groupTopics(results);
+    const pages = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
+    state.page = Math.min(state.page, pages);
+    const scope = state.project === null ? "全部项目" : state.project || "其他专题";
+    const heading = detail ? detailTitle() : query ? "搜索结果" : state.view === "recent" ? "最近更新"
+      : state.category || state.month ? "筛选结果" : state.project !== null ? scope : "专题资料库";
     document.getElementById("project-title").textContent = heading;
-    const metadata = document.getElementById("project-meta");
-    metadata.hidden = !(state.query.trim() || state.view === "recent" || state.category || state.month);
-    metadata.textContent = scope;
-    search.placeholder = state.collection !== null ? "搜索当前专题" : state.project !== null ? "搜索当前项目" : "搜索全部文档";
+    document.getElementById("project-meta").textContent = detail ? scope
+      : state.project === null ? "按专题查找方案、评审与进展。" : scope + " · 按专题浏览";
+    document.getElementById("page-eyebrow").textContent = detail ? "TOPIC MATERIALS" : "TOPIC LIBRARY";
+    search.placeholder = detail ? "搜索当前专题资料" : "搜索专题或内容";
+    search.setAttribute("aria-label", search.placeholder);
     if (search.value !== state.query) search.value = state.query;
     categoryFilter.value = state.category === null ? "all" : "value:" + state.category;
     monthFilter.value = state.month === null ? "all" : "value:" + state.month;
-    documentFilters.hidden = !listing;
+    const activeFilters = Number(state.category !== null) + Number(state.month !== null);
+    document.getElementById("filter-label").textContent = "筛选" + (activeFilters ? " · " + activeFilters : "");
     document.querySelectorAll("[data-view]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.view === state.view)));
     renderProjectNavigation();
     renderBreadcrumbs();
+    const clearable = Boolean(query || state.category || state.month);
+    const resultsKey = JSON.stringify([state.project, state.collection, state.topic, state.category, state.month,
+      state.view, state.page, !entries.length && clearable, results.map(topic => topic.id)]);
+    if (resultsKey === renderedResultsKey) return;
+    renderedResultsKey = resultsKey;
     archive.replaceChildren();
-    document.querySelector(".page-footer").hidden = !listing;
-    renderPagination(results.length, pages);
-    if (!results.length) {
-      resultsLabel.textContent = listing ? "没有匹配的文档" : state.project === null ? "没有匹配的项目" : "没有匹配的专题";
+    renderPagination(entries.length, pages, detail);
+    if (!entries.length) {
+      resultsLabel.textContent = detail ? "没有匹配的资料" : "没有匹配的专题";
       const empty = element("div", "empty");
-      empty.append(element("p", "", topics.length ? "当前范围没有符合条件的内容" : "暂无文档"));
-      if (state.query.trim() || state.category || state.month) empty.append(action("清除筛选", "", () => {
+      empty.append(element("p", "", topics.length ? "当前范围没有符合条件的内容" : "暂无专题"));
+      if (clearable) empty.append(action("清除筛选", "", () => {
         changeFilters({ category: null, month: null, query: "" });
       }));
       archive.append(empty);
       return;
     }
-    if (listing) {
-      const start = (state.page - 1) * PAGE_SIZE, end = Math.min(start + PAGE_SIZE, results.length);
-      resultsLabel.textContent = (pages > 1 ? "显示 " + (start + 1) + "–" + end + "，共 " : "")
-        + results.length + " 篇文档" + (state.view === "recent" ? " · 最近更新优先" : "");
-      archive.append(columns(), ...results.slice(start, end).map(topic => reportRow(topic, state.collection === null || state.project === null)));
-    } else if (state.project === null) {
-      renderProjectCards(results);
+    const start = (state.page - 1) * PAGE_SIZE, end = Math.min(start + PAGE_SIZE, entries.length);
+    resultsLabel.textContent = (pages > 1 ? "显示 " + (start + 1) + "–" + end + "，共 " : "")
+      + entries.length + (detail ? " 份资料" : " 个专题") + (state.view === "recent" ? " · 最近更新优先" : "");
+    if (detail) {
+      const list = element("div", "archive-list");
+      list.append(columns(), ...entries.slice(start, end).map(topic => reportRow(topic)));
+      archive.append(list);
     } else {
-      renderCollectionCards(results);
+      renderTopicCards(entries.slice(start, end));
     }
   }
 
@@ -689,15 +769,32 @@ dialog::backdrop { background: #18251c40; }
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
   });
   search.value = state.query;
-  search.addEventListener("input", () => {
+  function updateSearch() {
+    if (search.value === state.query) return;
     state.query = search.value;
     state.page = 1;
     render();
     writeURL(editingSearch);
     editingSearch = true;
+  }
+  search.addEventListener("input", event => {
+    if (composingSearch || event.isComposing) return;
+    updateSearch();
   });
-  search.addEventListener("blur", () => { editingSearch = false; });
+  search.addEventListener("compositionstart", () => {
+    composingSearch = true;
+  });
+  search.addEventListener("compositionend", () => {
+    if (!composingSearch) return;
+    composingSearch = false;
+    updateSearch();
+    if (document.activeElement !== search) finishSearchEditing();
+  });
+  search.addEventListener("blur", () => {
+    if (!composingSearch) finishSearchEditing();
+  });
   window.addEventListener("popstate", () => {
+    composingSearch = false;
     if (dialog.open) dialog.close();
     editingSearch = false;
     state = readState();
@@ -705,6 +802,7 @@ dialog::backdrop { background: #18251c40; }
     render();
     writeURL(true);
   });
+  buildProjectNavigation();
   render();
   writeURL(true);
   document.getElementById("static-archive").hidden = true;
