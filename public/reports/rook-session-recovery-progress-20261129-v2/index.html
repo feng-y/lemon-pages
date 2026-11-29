@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Session 恢复进展</title>
+<style>
+:root{--bg:#fbfbfa;--fg:#1f2328;--muted:#5e6670;--line:#d9dde3;--card:#ffffff;--ok:#1a7f37;--warn:#9a6700;--bad:#cf222e;--code:#f2f4f7;--accent:#0b5cad}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#111418;--fg:#e6e8eb;--muted:#9aa3ad;--line:#2d333b;--card:#181c21;--ok:#4ac26b;--warn:#d4a72c;--bad:#ff7b72;--code:#22272e;--accent:#6cb6ff}}
+:root[data-theme="dark"]{--bg:#111418;--fg:#e6e8eb;--muted:#9aa3ad;--line:#2d333b;--card:#181c21;--ok:#4ac26b;--warn:#d4a72c;--bad:#ff7b72;--code:#22272e;--accent:#6cb6ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans CJK SC",sans-serif}
+main{max-width:920px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:26px;line-height:1.3;margin:0 0 6px}
+h2{font-size:19px;margin:36px 0 10px;padding-top:8px;border-top:1px solid var(--line)}
+.sub{color:var(--muted);margin:0 0 20px}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin:12px 0}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600;white-space:nowrap}
+.ok{color:var(--ok);font-weight:600}.warn{color:var(--warn);font-weight:600}.bad{color:var(--bad);font-weight:600}
+.tag{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 8px;color:var(--muted)}
+ul{padding-left:20px}li{margin:3px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Rook Session 恢复进展</h1>
+<p class="sub">v2 · 2026-11-29 21:55（+08）· main <code>c2bfc60</code> · 接续 v1，记录 !260、!259、!263 的合入和 Pi 1.7.0 线上验收</p>
+
+<div class="card">
+<p><b>结论。</b>Turn 中断后的续跑规则已合入，并在 Pi 1.7.0 上做了线上验收（实测）。线上发布打断了 4 个没有未完成工具的 Pi Run。4 个都走 R3，只续跑一次就成功，答案和基线一致（实测）。另有 1 个 Run 中断时还有未完成的工具，按 R1 没有续跑，和设计一致（实测）。测试框架在 3 小时内没有任何输出，原因已找到并修复。现在一个测试文件最多跑 10 分钟就会被结束（实测）。</p>
+</div>
+
+<h2>已合入</h2>
+<div class="wrap"><table>
+<tr><th>MR</th><th>内容</th><th>合并提交</th></tr>
+<tr><td>!260</td><td>Turn 中断后按 R0–R5 决定续跑、原样重发或不处理</td><td><code>bc03d40</code></td></tr>
+<tr><td>!263</td><td>每个测试文件最多跑 10 分钟。修复测试夹具漏掉早到 abort 的竞争</td><td><code>be77b81</code></td></tr>
+<tr><td>!259</td><td>Pi 升级到 1.7.0。Pi 1.7.0 删掉了 <code>PI_TELEMETRY</code>，Rook 也不再设置它</td><td><code>c2bfc60</code></td></tr>
+</table></div>
+
+<h2>续跑规则</h2>
+<div class="wrap"><table>
+<tr><th>规则</th><th>条件</th><th>结果</th></tr>
+<tr><td>R0</td><td>没有保留的文档，或 runId 不一致</td><td>不处理</td></tr>
+<tr><td>R1</td><td>还有未完成的工具</td><td>不处理，避免工具被执行两次</td></tr>
+<tr><td>R2</td><td>中断已超过 10 分钟</td><td>不处理</td></tr>
+<tr><td>R3</td><td>原生 context 已包含这次的 prompt</td><td>只发 86 字的续跑提示，不带原任务。<code>request_id</code> 由 <code>chat-continue:</code>+runId 确定性生成</td></tr>
+<tr><td>R4</td><td>还没启动过工具</td><td>原样重发，<code>request_id</code> 前缀为 <code>chat-resend:</code></td></tr>
+<tr><td>R5</td><td>其他情况</td><td>续跑提示并附上原任务</td></tr>
+</table></div>
+
+<h2>Pi 1.7.0 线上验收</h2>
+<p>先部署合入后的镜像，再用同一镜像做一次滚动发布，打断正在执行的 Run。所有 Session 都是新建的，问的是用户的真实业务问题。没有往已有的 Session 发过消息。</p>
+<div class="wrap"><table>
+<tr><th>打断时机</th><th>已启动工具</th><th>未完成工具</th><th>规则</th><th>结果</th></tr>
+<tr><td>首次发布，第二台 Pod 停机（Pi 1.5.2 → 1.7.0）</td><td>21</td><td>0</td><td>R3</td><td class="ok">续跑 1 次，成功，和基线一致</td></tr>
+<tr><td>同镜像滚动，第一台 Pod 停机</td><td>36</td><td>0</td><td>R3</td><td class="ok">续跑 1 次，用 9 次工具，成功，和基线一致</td></tr>
+<tr><td>同镜像滚动，第一台 Pod 停机</td><td>22</td><td>0</td><td>R3</td><td class="ok">续跑 1 次，用 13 次工具，成功，和基线一致</td></tr>
+<tr><td>同镜像滚动，第二台 Pod 停机</td><td>17</td><td>0</td><td>R3</td><td class="ok">续跑 1 次，用 24 次工具，成功，和基线一致</td></tr>
+<tr><td>同镜像滚动，第二台 Pod 停机</td><td>18</td><td>2</td><td>R1</td><td class="warn">没有续跑，报 <code>execution_tool_result_unknown</code></td></tr>
+</table></div>
+<ul>
+<li>R3 续跑的 <code>request_id</code> 和按 <code>chat-continue:</code>+runId 算出的值相同。续跑提示是 86 字，不带原任务（实测）。</li>
+<li>第二台 Pod 停机前约 60 秒发出了 6 个 Session。其中 4 个没被打断，答案都和基线一致（实测）。</li>
+<li>发布期间没有其他用户的 Run 被打断（实测，查了这段时间所有被打断的 Run）。</li>
+<li>首次发布开始时，12 个 Session 中有 10 个触发了模型限流。Pi 自动退避重试了 3 次。这些 Run 当时跑在 Pi 1.5.2 上，和 1.7.0 无关（实测）。</li>
+</ul>
+
+<h2>测试框架为什么会等 3 小时</h2>
+<div class="card">
+<p><b>原因（实测）。</b>Codex 那个用例在两个 Run 都进入 <code>running</code> 后，马上让 Backend 失联。<code>close()</code> 过 0 毫秒就会 abort。如果这时测试夹具还在保存 checkpoint，abort 会在它开始监听之前就发出。夹具接着去等一个已经发过的事件，Run 就永远不会结束。<code>t.after</code> 等待的也是这个 <code>close()</code>，而单个测试的 <code>timeout</code> 管不到 <code>t.after</code>。结果整个文件不输出、不退出。生产代码的 Runtime 在等待前会先检查 <code>signal.aborted</code>，只有测试夹具有这个问题。</p>
+</div>
+<ul>
+<li><code>npm test</code> 加上 <code>--test-timeout=600000</code>。测试文件卡住时，运行器会结束它并报 <code>test timed out</code>。我做了一个原型，确认 <code>t.after</code> 挂住时也能被结束。</li>
+<li>10 处等待 abort 的测试夹具改成先检查 signal。如果已经 abort，就立即返回。</li>
+<li>Codex 用例改成等两个 checkpoint 都保存好，再让 Backend 失联。</li>
+</ul>
+<div class="wrap"><table>
+<tr><th>检查</th><th>修复前</th><th>修复后</th></tr>
+<tr><td>Codex 用例单独跑 30 次</td><td class="bad">9 次挂住</td><td class="ok">30 次全过</td></tr>
+<tr><td><code>turn-resend.test.ts</code> 单独跑</td><td>—</td><td class="ok">12/12，连跑 3 轮</td></tr>
+<tr><td>全量 <code>npm test</code>（带 MySQL）</td><td class="bad">跑了 3 小时没有输出</td><td class="ok">689 个测试，673 个通过，0 个失败，16 个跳过，用时 837 秒</td></tr>
+</table></div>
+
+<h2>未验收与风险</h2>
+<ul>
+<li><span class="tag">未验收</span> Pi 1.7.0 上跨实例恢复 Session。</li>
+<li><span class="tag">推断</span> 每个 Run 跑在哪台 Pod 上，是按 Pod 停机和就绪的时间推断的，没有直接核对。</li>
+<li><span class="tag">体验</span> 命中 R1 的 Session 会停在中断状态，需要用户自己重发。这是为了避免工具被执行两次。</li>
+<li><span class="tag">已知</span> <code>agents.test.ts</code> 在 main 上单独跑时，大约每 3 次失败 1 次，失败的是 SSO 会话过期那个用例。全量跑那一次它通过了。这次没有修。</li>
+<li><span class="tag">已知</span> 失败码被 <code>service_interrupted</code> 盖住了。另一个 session 在跟进。</li>
+</ul>
+
+<h2>下一步</h2>
+<ul>
+<li>在 Pi 1.7.0 上验收跨实例恢复 Session。</li>
+<li>单独修 <code>agents.test.ts</code> 的偶发失败。</li>
+<li>清理验收时建的测试 Session。</li>
+</ul>
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
