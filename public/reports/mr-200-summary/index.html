@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MR !200 做了什么</title>
+<style>
+/* ============================================================================
+   report-html baseline
+   整段内联进报告的 <style>。不要 <link>，不要 @import，不要 web font。
+   ========================================================================= */
+
+:root {
+  color-scheme: light;
+
+  /* 纸感暖底 + 墨色文字；不要用纯白底配冷灰，长文阅读会发涩 */
+  --ground: #FAF8F4;
+  --surface: #FFFFFF;
+  --ink: #1B1C1A;
+  --ink-strong: #0E0F0E;
+  --muted: #6B6E6A;
+  --faint: #9A9C97;
+  --line: #E5E1D8;
+  --line-soft: #F0EDE6;
+
+  --accent: #0F6E75;
+  --accent-strong: #0A5257;
+  --accent-tint: #E2EFEF;
+
+  /* 多序列图：每条序列一个色相。
+     不要用同一色相的三档明度——1.8px 的细线上分不出来，等于没区分。 */
+  --series-1: #0F6E75;  /* 青 */
+  --series-2: #4A5BA8;  /* 靛 */
+  --series-3: #4B5563;  /* 中性灰：参考序列走灰；琥珀与 --warn 同族，会被读成告警 */
+  --series-4: #8C4A7A;  /* 紫 */
+
+  --ok: #2E7D4E;      --ok-tint: #E6F1E9;
+  --warn: #A9700F;    --warn-tint: #F8F0DE;
+  --danger: #B03A2E;  --danger-tint: #F9E8E5;
+
+  /* 事件窗高亮带（图内时间范围标记），不是状态色 */
+  --band: #FBF0D8;
+
+  --code-bg: #F1EEE7;
+
+  /* 只用系统字体栈。标题走 sans：中文 serif 回退（SimSun/Songti）在多数
+     环境里会明显掉档，英文 serif 标题搬到中文报告上不成立。
+     serif 只留给大号数字。 */
+  --serif: ui-serif, Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+          "Liberation Mono", monospace;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --border: 1.5px solid var(--line);
+  --measure: 880px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #141614;
+    --surface: #1C1F1D;
+    --ink: #E6E8E4;
+    --ink-strong: #F5F7F3;
+    --muted: #9BA09A;
+    --faint: #767B75;
+    --line: #2B302C;
+    --line-soft: #232823;
+    --accent: #5FC6CC;
+    --accent-strong: #8AD9DE;
+    --accent-tint: #12312F;
+    --ok: #6FCB96;     --ok-tint: #16301F;
+    --warn: #E0AC55;   --warn-tint: #33280F;
+    --danger: #E88A7D; --danger-tint: #3A1D19;
+    --code-bg: #232823;
+    --band: #33280F;
+    --series-1: #5FC6CC; --series-2: #9AA9E8;
+    --series-3: #9BA3AF; --series-4: #D79AC4;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #141614;
+  --surface: #1C1F1D;
+  --ink: #E6E8E4;
+  --ink-strong: #F5F7F3;
+  --muted: #9BA09A;
+  --faint: #767B75;
+  --line: #2B302C;
+  --line-soft: #232823;
+  --accent: #5FC6CC;
+  --accent-strong: #8AD9DE;
+  --accent-tint: #12312F;
+  --ok: #6FCB96;     --ok-tint: #16301F;
+  --warn: #E0AC55;   --warn-tint: #33280F;
+  --danger: #E88A7D; --danger-tint: #3A1D19;
+  --code-bg: #232823;
+  --band: #33280F;
+  --series-1: #5FC6CC; --series-2: #9AA9E8;
+  --series-3: #9BA3AF; --series-4: #D79AC4;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 56px 24px 120px;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 15px/1.75 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+main { max-width: var(--measure); margin: 0 auto; }
+
+a { color: var(--accent-strong); text-underline-offset: 3px; }
+
+code, kbd, samp {
+  font-family: var(--mono);
+  font-size: .88em;
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: .12em .38em;
+}
+
+/* ---------- header ---------- */
+header { margin-bottom: 36px; }
+.head-top {
+  display: flex; align-items: baseline; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 8px;
+}
+h1 {
+  margin: 0;
+  font-size: 30px; font-weight: 650;
+  letter-spacing: -.015em; line-height: 1.3;
+  color: var(--ink-strong);
+}
+.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+.subtitle code { font-size: 13px; }
+
+/* 明示读者这不是手写文档；按需改文案或删掉 */
+.pill-auto {
+  flex: none;
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  border: var(--border); border-radius: 999px;
+  padding: 5px 11px; white-space: nowrap;
+}
+
+/* ---------- TL;DR ---------- */
+/* 结论先说完。不要用「本文档介绍…」开头。 */
+.tldr {
+  background: var(--surface);
+  border: var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 18px 22px 16px;
+  margin-bottom: 44px;
+}
+.tldr-label {
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .1em;
+  color: var(--accent); margin-bottom: 8px;
+}
+.tldr p { margin: 0; font-size: 15.5px; color: var(--ink-strong); }
+.tldr p + p { margin-top: 10px; }
+
+/* ---------- sections ---------- */
+section { margin-bottom: 52px; }
+h2 {
+  margin: 0 0 6px;
+  font-size: 21px; font-weight: 650;
+  letter-spacing: -.01em; color: var(--ink-strong);
+}
+hr.rule { border: none; border-top: 1px solid var(--line); margin: 0 0 22px; }
+h3 {
+  margin: 26px 0 8px;
+  font-size: 15px; font-weight: 650; color: var(--ink-strong);
+}
+p { margin: 0 0 12px; }
+.lede { color: var(--muted); font-size: 14px; margin: -2px 0 18px; }
+
+/* ---------- 指标带 ---------- */
+.stats {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.stat {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 18px 20px 16px;
+}
+.stat.mark-warn   { border-left: 4px solid var(--warn);   padding-left: 17px; }
+.stat.mark-danger { border-left: 4px solid var(--danger); padding-left: 17px; }
+.stat.mark-ok     { border-left: 4px solid var(--ok);     padding-left: 17px; }
+.stat-num {
+  font-family: var(--serif); font-size: 38px; font-weight: 500;
+  line-height: 1; color: var(--ink-strong); margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-num .unit { font-size: 18px; margin-left: 3px; color: var(--muted); }
+.stat-label {
+  font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted);
+}
+.stat-note { font-family: var(--mono); font-size: 11.5px; margin-top: 7px; color: var(--muted); }
+.stat-note.up   { color: var(--ok); }
+.stat-note.down { color: var(--danger); }
+
+/* ---------- 要点 ---------- */
+.points { list-style: none; margin: 0; padding: 0; }
+.points li {
+  position: relative; padding: 0 0 14px 26px; color: var(--ink);
+}
+.points li::before {
+  content: ""; position: absolute; left: 6px; top: 9px;
+  width: 7px; height: 7px; border-radius: 2px; background: var(--accent);
+}
+.points li strong { color: var(--ink-strong); font-weight: 650; }
+
+/* ---------- 表格 ---------- */
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+thead th {
+  text-align: left; font-size: 11px; font-weight: 650;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  padding: 11px 16px; border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+tbody td {
+  padding: 12px 16px; font-size: 14px;
+  border-bottom: 1px solid var(--line-soft); vertical-align: top;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--ground); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; }
+
+/* ---------- 时间线 ---------- */
+.timeline { position: relative; margin: 0 0 0 4px; padding-left: 26px; border-left: 1.5px solid var(--line); }
+.tl-entry { position: relative; padding: 0 0 20px; }
+.tl-entry:last-child { padding-bottom: 0; }
+.tl-entry::before {
+  content: ""; position: absolute; left: -32.5px; top: 7px;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--line); border: 2px solid var(--ground);
+}
+.tl-entry.is-impact::before   { background: var(--danger); }
+.tl-entry.is-mitigated::before{ background: var(--ok); }
+.tl-entry.is-decision::before { background: var(--accent); }
+.tl-time {
+  display: block; font-family: var(--mono); font-size: 12px;
+  color: var(--muted); margin-bottom: 3px;
+}
+.tl-body { font-size: 14.5px; }
+
+/* ---------- 风险点 ---------- */
+.risk { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.risk::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.risk.low::before    { background: var(--ok); }
+.risk.medium::before { background: var(--warn); }
+.risk.high::before   { background: var(--danger); }
+
+/* ---------- 状态标签 ---------- */
+.tag {
+  display: inline-block; font-size: 11.5px; font-weight: 600;
+  padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+}
+.tag.ok      { color: var(--ok);     background: var(--ok-tint); }
+.tag.warn    { color: var(--warn);   background: var(--warn-tint); }
+.tag.danger  { color: var(--danger); background: var(--danger-tint); }
+.tag.neutral { color: var(--muted);  background: var(--line-soft); }
+.tag.accent  { color: var(--accent-strong); background: var(--accent-tint); }
+
+/* ---------- 提示块 ---------- */
+.callout {
+  border-radius: var(--radius); padding: 16px 20px;
+  background: var(--line-soft); font-size: 14.5px;
+}
+.callout.warn   { background: var(--warn-tint);   color: var(--ink-strong); }
+.callout.danger { background: var(--danger-tint); color: var(--ink-strong); }
+.callout.ok     { background: var(--ok-tint);     color: var(--ink-strong); }
+.callout p:last-child { margin-bottom: 0; }
+.callout-title { font-weight: 650; color: var(--ink-strong); margin-bottom: 5px; }
+
+/* ---------- 图标 ---------- */
+/* Lucide 的描边参数收在这里，片段只留 viewBox 和图形；颜色跟随父元素文字色 */
+.icon {
+  width: 1em; height: 1em; vertical-align: -0.125em; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- 图 ---------- */
+figure { margin: 0 0 18px; }
+.chart {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 20px 22px 14px;
+}
+.chart svg { display: block; width: 100%; height: auto; }
+/* 宽图（viewBox 横向超过 ~800 单位）：窄屏让它横向滚动，别缩到字看不清 */
+.chart.wide { overflow-x: auto; }
+.chart.wide svg { min-width: 680px; }
+figcaption { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+/* caption 要说出结论，不要写「上图为…」 */
+
+/* ---------- 代码块 ---------- */
+pre {
+  margin: 0 0 16px; padding: 14px 16px;
+  background: var(--code-bg); border-radius: var(--radius-sm);
+  overflow-x: auto; font-size: 13px; line-height: 1.6;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+
+/* ---------- 折叠块 ---------- */
+/* 证据附录、查询明细、原始数据、identity 放这里。
+   读者只读完一百行，摊在正文里的附录等于没有。 */
+.fold {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 14px 18px; margin-bottom: 12px;
+}
+.fold > summary {
+  cursor: pointer; font-weight: 650; font-size: 14px;
+  color: var(--ink-strong);
+}
+.fold > summary:hover { color: var(--accent-strong); }
+.fold[open] > summary { margin-bottom: 10px; }
+.fold .fold-body { font-size: 14px; color: var(--muted); }
+.fold .fold-body > :last-child { margin-bottom: 0; }
+
+/* ---------- 锚点 TOC（可选，长报告才用） ---------- */
+/* 断点要放得下 main(880) + 两侧留白 + TOC(160)。1180px 时 TOC 会压到正文，
+   header 右上角的 pill-auto 首当其冲，所以抬到 1320px。 */
+.toc { display: none; }
+@media (min-width: 1320px) {
+  .toc {
+    display: block; position: fixed; top: 72px;
+    right: max(24px, calc(50vw - var(--measure) / 2 - 190px));
+    width: 160px; font-size: 13px;
+  }
+  .toc-title {
+    font-family: var(--mono); font-size: 10px;
+    text-transform: uppercase; letter-spacing: .1em;
+    color: var(--faint); margin-bottom: 10px;
+  }
+  .toc a {
+    display: block; color: var(--muted); text-decoration: none;
+    padding: 5px 0 5px 12px; border-left: 1.5px solid var(--line);
+    line-height: 1.35;
+  }
+  .toc a:hover { color: var(--ink-strong); border-left-color: var(--accent); }
+}
+
+/* ---------- footer ---------- */
+footer {
+  margin-top: 60px; padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono); font-size: 12px; color: var(--faint);
+  line-height: 1.7;
+}
+
+@media (max-width: 640px) {
+  body { padding: 32px 18px 72px; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 19px; }
+  .stat-num { font-size: 32px; }
+  section { margin-bottom: 40px; }
+}
+
+
+/* 报告专用样式：只补 base.css 没有的 */
+.admission-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.admission-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.dot.ready { background: var(--ok); }
+.dot.open { background: var(--accent); }
+.dot.exec { background: var(--series-2); }
+</style>
+</head>
+<body>
+
+<nav class="toc">
+  <div class="toc-title">On this page</div>
+  <a href="#tldr">TL;DR</a>
+  <a href="#s1">三个事实与准入</a>
+  <a href="#s2">启动依赖</a>
+  <a href="#s3">验证结果</a>
+  <a href="#s4">过程与修复</a>
+  <a href="#s5">边界与注意</a>
+</nav>
+
+<main>
+
+  <header>
+    <div class="head-top">
+      <h1>MR !200 做了什么</h1>
+      <span class="pill-auto">merged 8ec9f7a</span>
+    </div>
+    <p class="subtitle">Rook 的 Runtime 就绪、放开与执行器准入，以及「启动依赖」页。源分支 <code>release_fix/feedback-20261125</code>，2026-11-29 合入 <code>main</code>。</p>
+  </header>
+
+  <div class="tldr" id="tldr">
+    <div class="tldr-label">TL;DR</div>
+    <p>MR !200 把 Runtime 的三个事实拆开并在服务端准入。启动检查只写就绪，管理员开关写加密的 <code>runtime-enablement</code> 文档，执行器由部署决定。新建会话、发送、入队和 fork 都在事务内按三项校验，分别返回 <code>runtime_not_open</code>、<code>native_runtime_not_available</code>、<code>startup_dependencies_unavailable</code>。</p>
+    <p>新增「启动依赖」页和 8 项启动检查，覆盖 DW CLI、ClawSec、系统 skill 来源和三个 Runtime 的 CLI。相对合并前的 <code>main</code>（<code>b60824f</code>），分支净变化 61 个文件、+2129/−667，55 个提交，其中 13 个是同步 <code>main</code> 的合并提交。</p>
+    <p>验证完成。两套全量测试 0 失败；Multica 实例上 claude-code 与 codex 真实对话均 <code>succeeded</code>。MR 于 2026-11-29 10:05:54（+08）合并为 <code>8ec9f7a</code>，远端源分支已删除。</p>
+  </div>
+
+  <section>
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-num">55</div>
+        <div class="stat-label">提交</div>
+        <div class="stat-note">含 13 个 main 同步合并</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">61</div>
+        <div class="stat-label">文件</div>
+        <div class="stat-note">+2129 / −667</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">8</div>
+        <div class="stat-label">启动检查</div>
+        <div class="stat-note">3 个 Runtime 共用</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">3</div>
+        <div class="stat-label">Runtime</div>
+        <div class="stat-note">Pi / Claude Code / Codex</div>
+      </div>
+      <div class="stat mark-ok">
+        <div class="stat-num">0</div>
+        <div class="stat-label">失败测试</div>
+        <div class="stat-note">670 + 585 条用例</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="s1">
+    <h2>三个事实与准入</h2>
+    <hr class="rule">
+    <p class="lede">之前「能不能用」混在一个部署开关和 Pi CLI 判断里。管理员分不清「没放开」「没装好」和「部署没装载执行器」。</p>
+
+    <ul class="points">
+      <li><strong>就绪（readiness）由启动检查产生。</strong>服务启动时跑 8 项检查，写入只读快照。未就绪的 Runtime 拒绝新 Run，返回 503 <code>startup_dependencies_unavailable</code>。</li>
+      <li><strong>放开（enablement）由管理员保存。</strong>存在加密的 <code>runtime-enablement</code> 文档里，带 revision CAS。未放开的 Runtime 返回 409 <code>runtime_not_open</code>。</li>
+      <li><strong>执行器（executor）由部署决定。</strong><code>ROOK_NATIVE_RUNTIMES_ENABLED=1</code> 时装载并探测 Claude Code 与 Codex；Pi 始终可用。未接入执行器返回 409 <code>native_runtime_not_available</code>。</li>
+      <li><strong>准入覆盖四条入口。</strong>创建会话、发送、入队和 fork 都在数据库事务内校验。已接受的请求重放不受 Runtime 关闭影响，保证幂等。</li>
+    </ul>
+
+    <figure>
+      <div class="chart wide">
+        <svg viewBox="0 0 760 236" role="img" aria-label="三个事实汇入准入，再决定 Run 是否执行">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"></path>
+            </marker>
+          </defs>
+
+          <rect x="16" y="18" width="196" height="56" rx="10" fill="var(--accent-tint)" stroke="var(--line)"></rect>
+          <text x="114" y="41" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink-strong)">启动检查快照</text>
+          <text x="114" y="60" text-anchor="middle" font-size="11.5" fill="var(--muted)">8 项检查 → 就绪</text>
+
+          <rect x="16" y="90" width="196" height="56" rx="10" fill="var(--accent-tint)" stroke="var(--line)"></rect>
+          <text x="114" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink-strong)">runtime-enablement 文档</text>
+          <text x="114" y="132" text-anchor="middle" font-size="11.5" fill="var(--muted)">管理员保存 → 放开</text>
+
+          <rect x="16" y="162" width="196" height="56" rx="10" fill="var(--accent-tint)" stroke="var(--line)"></rect>
+          <text x="114" y="185" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink-strong)">部署环境</text>
+          <text x="114" y="204" text-anchor="middle" font-size="11.5" fill="var(--muted)">开关打开 → 装载执行器</text>
+
+          <path d="M212 46 H 292" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)"></path>
+          <path d="M212 118 H 292" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)"></path>
+          <path d="M212 190 H 292" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)"></path>
+
+          <rect x="296" y="60" width="182" height="116" rx="12" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5"></rect>
+          <text x="387" y="94" text-anchor="middle" font-size="14" font-weight="650" fill="var(--ink-strong)">服务端准入</text>
+          <text x="387" y="116" text-anchor="middle" font-size="11.5" font-family="var(--mono)" fill="var(--muted)">composeRuntimeAccess</text>
+          <text x="387" y="138" text-anchor="middle" font-size="11.5" fill="var(--muted)">建会话 / 发送 / 入队 / fork</text>
+
+          <path d="M478 118 H 556" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)"></path>
+
+          <rect x="560" y="88" width="184" height="60" rx="10" fill="var(--ok-tint)" stroke="var(--line)"></rect>
+          <text x="652" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink-strong)">Run 执行</text>
+          <text x="652" y="132" text-anchor="middle" font-size="11.5" fill="var(--muted)">Queue 或直接提交</text>
+        </svg>
+      </div>
+      <figcaption>三个事实各自独立写入，准入时合并判断。未就绪返回 503 <code>startup_dependencies_unavailable</code>；未放开或无执行器返回 409。</figcaption>
+    </figure>
+
+    <div class="callout">
+      <div class="callout-title">兼容策略</div>
+      <p>数据库没有 <code>runtime-enablement</code> 文档时，<code>ROOK_NATIVE_RUNTIMES_ENABLED=1</code> 沿用为默认放开状态，替换实例不会关闭当前入口。管理员首次在启动依赖页保存后，以文档为准。旧 Paladin 键保留一个版本兼容。</p>
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2>启动依赖</h2>
+    <hr class="rule">
+    <p class="lede">启动检查是就绪的唯一来源。「系统管理 → 启动依赖」页逐项展示结果、错误码和来源，并能跳到维护页面。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>检查项</th><th>检查内容</th><th>影响的 Runtime</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>persistence</code></td><td>MySQL 可读写</td><td>全部</td></tr>
+          <tr><td><code>system-directory</code></td><td>系统 skill 目录与安装记录</td><td>全部</td></tr>
+          <tr><td><code>dw-cli</code></td><td><code>dw --version</code> 返回 <code>dw-cli &lt;semver&gt;</code></td><td>全部</td></tr>
+          <tr><td><code>clawsec-bundle</code></td><td>ClawSec 的 CLI、skill 和 Pi extension</td><td>全部</td></tr>
+          <tr><td><code>system-skills</code></td><td>ai-marketplace、pstack、magpie 三个标准来源</td><td>全部</td></tr>
+          <tr><td><code>pi-cli</code></td><td>Pi Runtime 命令</td><td>Pi</td></tr>
+          <tr><td><code>claude-code-cli</code></td><td>Claude Code Runtime 命令</td><td>Claude Code</td></tr>
+          <tr><td><code>codex-cli</code></td><td>Codex Runtime 命令</td><td>Codex</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <ul class="points" style="margin-top:14px">
+      <li><strong>未放开或未接入执行器的 Runtime 显示「未检查」。</strong>不再用 Pi 的成功结果冒充全部就绪。</li>
+      <li><strong>标准来源只在镜像发布了系统 skill 目录时要求。</strong>与 <code>installMissingStandardSystemSkills</code> 的守卫一致，没有发布目录的部署不会被误判失败。</li>
+      <li><strong>新增 DW CLI 探测。</strong><code>dw</code> 由 <code>deploy/install-dw.sh</code> 预装，三个 Runtime 的就绪都聚合这项检查，失败会拒绝新 Run。</li>
+      <li><strong>页面还列出依赖清单和来源版本。</strong>每项显示通过、失败或未检查，失败时带错误码，可跳到 ClawSec 或 skill 管理维护。</li>
+    </ul>
+
+    <div class="callout warn">
+      <div class="callout-title">运维注意</div>
+      <p>启用系统 skill 目录后，pstack 或 magpie 未安装会让启动检查失败并拒绝新 Pi Run。管理员移除标准来源后启动不会自动重装，需要重新添加并安装后再验收。</p>
+    </div>
+  </section>
+
+  <section id="s3">
+    <h2>验证结果</h2>
+    <hr class="rule">
+    <p class="lede">最终代码是 <code>4c4c8d0</code>，合并为 <code>8ec9f7a</code>。所有数字来自本地全量日志和部署实例接口。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>项目</th><th>结果</th><th>依据</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>npm run check</code></td><td><span class="tag ok">退出 0</span></td><td>lint、rds:check、tsc --noEmit</td></tr>
+          <tr><td><code>npm run build</code></td><td><span class="tag ok">退出 0</span></td><td>Vite 构建</td></tr>
+          <tr><td>MySQL 全量</td><td><span class="tag ok">670 tests / 656 pass / 0 fail / 14 skip</span></td><td><code>mysql-verify3.log</code></td></tr>
+          <tr><td>无 MySQL 全量</td><td><span class="tag ok">585 tests / 398 pass / 0 fail / 187 skip</span></td><td><code>nomysql-verify2.log</code></td></tr>
+          <tr><td>排队关闭状态转换</td><td><span class="tag ok">2/2，连续 5 次</span></td><td><code>tests/runtime-admission.test.ts</code></td></tr>
+          <tr><td>Multica 实例</td><td><span class="tag ok">8 项检查全部 passed</span></td><td>发布单 <code>3058967</code>，镜像 <code>53d7884-nyx</code></td></tr>
+          <tr><td>claude-code 真实对话</td><td><span class="tag ok">succeeded，回复 OK</span></td><td>Run <code>79a2fc75</code></td></tr>
+          <tr><td>codex 真实对话</td><td><span class="tag ok">succeeded，回复 OK，11 秒</span></td><td>Run <code>849abdfe</code> 与 <code>d71b4c6f</code></td></tr>
+          <tr><td>合并</td><td><span class="tag accent">8ec9f7a</span></td><td>2026-11-29 10:05:54 +08</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>实例侧证据</h3>
+    <ul class="points">
+      <li><strong>端点与构建一致。</strong><code>/healthz</code>、<code>/readyz</code>、<code>/chat</code> 都返回 200；web bundle 含完整提交 <code>53d78847d23c6d598243e15de757fc13d3e235d6</code>；匿名访问 <code>/api/agents</code> 返回 401。</li>
+      <li><strong>三个 Runtime 都可用。</strong><code>pi</code>、<code>claude-code</code>、<code>codex</code> 的 <code>available=true</code>，就绪快照里 <code>readiness=ready</code>、<code>executor=true</code>、<code>enabled=true</code>。启动依赖 POST 重跑两次仍全部通过。</li>
+      <li><strong>两个 pod 都跑新版本。</strong>发布 09:06:47 完成，实例版本 <code>53d7884-nyx</code>，healthy。</li>
+      <li><strong>codex 的 11 秒是可复现的。</strong>手动一次和脚本一次都成功，第二次显式重读了 configuration revision。</li>
+    </ul>
+
+    <details class="fold">
+      <summary>验收脚本踩到的一个坑</summary>
+      <div class="fold-body">
+        <p>第一次脚本跑 codex 返回 409 <code>configuration_conflict</code>。原因是 <code>createSession</code> 在同一事务里写 <code>session</code> 和 <code>user</code> 文档，会推进全局 revision。脚本开头只读一次 revision，第二条会话复用旧值被拒。脚本改为每次对话前重读 <code>/api/configuration</code>，重跑通过。这是脚本问题，不是产品问题。</p>
+      </div>
+    </details>
+  </section>
+
+  <section id="s4">
+    <h2>过程与修复</h2>
+    <hr class="rule">
+    <p class="lede">55 个提交里有 13 个是同步 main。真正需要判断的是评审修复和合并冲突的语义取舍。</p>
+
+    <div class="timeline">
+      <div class="tl-entry is-decision">
+        <span class="tl-time">11-26</span>
+        <div class="tl-body"><strong>建立三事实模型。</strong>就绪、放开、执行器先做成纯状态，再接启动检查、会话准入和页面。</div>
+      </div>
+      <div class="tl-entry">
+        <span class="tl-time">11-27 至 11-28</span>
+        <div class="tl-body">补 DW CLI 探测与依赖清单，统一系统管理各页面的设计系统，接收评审意见。</div>
+      </div>
+      <div class="tl-entry is-mitigated">
+        <span class="tl-time">评审修复</span>
+        <div class="tl-body"><strong>收紧边界。</strong>fork 在准备原生 context 前和事务内都校验准入；系统 skill 目录纳入 Pi 就绪；删除 <code>executionAvailable</code> 这个第二聚合；空检查集不再按就绪通过。</div>
+      </div>
+      <div class="tl-entry">
+        <span class="tl-time">11-28 至 11-29</span>
+        <div class="tl-body">六次同步 main。两次自动合并丢掉 <code>runtimeEnabled</code> 导入（TS2304），已补回；适配 main 的系统 skill home 改造；main 新用例缺就绪提供者，补 <code>readyRuntime()</code>。</div>
+      </div>
+      <div class="tl-entry is-mitigated">
+        <span class="tl-time">11-29</span>
+        <div class="tl-body"><strong>实例验收。</strong>发布 <code>3058967</code>，跑通 claude-code 与 codex 真实对话，确认 8 项启动检查。发布前按约束核对 Paladin，无需同步。</div>
+      </div>
+      <div class="tl-entry is-decision">
+        <span class="tl-time">11-29 10:05</span>
+        <div class="tl-body"><strong>合并。</strong>MR 在 <code>4c4c8d0</code> 上 mergeable、无冲突、讨论已解决，合并为 <code>8ec9f7a</code>，远端源分支删除。</div>
+      </div>
+    </div>
+
+    <h3>合并冲突的取舍</h3>
+    <ul class="points">
+      <li><strong>文档重置清单取并集。</strong><code>tests/mysql-fixture.ts</code> 的文档清单多次冲突，每次取两边并集。</li>
+      <li><strong>按 main 的新结构重解页面冲突。</strong>智能体页随 main 移到主导航，本分支保留 Runtime 可用性标记和原因；设置页删除重复 tab。</li>
+      <li><strong>服务端口径以代码为准。</strong><code>ROOK_NATIVE_RUNTIMES_ENABLED</code> 仍决定执行器是否装载和被探测，同时作为管理员首次保存前的默认放开状态。</li>
+    </ul>
+  </section>
+
+  <section id="s5">
+    <h2>边界与注意</h2>
+    <hr class="rule">
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>项目</th><th>状态</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>使用统计下钻与分享</td><td><span class="tag warn">部分未实测</span></td><td>使用预览现有数据，部分提示态未覆盖</td></tr>
+          <tr><td>ClawSec 激活</td><td><span class="tag warn">部分未实测</span></td><td>同上</td></tr>
+          <tr><td>反馈移交弹窗</td><td><span class="tag warn">部分未实测</span></td><td>同上</td></tr>
+          <tr><td>滚动窗口内旧 bundle</td><td><span class="tag warn">未实测</span></td><td>旧 web bundle 与新后端并存的兼容性</td></tr>
+          <tr><td>合并后的 main 实例验收</td><td><span class="tag neutral">未重跑</span></td><td>验收在 <code>53d7884</code>；<code>8ec9f7a</code> 多一个 main 的 agent-tasks 死锁重试和两处测试改动</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <div class="callout-title">部署注意</div>
+      <p>Multica 与 Rook 共用 MySQL。没有 <code>runtime-enablement</code> 文档时，<code>ROOK_NATIVE_RUNTIMES_ENABLED=1</code> 的部署沿用为默认放开，替换实例不会关闭当前入口。启用系统 skill 目录后，pstack 或 magpie 缺失会拒绝新 Pi Run，需要重新添加并安装后再验收。</p>
+    </div>
+  </section>
+
+  <footer>
+    Sources: MR !200 描述、<code>git log b60824f..4c4c8d0</code>、<code>mysql-verify3.log</code>、<code>nomysql-verify2.log</code>、Caster 发布单 <code>3058967</code>、GitLab merge API &nbsp;—&nbsp; generated 2026-11-29 10:20 +08
+  </footer>
+
+</main>
+
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
