@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook 告警 Webhook 接入方案</title>
+<style>
+/* ============================================================================
+   report-html baseline
+   整段内联进报告的 <style>。不要 <link>，不要 @import，不要 web font。
+   ========================================================================= */
+
+:root {
+  color-scheme: light;
+
+  /* 纸感暖底 + 墨色文字；不要用纯白底配冷灰，长文阅读会发涩 */
+  --ground: #FAF8F4;
+  --surface: #FFFFFF;
+  --ink: #1B1C1A;
+  --ink-strong: #0E0F0E;
+  --muted: #6B6E6A;
+  --faint: #9A9C97;
+  --line: #E5E1D8;
+  --line-soft: #F0EDE6;
+
+  --accent: #0F6E75;
+  --accent-strong: #0A5257;
+  --accent-tint: #E2EFEF;
+
+  /* 多序列图：每条序列一个色相。
+     不要用同一色相的三档明度——1.8px 的细线上分不出来，等于没区分。 */
+  --series-1: #0F6E75;  /* 青 */
+  --series-2: #4A5BA8;  /* 靛 */
+  --series-3: #4B5563;  /* 中性灰：参考序列走灰；琥珀与 --warn 同族，会被读成告警 */
+  --series-4: #8C4A7A;  /* 紫 */
+
+  --ok: #2E7D4E;      --ok-tint: #E6F1E9;
+  --warn: #A9700F;    --warn-tint: #F8F0DE;
+  --danger: #B03A2E;  --danger-tint: #F9E8E5;
+
+  /* 事件窗高亮带（图内时间范围标记），不是状态色 */
+  --band: #FBF0D8;
+
+  --code-bg: #F1EEE7;
+
+  /* 只用系统字体栈。标题走 sans：中文 serif 回退（SimSun/Songti）在多数
+     环境里会明显掉档，英文 serif 标题搬到中文报告上不成立。
+     serif 只留给大号数字。 */
+  --serif: ui-serif, Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+          "Liberation Mono", monospace;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --border: 1.5px solid var(--line);
+  --measure: 880px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #141614;
+    --surface: #1C1F1D;
+    --ink: #E6E8E4;
+    --ink-strong: #F5F7F3;
+    --muted: #9BA09A;
+    --faint: #767B75;
+    --line: #2B302C;
+    --line-soft: #232823;
+    --accent: #5FC6CC;
+    --accent-strong: #8AD9DE;
+    --accent-tint: #12312F;
+    --ok: #6FCB96;     --ok-tint: #16301F;
+    --warn: #E0AC55;   --warn-tint: #33280F;
+    --danger: #E88A7D; --danger-tint: #3A1D19;
+    --code-bg: #232823;
+    --band: #33280F;
+    --series-1: #5FC6CC; --series-2: #9AA9E8;
+    --series-3: #9BA3AF; --series-4: #D79AC4;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #141614;
+  --surface: #1C1F1D;
+  --ink: #E6E8E4;
+  --ink-strong: #F5F7F3;
+  --muted: #9BA09A;
+  --faint: #767B75;
+  --line: #2B302C;
+  --line-soft: #232823;
+  --accent: #5FC6CC;
+  --accent-strong: #8AD9DE;
+  --accent-tint: #12312F;
+  --ok: #6FCB96;     --ok-tint: #16301F;
+  --warn: #E0AC55;   --warn-tint: #33280F;
+  --danger: #E88A7D; --danger-tint: #3A1D19;
+  --code-bg: #232823;
+  --band: #33280F;
+  --series-1: #5FC6CC; --series-2: #9AA9E8;
+  --series-3: #9BA3AF; --series-4: #D79AC4;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 56px 24px 120px;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 15px/1.75 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+main { max-width: var(--measure); margin: 0 auto; }
+
+a { color: var(--accent-strong); text-underline-offset: 3px; }
+
+code, kbd, samp {
+  font-family: var(--mono);
+  font-size: .88em;
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: .12em .38em;
+}
+
+/* ---------- header ---------- */
+header { margin-bottom: 36px; }
+.head-top {
+  display: flex; align-items: baseline; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 8px;
+}
+h1 {
+  margin: 0;
+  font-size: 30px; font-weight: 650;
+  letter-spacing: -.015em; line-height: 1.3;
+  color: var(--ink-strong);
+}
+.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+.subtitle code { font-size: 13px; }
+
+/* 明示读者这不是手写文档；按需改文案或删掉 */
+.pill-auto {
+  flex: none;
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  border: var(--border); border-radius: 999px;
+  padding: 5px 11px; white-space: nowrap;
+}
+
+/* ---------- TL;DR ---------- */
+/* 结论先说完。不要用「本文档介绍…」开头。 */
+.tldr {
+  background: var(--surface);
+  border: var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 18px 22px 16px;
+  margin-bottom: 44px;
+}
+.tldr-label {
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .1em;
+  color: var(--accent); margin-bottom: 8px;
+}
+.tldr p { margin: 0; font-size: 15.5px; color: var(--ink-strong); }
+.tldr p + p { margin-top: 10px; }
+
+/* ---------- sections ---------- */
+section { margin-bottom: 52px; }
+h2 {
+  margin: 0 0 6px;
+  font-size: 21px; font-weight: 650;
+  letter-spacing: -.01em; color: var(--ink-strong);
+}
+hr.rule { border: none; border-top: 1px solid var(--line); margin: 0 0 22px; }
+h3 {
+  margin: 26px 0 8px;
+  font-size: 15px; font-weight: 650; color: var(--ink-strong);
+}
+p { margin: 0 0 12px; }
+.lede { color: var(--muted); font-size: 14px; margin: -2px 0 18px; }
+
+/* ---------- 指标带 ---------- */
+.stats {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.stat {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 18px 20px 16px;
+}
+.stat.mark-warn   { border-left: 4px solid var(--warn);   padding-left: 17px; }
+.stat.mark-danger { border-left: 4px solid var(--danger); padding-left: 17px; }
+.stat.mark-ok     { border-left: 4px solid var(--ok);     padding-left: 17px; }
+.stat-num {
+  font-family: var(--serif); font-size: 38px; font-weight: 500;
+  line-height: 1; color: var(--ink-strong); margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-num .unit { font-size: 18px; margin-left: 3px; color: var(--muted); }
+.stat-label {
+  font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted);
+}
+.stat-note { font-family: var(--mono); font-size: 11.5px; margin-top: 7px; color: var(--muted); }
+.stat-note.up   { color: var(--ok); }
+.stat-note.down { color: var(--danger); }
+
+/* ---------- 要点 ---------- */
+.points { list-style: none; margin: 0; padding: 0; }
+.points li {
+  position: relative; padding: 0 0 14px 26px; color: var(--ink);
+}
+.points li::before {
+  content: ""; position: absolute; left: 6px; top: 9px;
+  width: 7px; height: 7px; border-radius: 2px; background: var(--accent);
+}
+.points li strong { color: var(--ink-strong); font-weight: 650; }
+
+/* ---------- 表格 ---------- */
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+thead th {
+  text-align: left; font-size: 11px; font-weight: 650;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  padding: 11px 16px; border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+tbody td {
+  padding: 12px 16px; font-size: 14px;
+  border-bottom: 1px solid var(--line-soft); vertical-align: top;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--ground); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; }
+
+/* ---------- 时间线 ---------- */
+.timeline { position: relative; margin: 0 0 0 4px; padding-left: 26px; border-left: 1.5px solid var(--line); }
+.tl-entry { position: relative; padding: 0 0 20px; }
+.tl-entry:last-child { padding-bottom: 0; }
+.tl-entry::before {
+  content: ""; position: absolute; left: -32.5px; top: 7px;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--line); border: 2px solid var(--ground);
+}
+.tl-entry.is-impact::before   { background: var(--danger); }
+.tl-entry.is-mitigated::before{ background: var(--ok); }
+.tl-entry.is-decision::before { background: var(--accent); }
+.tl-time {
+  display: block; font-family: var(--mono); font-size: 12px;
+  color: var(--muted); margin-bottom: 3px;
+}
+.tl-body { font-size: 14.5px; }
+
+/* ---------- 风险点 ---------- */
+.risk { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.risk::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.risk.low::before    { background: var(--ok); }
+.risk.medium::before { background: var(--warn); }
+.risk.high::before   { background: var(--danger); }
+
+/* ---------- 状态标签 ---------- */
+.tag {
+  display: inline-block; font-size: 11.5px; font-weight: 600;
+  padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+}
+.tag.ok      { color: var(--ok);     background: var(--ok-tint); }
+.tag.warn    { color: var(--warn);   background: var(--warn-tint); }
+.tag.danger  { color: var(--danger); background: var(--danger-tint); }
+.tag.neutral { color: var(--muted);  background: var(--line-soft); }
+.tag.accent  { color: var(--accent-strong); background: var(--accent-tint); }
+
+/* ---------- 提示块 ---------- */
+.callout {
+  border-radius: var(--radius); padding: 16px 20px;
+  background: var(--line-soft); font-size: 14.5px;
+}
+.callout.warn   { background: var(--warn-tint);   color: var(--ink-strong); }
+.callout.danger { background: var(--danger-tint); color: var(--ink-strong); }
+.callout.ok     { background: var(--ok-tint);     color: var(--ink-strong); }
+.callout p:last-child { margin-bottom: 0; }
+.callout-title { font-weight: 650; color: var(--ink-strong); margin-bottom: 5px; }
+
+/* ---------- 图标 ---------- */
+/* Lucide 的描边参数收在这里，片段只留 viewBox 和图形；颜色跟随父元素文字色 */
+.icon {
+  width: 1em; height: 1em; vertical-align: -0.125em; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- 图 ---------- */
+figure { margin: 0 0 18px; }
+.chart {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 20px 22px 14px;
+}
+.chart svg { display: block; width: 100%; height: auto; }
+/* 宽图（viewBox 横向超过 ~800 单位）：窄屏让它横向滚动，别缩到字看不清 */
+.chart.wide { overflow-x: auto; }
+.chart.wide svg { min-width: 680px; }
+figcaption { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+/* caption 要说出结论，不要写「上图为…」 */
+
+/* ---------- 代码块 ---------- */
+pre {
+  margin: 0 0 16px; padding: 14px 16px;
+  background: var(--code-bg); border-radius: var(--radius-sm);
+  overflow-x: auto; font-size: 13px; line-height: 1.6;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+
+/* ---------- 折叠块 ---------- */
+/* 证据附录、查询明细、原始数据、identity 放这里。
+   读者只读完一百行，摊在正文里的附录等于没有。 */
+.fold {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 14px 18px; margin-bottom: 12px;
+}
+.fold > summary {
+  cursor: pointer; font-weight: 650; font-size: 14px;
+  color: var(--ink-strong);
+}
+.fold > summary:hover { color: var(--accent-strong); }
+.fold[open] > summary { margin-bottom: 10px; }
+.fold .fold-body { font-size: 14px; color: var(--muted); }
+.fold .fold-body > :last-child { margin-bottom: 0; }
+
+/* ---------- 锚点 TOC（可选，长报告才用） ---------- */
+/* 断点要放得下 main(880) + 两侧留白 + TOC(160)。1180px 时 TOC 会压到正文，
+   header 右上角的 pill-auto 首当其冲，所以抬到 1320px。 */
+.toc { display: none; }
+@media (min-width: 1320px) {
+  .toc {
+    display: block; position: fixed; top: 72px;
+    right: max(24px, calc(50vw - var(--measure) / 2 - 190px));
+    width: 160px; font-size: 13px;
+  }
+  .toc-title {
+    font-family: var(--mono); font-size: 10px;
+    text-transform: uppercase; letter-spacing: .1em;
+    color: var(--faint); margin-bottom: 10px;
+  }
+  .toc a {
+    display: block; color: var(--muted); text-decoration: none;
+    padding: 5px 0 5px 12px; border-left: 1.5px solid var(--line);
+    line-height: 1.35;
+  }
+  .toc a:hover { color: var(--ink-strong); border-left-color: var(--accent); }
+}
+
+/* ---------- footer ---------- */
+footer {
+  margin-top: 60px; padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono); font-size: 12px; color: var(--faint);
+  line-height: 1.7;
+}
+
+@media (max-width: 640px) {
+  body { padding: 32px 18px 72px; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 19px; }
+  .stat-num { font-size: 32px; }
+  section { margin-bottom: 40px; }
+}
+
+
+
+
+.chart { overflow-x:auto; margin:1rem 0; padding:.5rem; background:var(--surface); border:var(--border); border-radius:var(--radius); }
+.chart svg { display:block; min-width:650px; margin-inline:auto; }
+.pele { --pele-bg:var(--surface); --pele-fg:var(--ink); --pele-muted:var(--muted); --pele-line:var(--muted); --pele-surface:var(--surface); --pele-surface-alt:var(--code-bg); --pele-border:var(--line); --pele-accent:var(--accent); }
+.pele .blue rect,.pele .teal rect { fill:var(--accent-tint); }
+.pele .yellow rect { fill:var(--warn-tint); }
+.pele .purple rect { fill:var(--code-bg); }
+.pele .tan rect { fill:var(--ground); }
+
+
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Rook 告警 Webhook 接入方案</h1></header>
+  <div class="tldr" id="tldr">
+    <p><strong>先验证告警平台的真实投递，再将 Webhook 接入 SuperAgent 的 event inbox。</strong> 试验版本已验证合成事件的签收与 Worker 恢复。生产接收入口还未接通。建议在统一事件入口和真实回调验收通过后合入。</p>
+  </div>
+  <section id="subscription">
+    <h2>订阅与执行身份</h2><hr class="rule">
+    <p>告警平台支持按规则订阅，并用 HTTP POST 投递告警。平台的订阅配置可附加静态 HTTP Header。首轮选一条专用测试规则，关闭平台去噪。依次观察触发、恢复、同指纹再次触发，以及接收端返回失败时的行为。</p>
+    <p>管理员维护订阅与智能体绑定。Rook Backend 用该绑定的凭据校验 Webhook，再匹配获准的规则。Worker 使用绑定中智能体 <code>owner</code> 的 SSO 与 Provider。告警内容作为 Run 输入数据。</p>
+  </section>
+  <section id="states">
+    <h2>一次告警轮次的状态图</h2><hr class="rule">
+    <p>Rook Backend 在一个事务里保存来源回执、告警轮次和 event inbox。接收端在事务提交后应答。Worker 以告警轮次和智能体绑定复用独立的 Task 会话。下一轮告警拥有自己的 Task 会话。</p>
+    <div class="chart" role="region" aria-label="告警轮次状态图" tabindex="0"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-state" viewBox="0 0 967 930" width="967" height="930" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_tw:var(--pele-title-weight,bold);--_fm:var(--pele-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="state"><text class="pele-title" font-weight="var(--_tw)" text-anchor="middle" xml:space="preserve"><tspan x="483.5" y="25.6">一次告警轮次的事件与 Run</tspan></text><g transform="translate(0,36)"><g class="pele-clusters"><g class="pele-cluster pele-state-composite" data-id="legend"><rect x="403.34" y="8" width="555.62" height="112" rx="10" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)"/><path d="M403.34,44H958.96" fill="none" stroke="var(--_b)"/><text class="pele-cluster-label" x="681.15" y="31.6" text-anchor="middle">Legend</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge pele-transition" data-id="edge0"><path d="M356.34,120L356.34,157"/><path class="pele-marker" d="M356.34,164L352.98,156L359.7,156Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge1"><path d="M348.34,208C348.34,242.5 49,242.5 49,277L49,773C49,801 303.1,801 303.1,829L303.1,835"/><path class="pele-marker" d="M303.1,842L299.74,834L306.46,834Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge2"><path d="M364.34,208C364.34,217.25 444.84,217.25 444.84,226.5L444.84,270"/><path class="pele-marker" d="M444.84,277L441.48,269L448.2,269Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge3"><path d="M436.84,321C436.84,330.25 325.22,330.25 325.22,339.5L325.22,383"/><path class="pele-marker" d="M325.22,390L321.86,382L328.58,382Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge4"><path d="M452.84,321C452.84,355.5 691.57,355.5 691.57,390L691.57,810.25C691.57,814.94 359.1,824.31 359.1,829L359.1,835"/><path class="pele-marker" d="M359.1,842L355.74,834L362.46,834Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge5"><path d="M303.22,434L303.22,446.31C303.22,451.7 114.72,456.86 114.72,462.25L114.72,773C114.72,801 314.3,801 314.3,829L314.3,835"/><path class="pele-marker" d="M314.3,842L310.94,834L317.66,834Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge6"><path d="M319.22,434L319.22,443.63C319.22,447.87 175,451.75 175,456L175,481C175,486.63 218.72,486.63 218.72,492.25L218.72,496"/><path class="pele-marker" d="M218.72,503L215.36,495L222.08,495Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge7"><path d="M351.22,434L351.22,443.63C351.22,447.84 496.62,451.79 496.62,456L496.62,496"/><path class="pele-marker" d="M496.62,503L493.26,495L499.98,495Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge8"><path d="M234.72,503L234.72,493.38C234.72,487.28 335.22,487.1 335.22,481L335.22,441"/><path class="pele-marker" d="M335.22,434L338.58,442L331.86,442Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge9"><path d="M488.62,547C488.62,581.5 418.57,581.5 418.57,616L418.57,773C418.57,801 336.7,801 336.7,829L336.7,835"/><path class="pele-marker" d="M336.7,842L333.34,834L340.06,834Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge10"><path d="M504.62,547C504.62,556.25 559.57,556.25 559.57,565.5L559.57,609"/><path class="pele-marker" d="M559.57,616L556.21,608L562.93,608Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge11"><path d="M226.72,547L226.72,773C226.72,801 325.5,801 325.5,829L325.5,835"/><path class="pele-marker" d="M325.5,842L322.14,834L328.86,834Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge12"><path d="M551.57,660C551.57,669.25 495.57,669.25 495.57,678.5L495.57,722"/><path class="pele-marker" d="M495.57,729L492.21,721L498.93,721Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge13"><path d="M567.57,660C567.57,669.25 623.57,669.25 623.57,678.5L623.57,722"/><path class="pele-marker" d="M623.57,729L620.21,721L626.93,721Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge14"><path d="M627.57,773C627.57,780.98 799.19,783.52 799.19,791.5L799.19,835"/><path class="pele-marker" d="M799.19,842L795.83,834L802.55,834Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge15"><path d="M611.57,773L611.57,816.5C611.57,819.97 347.9,826.91 347.9,830.38L347.9,835"/><path class="pele-marker" d="M347.9,842L344.54,834L351.26,834Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="14"><g class="pele-edge-label" data-id="edge1"><rect x="10" y="514.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="49" y="529.9" text-anchor="middle">恢复或停用</text></g><g class="pele-edge-label" data-id="edge2"><rect x="409.73" y="228.5" width="70.23" height="21" rx="3" fill="var(--_bg)"/><text x="444.84" y="243.9" text-anchor="middle">签收 firing</text></g><g class="pele-edge-label" data-id="edge3"><rect x="282.72" y="341.5" width="85" height="21" rx="3" fill="var(--_bg)"/><text x="325.22" y="356.9" text-anchor="middle">Worker 领取</text></g><g class="pele-edge-label" data-id="edge4"><rect x="652.57" y="514.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="691.57" y="529.9" text-anchor="middle">恢复或停用</text></g><g class="pele-edge-label" data-id="edge5"><rect x="75.72" y="627.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="114.72" y="642.9" text-anchor="middle">恢复或停用</text></g><g class="pele-edge-label" data-id="edge6"><rect x="143" y="458" width="64" height="21" rx="3" fill="var(--_bg)"/><text x="175" y="473.4" text-anchor="middle">领取超时</text></g><g class="pele-edge-label" data-id="edge7"><rect x="432.72" y="458" width="127.81" height="21" rx="3" fill="var(--_bg)"/><text x="496.62" y="473.4" text-anchor="middle">提交 Queue 与回执</text></g><g class="pele-edge-label" data-id="edge8"><rect x="283.78" y="458" width="102.89" height="21" rx="3" fill="var(--_bg)"/><text x="335.22" y="473.4" text-anchor="middle">新 Worker 接管</text></g><g class="pele-edge-label" data-id="edge9"><rect x="379.57" y="627.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="418.57" y="642.9" text-anchor="middle">恢复或停用</text></g><g class="pele-edge-label" data-id="edge10"><rect x="526.79" y="567.5" width="65.57" height="21" rx="3" fill="var(--_bg)"/><text x="559.57" y="582.9" text-anchor="middle">Run 准入</text></g><g class="pele-edge-label" data-id="edge11"><rect x="173.72" y="627.5" width="106" height="21" rx="3" fill="var(--_bg)"/><text x="226.72" y="642.9" text-anchor="middle">收敛已失效领取</text></g><g class="pele-edge-label" data-id="edge12"><rect x="428.57" y="680.5" width="134" height="21" rx="3" fill="var(--_bg)"/><text x="495.57" y="695.9" text-anchor="middle">失败或执行结果不明</text></g><g class="pele-edge-label" data-id="edge13"><rect x="590.79" y="680.5" width="65.57" height="21" rx="3" fill="var(--_bg)"/><text x="623.57" y="695.9" text-anchor="middle">Run 完成</text></g><g class="pele-edge-label" data-id="edge14"><rect x="739.19" y="793.5" width="120" height="21" rx="3" fill="var(--_bg)"/><text x="799.19" y="808.9" text-anchor="middle">写回与结算同事务</text></g><g class="pele-edge-label" data-id="edge15"><rect x="551.57" y="793.5" width="120" height="21" rx="3" fill="var(--_bg)"/><text x="611.57" y="808.9" text-anchor="middle">恢复或停用先提交</text></g></g><g class="pele-nodes"><g class="pele-node pele-state yellow" data-id="s0" transform="translate(356.34,186)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">待接收</text></g><g class="pele-node pele-state tan" data-id="s1" transform="translate(331.1,864)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">已关闭</text></g><g class="pele-node pele-state blue" data-id="s2" transform="translate(444.84,299)"><rect x="-48" y="-22" width="96" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">已持久化</text></g><g class="pele-node pele-state blue" data-id="s3" transform="translate(325.22,412)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">已领取</text></g><g class="pele-node pele-state blue" data-id="s4" transform="translate(226.72,525)"><rect x="-56" y="-22" width="112" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">领取已过期</text></g><g class="pele-node pele-state purple" data-id="s5" transform="translate(496.62,525)"><rect x="-58.24" y="-22" width="116.48" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">已入 Queue</text></g><g class="pele-node pele-state purple" data-id="s6" transform="translate(559.57,638)"><rect x="-56.9" y="-22" width="113.79" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">Run 执行中</text></g><g class="pele-node pele-state tan" data-id="s7" transform="translate(495.57,751)"><rect x="-48" y="-22" width="96" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">执行失败</text></g><g class="pele-node pele-state purple" data-id="s8" transform="translate(623.57,751)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">待结算</text></g><g class="pele-node pele-state teal" data-id="s9" transform="translate(799.19,864)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">已结算</text></g><g class="pele-node pele-state-start" data-id="root_start" transform="translate(356.34,113)"><circle r="7" fill="var(--_l)"/></g><g class="pele-node pele-state teal" data-id="lg0" transform="translate(454.9,82)"><rect x="-35.56" y="-22" width="71.12" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">result</text></g><g class="pele-node pele-state tan" data-id="lg1" transform="translate(561.58,82)"><rect x="-31.12" y="-22" width="62.24" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">stop</text></g><g class="pele-node pele-state blue" data-id="lg2" transform="translate(667.82,82)"><rect x="-35.12" y="-22" width="70.24" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">inbox</text></g><g class="pele-node pele-state purple" data-id="lg3" transform="translate(782.94,82)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">worker</text></g><g class="pele-node pele-state yellow" data-id="lg4" transform="translate(902.95,82)"><rect x="-40.01" y="-22" width="80.02" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">source</text></g></g></g></svg></div>
+    <p>图省略重复投递、回执重查和未改变可见 Run 状态的恢复或停用标记。恢复先到时，Rook Backend 记录轮次关闭。迟到的同轮告警保留签收结果。恢复或停用发生在 Run 开始后时，Worker 保留执行记录，并在结算时舍弃已经过期的结果。</p>
+    <details class="fold"><summary>Mermaid 源文</summary><pre>---
+title: &quot;一次告警轮次的事件与 Run&quot;
+---
+stateDiagram-v2
+  state &quot;Legend&quot; as legend {
+    lg0: result
+    lg1: stop
+    lg2: inbox
+    lg3: worker
+    lg4: source
+  }
+  class lg0 teal
+  class lg1 tan
+  class lg2 blue
+  class lg3 purple
+  class lg4 yellow
+  s0: 待接收
+  s1: 已关闭
+  s2: 已持久化
+  s3: 已领取
+  s4: 领取已过期
+  s5: 已入 Queue
+  s6: Run 执行中
+  s7: 执行失败
+  s8: 待结算
+  s9: 已结算
+  [*] --&gt; s0
+  s0 --&gt; s1: 恢复或停用
+  s0 --&gt; s2: 签收 firing
+  s2 --&gt; s3: Worker 领取
+  s2 --&gt; s1: 恢复或停用
+  s3 --&gt; s1: 恢复或停用
+  s3 --&gt; s4: 领取超时
+  s3 --&gt; s5: 提交 Queue 与回执
+  s4 --&gt; s3: 新 Worker 接管
+  s5 --&gt; s1: 恢复或停用
+  s5 --&gt; s6: Run 准入
+  s4 --&gt; s1: 收敛已失效领取
+  s6 --&gt; s7: 失败或执行结果不明
+  s6 --&gt; s8: Run 完成
+  s8 --&gt; s9: 写回与结算同事务
+  s8 --&gt; s1: 恢复或停用先提交
+  class s0 yellow
+  class s1 tan
+  class s2 blue
+  class s3 blue
+  class s4 blue
+  class s5 purple
+  class s6 purple
+  class s7 tan
+  class s8 purple
+  class s9 teal
+</pre></details>
+  </section>
+  <section id="transactions">
+    <h2>权限、事务与异常恢复</h2><hr class="rule">
+    <div class="table-wrap"><table>
+      <thead><tr><th>阶段</th><th>持久状态与恢复规则</th></tr></thead>
+      <tbody>
+        <tr><td>签收</td><td>以订阅绑定、告警轮次和状态去重。告警轮次键必须通过真实投递验证，确保同轮关联和跨轮隔离。事务已提交但应答丢失时，重复投递返回已有签收。</td></tr>
+        <tr><td>领取与执行</td><td>Worker 持有有期限的处理权。接手 Worker 以同一 <code>requestId</code> 查 Queue 与 Run。仅在确认尚未入 Queue 时提交。Queue 和入队回执共同提交，过期 Worker 的写入被拒绝。</td></tr>
+        <tr><td>写回</td><td>Worker 在同一事务复核绑定状态和告警轮次，并保存管理员可见的摘要与结算。执行结果不明时保留失败记录供排查。</td></tr>
+        <tr><td>停机漏投</td><td>先实测上游重试。若它不覆盖停机窗口，则验证告警查询能否按同一轮次对账。对账 timer 产生的事件也进入 event inbox。</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+  <section id="acceptance">
+    <h2>首版验收</h2><hr class="rule">
+    <div class="table-wrap"><table>
+      <thead><tr><th>验收操作</th><th>通过标准</th></tr></thead>
+      <tbody>
+        <tr><td>告警触发、恢复、再次触发</td><td>捕获真实 POST。同轮能关联，下一轮能区分。接收端失败或应答丢失后，按实测的重试或对账策略恢复。</td></tr>
+        <tr><td>两个实例同时接收并中断领取者</td><td>同一事件只签收一次。接管沿用请求 ID，产生一次有效 Run。失效的处理权无法继续入队。</td></tr>
+        <tr><td>乱序恢复、停用绑定和旧结果</td><td>恢复先到时不会启动该轮。换绑或停用后，旧事件不能以新身份运行，旧结果不能写回。</td></tr>
+        <tr><td>真实模型执行和管理员访问</td><td>模型请求沿用系统 Rook 的绑定身份。管理员可按一次告警轮次查看 Run 与结果，普通用户无法读取后台记录。</td></tr>
+      </tbody>
+    </table></div>
+    <p>有限状态模型检查了 66 个状态和 167 个步骤。检查范围是单个告警轮次的去重、领取接管、停用和原子结算。真实告警 payload、重试与目标环境 Run 待端到端验证。</p>
+  </section>
+  <footer>依据为告警订阅接口的实时 schema、只读查询、候选源码、目标环境已有验证记录与有限状态模型。<a href="https://claude.com/resources/articles/building-always-on-agents">Anthropic · Building always-on agents</a></footer>
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
