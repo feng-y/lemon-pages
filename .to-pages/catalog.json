@@ -1095,6 +1095,14 @@
           "published_at": "2026-11-29T09:52:32.217245Z",
           "summary": "补 R3 共享锁、R5 损坏文档修复、R6 全关就绪阻断、R7 默认值、R8 重跑上限；提交 5670adf，全量测试 682 项 0 失败",
           "updated_at": "2026-11-29T09:52:32.217245Z"
+        },
+        {
+          "digest": "f3974cf36ac86e15afd7c1ab63e1a0a668f76c789cc31f4b28fe2bc48c3d2e8b",
+          "label": "v4",
+          "path": "reports/rook-session-state-machines-20261129-v4",
+          "published_at": "2026-11-29T12:47:07.847328Z",
+          "summary": "R6 改为全关时 /readyz 保持 200 并报告 warnings: runtime_not_open；合并 origin/main 后全量 701 项；新增 R10–R12 复查残余；提交 25b2d4f",
+          "updated_at": "2026-11-29T12:47:07.847328Z"
         }
       ]
     },

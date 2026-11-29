@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Session 状态机与可达非法状态</title>
+<style>
+/* ============================================================================
+   report-html baseline
+   整段内联进报告的 <style>。不要 <link>，不要 @import，不要 web font。
+   ========================================================================= */
+
+:root {
+  color-scheme: light;
+
+  /* 纸感暖底 + 墨色文字；不要用纯白底配冷灰，长文阅读会发涩 */
+  --ground: #FAF8F4;
+  --surface: #FFFFFF;
+  --ink: #1B1C1A;
+  --ink-strong: #0E0F0E;
+  --muted: #6B6E6A;
+  --faint: #9A9C97;
+  --line: #E5E1D8;
+  --line-soft: #F0EDE6;
+
+  --accent: #0F6E75;
+  --accent-strong: #0A5257;
+  --accent-tint: #E2EFEF;
+
+  /* 多序列图：每条序列一个色相。
+     不要用同一色相的三档明度——1.8px 的细线上分不出来，等于没区分。 */
+  --series-1: #0F6E75;  /* 青 */
+  --series-2: #4A5BA8;  /* 靛 */
+  --series-3: #4B5563;  /* 中性灰：参考序列走灰；琥珀与 --warn 同族，会被读成告警 */
+  --series-4: #8C4A7A;  /* 紫 */
+
+  --ok: #2E7D4E;      --ok-tint: #E6F1E9;
+  --warn: #A9700F;    --warn-tint: #F8F0DE;
+  --danger: #B03A2E;  --danger-tint: #F9E8E5;
+
+  /* 事件窗高亮带（图内时间范围标记），不是状态色 */
+  --band: #FBF0D8;
+
+  --code-bg: #F1EEE7;
+
+  /* 只用系统字体栈。标题走 sans：中文 serif 回退（SimSun/Songti）在多数
+     环境里会明显掉档，英文 serif 标题搬到中文报告上不成立。
+     serif 只留给大号数字。 */
+  --serif: ui-serif, Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+          "Liberation Mono", monospace;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --border: 1.5px solid var(--line);
+  --measure: 880px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #141614;
+    --surface: #1C1F1D;
+    --ink: #E6E8E4;
+    --ink-strong: #F5F7F3;
+    --muted: #9BA09A;
+    --faint: #767B75;
+    --line: #2B302C;
+    --line-soft: #232823;
+    --accent: #5FC6CC;
+    --accent-strong: #8AD9DE;
+    --accent-tint: #12312F;
+    --ok: #6FCB96;     --ok-tint: #16301F;
+    --warn: #E0AC55;   --warn-tint: #33280F;
+    --danger: #E88A7D; --danger-tint: #3A1D19;
+    --code-bg: #232823;
+    --band: #33280F;
+    --series-1: #5FC6CC; --series-2: #9AA9E8;
+    --series-3: #9BA3AF; --series-4: #D79AC4;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #141614;
+  --surface: #1C1F1D;
+  --ink: #E6E8E4;
+  --ink-strong: #F5F7F3;
+  --muted: #9BA09A;
+  --faint: #767B75;
+  --line: #2B302C;
+  --line-soft: #232823;
+  --accent: #5FC6CC;
+  --accent-strong: #8AD9DE;
+  --accent-tint: #12312F;
+  --ok: #6FCB96;     --ok-tint: #16301F;
+  --warn: #E0AC55;   --warn-tint: #33280F;
+  --danger: #E88A7D; --danger-tint: #3A1D19;
+  --code-bg: #232823;
+  --band: #33280F;
+  --series-1: #5FC6CC; --series-2: #9AA9E8;
+  --series-3: #9BA3AF; --series-4: #D79AC4;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 56px 24px 120px;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 15px/1.75 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+main { max-width: var(--measure); margin: 0 auto; }
+
+a { color: var(--accent-strong); text-underline-offset: 3px; }
+
+code, kbd, samp {
+  font-family: var(--mono);
+  font-size: .88em;
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: .12em .38em;
+}
+
+/* ---------- header ---------- */
+header { margin-bottom: 36px; }
+.head-top {
+  display: flex; align-items: baseline; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 8px;
+}
+h1 {
+  margin: 0;
+  font-size: 30px; font-weight: 650;
+  letter-spacing: -.015em; line-height: 1.3;
+  color: var(--ink-strong);
+}
+.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+.subtitle code { font-size: 13px; }
+
+/* 明示读者这不是手写文档；按需改文案或删掉 */
+.pill-auto {
+  flex: none;
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  border: var(--border); border-radius: 999px;
+  padding: 5px 11px; white-space: nowrap;
+}
+
+/* ---------- TL;DR ---------- */
+/* 结论先说完。不要用「本文档介绍…」开头。 */
+.tldr {
+  background: var(--surface);
+  border: var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 18px 22px 16px;
+  margin-bottom: 44px;
+}
+.tldr-label {
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .1em;
+  color: var(--accent); margin-bottom: 8px;
+}
+.tldr p { margin: 0; font-size: 15.5px; color: var(--ink-strong); }
+.tldr p + p { margin-top: 10px; }
+
+/* ---------- sections ---------- */
+section { margin-bottom: 52px; }
+h2 {
+  margin: 0 0 6px;
+  font-size: 21px; font-weight: 650;
+  letter-spacing: -.01em; color: var(--ink-strong);
+}
+hr.rule { border: none; border-top: 1px solid var(--line); margin: 0 0 22px; }
+h3 {
+  margin: 26px 0 8px;
+  font-size: 15px; font-weight: 650; color: var(--ink-strong);
+}
+p { margin: 0 0 12px; }
+.lede { color: var(--muted); font-size: 14px; margin: -2px 0 18px; }
+
+/* ---------- 指标带 ---------- */
+.stats {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.stat {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 18px 20px 16px;
+}
+.stat.mark-warn   { border-left: 4px solid var(--warn);   padding-left: 17px; }
+.stat.mark-danger { border-left: 4px solid var(--danger); padding-left: 17px; }
+.stat.mark-ok     { border-left: 4px solid var(--ok);     padding-left: 17px; }
+.stat-num {
+  font-family: var(--serif); font-size: 38px; font-weight: 500;
+  line-height: 1; color: var(--ink-strong); margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-num .unit { font-size: 18px; margin-left: 3px; color: var(--muted); }
+.stat-label {
+  font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted);
+}
+.stat-note { font-family: var(--mono); font-size: 11.5px; margin-top: 7px; color: var(--muted); }
+.stat-note.up   { color: var(--ok); }
+.stat-note.down { color: var(--danger); }
+
+/* ---------- 要点 ---------- */
+.points { list-style: none; margin: 0; padding: 0; }
+.points li {
+  position: relative; padding: 0 0 14px 26px; color: var(--ink);
+}
+.points li::before {
+  content: ""; position: absolute; left: 6px; top: 9px;
+  width: 7px; height: 7px; border-radius: 2px; background: var(--accent);
+}
+.points li strong { color: var(--ink-strong); font-weight: 650; }
+
+/* ---------- 表格 ---------- */
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+thead th {
+  text-align: left; font-size: 11px; font-weight: 650;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  padding: 11px 16px; border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+tbody td {
+  padding: 12px 16px; font-size: 14px;
+  border-bottom: 1px solid var(--line-soft); vertical-align: top;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--ground); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; }
+
+/* ---------- 时间线 ---------- */
+.timeline { position: relative; margin: 0 0 0 4px; padding-left: 26px; border-left: 1.5px solid var(--line); }
+.tl-entry { position: relative; padding: 0 0 20px; }
+.tl-entry:last-child { padding-bottom: 0; }
+.tl-entry::before {
+  content: ""; position: absolute; left: -32.5px; top: 7px;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--line); border: 2px solid var(--ground);
+}
+.tl-entry.is-impact::before   { background: var(--danger); }
+.tl-entry.is-mitigated::before{ background: var(--ok); }
+.tl-entry.is-decision::before { background: var(--accent); }
+.tl-time {
+  display: block; font-family: var(--mono); font-size: 12px;
+  color: var(--muted); margin-bottom: 3px;
+}
+.tl-body { font-size: 14.5px; }
+
+/* ---------- 风险点 ---------- */
+.risk { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.risk::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.risk.low::before    { background: var(--ok); }
+.risk.medium::before { background: var(--warn); }
+.risk.high::before   { background: var(--danger); }
+
+/* ---------- 状态标签 ---------- */
+.tag {
+  display: inline-block; font-size: 11.5px; font-weight: 600;
+  padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+}
+.tag.ok      { color: var(--ok);     background: var(--ok-tint); }
+.tag.warn    { color: var(--warn);   background: var(--warn-tint); }
+.tag.danger  { color: var(--danger); background: var(--danger-tint); }
+.tag.neutral { color: var(--muted);  background: var(--line-soft); }
+.tag.accent  { color: var(--accent-strong); background: var(--accent-tint); }
+
+/* ---------- 提示块 ---------- */
+.callout {
+  border-radius: var(--radius); padding: 16px 20px;
+  background: var(--line-soft); font-size: 14.5px;
+}
+.callout.warn   { background: var(--warn-tint);   color: var(--ink-strong); }
+.callout.danger { background: var(--danger-tint); color: var(--ink-strong); }
+.callout.ok     { background: var(--ok-tint);     color: var(--ink-strong); }
+.callout p:last-child { margin-bottom: 0; }
+.callout-title { font-weight: 650; color: var(--ink-strong); margin-bottom: 5px; }
+
+/* ---------- 图标 ---------- */
+/* Lucide 的描边参数收在这里，片段只留 viewBox 和图形；颜色跟随父元素文字色 */
+.icon {
+  width: 1em; height: 1em; vertical-align: -0.125em; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- 图 ---------- */
+figure { margin: 0 0 18px; }
+.chart {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 20px 22px 14px;
+}
+.chart svg { display: block; width: 100%; height: auto; }
+/* 宽图（viewBox 横向超过 ~800 单位）：窄屏让它横向滚动，别缩到字看不清 */
+.chart.wide { overflow-x: auto; }
+.chart.wide svg { min-width: 680px; }
+figcaption { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+/* caption 要说出结论，不要写「上图为…」 */
+
+/* ---------- 代码块 ---------- */
+pre {
+  margin: 0 0 16px; padding: 14px 16px;
+  background: var(--code-bg); border-radius: var(--radius-sm);
+  overflow-x: auto; font-size: 13px; line-height: 1.6;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+
+/* ---------- 折叠块 ---------- */
+/* 证据附录、查询明细、原始数据、identity 放这里。
+   读者只读完一百行，摊在正文里的附录等于没有。 */
+.fold {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 14px 18px; margin-bottom: 12px;
+}
+.fold > summary {
+  cursor: pointer; font-weight: 650; font-size: 14px;
+  color: var(--ink-strong);
+}
+.fold > summary:hover { color: var(--accent-strong); }
+.fold[open] > summary { margin-bottom: 10px; }
+.fold .fold-body { font-size: 14px; color: var(--muted); }
+.fold .fold-body > :last-child { margin-bottom: 0; }
+
+/* ---------- 锚点 TOC（可选，长报告才用） ---------- */
+/* 断点要放得下 main(880) + 两侧留白 + TOC(160)。1180px 时 TOC 会压到正文，
+   header 右上角的 pill-auto 首当其冲，所以抬到 1320px。 */
+.toc { display: none; }
+@media (min-width: 1320px) {
+  .toc {
+    display: block; position: fixed; top: 72px;
+    right: max(24px, calc(50vw - var(--measure) / 2 - 190px));
+    width: 160px; font-size: 13px;
+  }
+  .toc-title {
+    font-family: var(--mono); font-size: 10px;
+    text-transform: uppercase; letter-spacing: .1em;
+    color: var(--faint); margin-bottom: 10px;
+  }
+  .toc a {
+    display: block; color: var(--muted); text-decoration: none;
+    padding: 5px 0 5px 12px; border-left: 1.5px solid var(--line);
+    line-height: 1.35;
+  }
+  .toc a:hover { color: var(--ink-strong); border-left-color: var(--accent); }
+}
+
+/* ---------- footer ---------- */
+footer {
+  margin-top: 60px; padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono); font-size: 12px; color: var(--faint);
+  line-height: 1.7;
+}
+
+@media (max-width: 640px) {
+  body { padding: 32px 18px 72px; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 19px; }
+  .stat-num { font-size: 32px; }
+  section { margin-bottom: 40px; }
+}
+
+
+/* 报告专用样式：只补 base.css 没有的层级 */
+h4 { margin: 22px 0 6px; font-size: 14px; font-weight: 650; color: var(--ink-strong); }
+.tldr ol { margin: 10px 0 0 22px; padding-left: 0; }
+.tldr li { font-size: 15px; color: var(--ink-strong); margin-bottom: 6px; line-height: 1.65; }
+.tldr li strong { font-weight: 650; }
+</style>
+</head>
+<body>
+
+<nav class="toc">
+  <div class="toc-title">On this page</div>
+  <a href="#tldr">TL;DR</a>
+  <a href="#machines">状态机清单</a>
+  <a href="#defects">可达非法状态与修复</a>
+  <a href="#verification">验证记录</a>
+  <a href="#risks">残余风险</a>
+  <a href="#changes">变更与复现</a>
+</nav>
+
+<main>
+
+  <header>
+    <div class="head-top">
+      <h1>Rook Session 状态机与可达非法状态</h1>
+      <span class="pill-auto">auto-generated</span>
+    </div>
+    <p class="subtitle">运行时准入三事实、队列恢复、可达缺陷与修复。基线 main <code>bc03d40</code>，分支提交 <code>25b2d4f</code>。</p>
+  </header>
+
+  <div class="tldr" id="tldr">
+    <div class="tldr-label">TL;DR</div>
+    <p>确认 3 组可达缺陷，全部已修复，每组都有回归测试和反向验证。</p><ol><li>P1 高：队列被暂停后，排队的自动化投递无法恢复。Invocation 永远停在 <code>queued</code>，<code>deliveryBlocked</code> 一直为真，Task 的后续投递被永久挡住。修复覆盖三个入口：503 暂停自动恢复、非 503 调度错误直接失败自动化项、暂停队列的队首变成自动化项时直接失败。</li><li>P2 中：自动化项等待一个失败的 Run 时，队列被暂停，自动化项无法人工恢复，形成同样的 <code>queued</code> 死锁。触发需要并发窗口，<code>deliveryBlocked</code> 检查与 <code>enqueue</code> 之间另一个 Run 启动并失败。修复只对自动化队首失败该项，用户消息仍保留暂停语义。</li><li>P3 中低：系统 skill 变更清空 readiness 快照后，清空方没有调度重检。部署内有 2 秒监督循环补检，表现为最长约 2 秒加一次检查的准入抖动和 <code>/readyz</code> 抖动；服务层契约本身不成立，不运行该循环的调用方会永久 <code>unknown</code>。personal skill 动作也会清空系统快照，属于越权失效。</li></ol><p>残余风险中 R1、R2、R3、R5、R6、R7、R8、R9 已在本轮修复：readiness 快照增加 5 分钟 TTL、失效期间保留旧快照直到重检完成、准入读取与 enablement 写入串行化、损坏文档可由管理员覆盖修复、全部 Runtime 关闭时 <code>/readyz</code> 保持 200 并在 <code>warnings</code> 标注 <code>runtime_not_open</code>、原生 Runtime 不再由部署开关默认启用、generation 连续变化时重检次数有上限、503 暂停的自动化项最多等待 10 分钟后失败。R4 的并发前提未复现，保留并发用例和兜底。其余见 <a href="#risks">§6</a>。</p>
+
+  </div>
+
+  <section>
+    <div class="stats">
+      <div class="stat mark-danger">
+        <div class="stat-num">3<span class="unit">组</span></div>
+        <div class="stat-label">可达缺陷</div>
+        <div class="stat-note">全部已修复，均有反向验证</div>
+      </div>
+      <div class="stat mark-ok">
+        <div class="stat-num">701<span class="unit">项</span></div>
+        <div class="stat-label">全量测试</div>
+        <div class="stat-note">685 通过，16 跳过，0 失败</div>
+      </div>
+      <div class="stat mark-warn">
+        <div class="stat-num">12<span class="unit">项</span></div>
+        <div class="stat-label">残余风险</div>
+        <div class="stat-note">8 项已修复，1 项前提未复现，3 项记录</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="machines">
+    <h2>状态机清单</h2>
+    <hr class="rule">
+    <p class="lede">把本 session 交付的运行时准入功能（MR !200，main <code>8ec9f7a</code>）和它实际依赖的隐式状态机写进一个文件。</p><p>内容包括状态、不变式、转换表、代码能真正到达的非法状态、按影响排序的问题、修复和回归测试。</p><p>范围是运行时准入三事实（readiness、enablement、executor）以及直接耦合的请求重放、Queue、Run、Automation Invocation。Kanban 等其他状态机只列出边界，不展开。</p>
+    <h3 id="1-显式状态机运行时准入三事实">1. 显式状态机：运行时准入三事实</h3><p>准入由三个事实合成：readiness（启动检查快照）、enablement（管理员开关）、executor（部署是否装载 Runtime）。</p><h4 id="11-readiness-快照">1.1 readiness 快照</h4><p>状态：</p><ul><li>单个检查：<code>passed | failed | unknown</code></li><li>单个 Runtime：<code>ready | not_ready | unknown</code></li><li>快照：记录 checkedAt、每个检查的结果、每个 Runtime 的聚合结果</li></ul><p>不变式：</p><div class="table-wrap"><table><thead><tr class="header"><th>编号</th><th>不变式</th><th>证据</th></tr></thead><tbody><tr class="odd"><td>R-I1</td><td>Runtime 为 <code>ready</code>，当且仅当该 Runtime 被选中且被 emit 的检查全部 <code>passed</code>，并且至少有一个被 emit 的检查</td><td><code>src/runtime/readiness.ts:52-61</code></td></tr><tr class="even"><td>R-I2</td><td>没被 emit 的检查不参与聚合；一个检查都没 emit 的 Runtime 是 <code>not_ready</code></td><td><code>src/runtime/readiness.ts:59-61</code></td></tr><tr class="odd"><td>R-I3</td><td>快照整体替换，没有部分更新</td><td><code>src/skill-installation.ts:719-720</code></td></tr><tr class="even"><td>R-I4</td><td>快照是进程内状态，每 Pod 一份，TTL 5 分钟</td><td><code>src/skill-installation.ts:629-643</code>、<code>src/skill-installation.ts:66</code></td></tr><tr class="odd"><td>R-I5</td><td><code>check(false)</code> 在 TTL 内命中快照后不再探测；快照过期、<code>check(true)</code> 或快照失效才会重新探测</td><td><code>src/skill-installation.ts:657-659</code></td></tr><tr class="even"><td>R-I6</td><td>检查单飞，并发调用共享同一个 <code>checkTask</code></td><td><code>src/skill-installation.ts:658</code></td></tr><tr class="odd"><td>R-I7</td><td>检查期间 generation 变化，本次结果作废并重跑，最多重跑 2 次；仍变化时返回本次快照但不落盘，并标记下一次检查必须重探，不受 TTL 影响</td><td><code>src/skill-installation.ts:657-659</code>、<code>src/skill-installation.ts:721-729</code></td></tr><tr class="even"><td>R-I8</td><td>快照缺失时 <code>readiness()</code> 返回全部 <code>unknown</code></td><td><code>src/skill-installation.ts:627</code>、<code>src/runtime/readiness.ts:47</code></td></tr><tr class="odd"><td>R-I9</td><td>系统 skill 变更触发重检时保留旧快照；重检成功整体替换，失败才清空</td><td><code>src/skill-installation.ts:648-656</code></td></tr></tbody></table></div><p>转换表：</p><div class="table-wrap"><table><thead><tr class="header"><th>起始</th><th>事件</th><th>守卫</th><th>结果</th></tr></thead><tbody><tr class="odd"><td>无快照</td><td>进程启动，<code>openExecutor</code></td><td><code>installation</code> 存在</td><td><code>check(recheck = chat 未就绪)</code>，完成后得到 <code>ready</code> 或 <code>not_ready</code></td></tr><tr class="even"><td>有快照</td><td><code>check(false)</code></td><td>快照年龄小于 TTL</td><td>直接返回快照，不探测</td></tr><tr class="odd"><td>有快照</td><td><code>check(false)</code></td><td>快照年龄达到 TTL</td><td>全量探测，结束时整体替换快照</td></tr><tr class="even"><td>无快照或有快照</td><td><code>check(true)</code></td><td>没有进行中的检查</td><td>全量探测，结束时整体替换快照</td></tr><tr class="odd"><td>检查进行中</td><td>任意 <code>check</code></td><td><code>checkTask</code> 存在</td><td>复用同一个 Promise</td></tr><tr class="even"><td>检查进行中</td><td>系统 skill 变更，<code>generation++</code></td><td>检查结束时发现 generation 变化</td><td>丢弃结果并重跑；连续变化超过 2 次时返回本次快照但不落盘</td></tr><tr class="odd"><td>有快照</td><td>系统 skill 安装完成或系统 skill 动作</td><td>修复后</td><td><code>generation++</code>，保留旧快照并立即 <code>check(true)</code>；成功替换，失败清空</td></tr><tr class="even"><td>有快照</td><td>personal skill 动作</td><td>修复后</td><td>快照不变</td></tr><tr class="odd"><td>无快照</td><td>准入</td><td>Runtime 已启用且 executor 支持</td><td>503 <code>startup_dependencies_unavailable</code></td></tr><tr class="even"><td>无快照</td><td><code>/readyz</code></td><td>所有 executor Runtime 都不是 <code>ready</code></td><td>503，blocker 为 <code>startup_dependencies_unavailable</code></td></tr></tbody></table></div><p><code>openExecutor</code> 监督循环每 2 秒调用 <code>installation.check(!chat.ready())</code>；TTL 内这是 memo 命中，快照过期或丢失时才会真正探测（<code>src/server.ts:690-730</code>）。<code>/readyz</code> 在 <code>src/server.ts:464-483</code> 读取同一份快照和放开状态；没有 executor Runtime 为 <code>ready</code> 时返回 503 <code>startup_dependencies_unavailable</code>（<code>src/server.ts:470</code>），放开状态读取失败返回 503 <code>configuration_unavailable</code>（<code>src/server.ts:472-476</code>）。失效重检期间继续提供旧快照，重检失败才回落到 <code>unknown</code>。</p><p>P3 的缺陷在旧代码里是 "失效但没有调度"。见 <a href="#p3">§4.3</a>。</p><h4 id="12-runtime-enablement">1.2 Runtime enablement</h4><p>状态：</p><ul><li>文档不存在：<code>revision 0</code> 加默认值</li><li>文档存在：<code>revision N</code> 加每个 Runtime 的布尔值</li></ul><p>默认值：Pi 开，Claude Code 和 Codex 关（<code>src/configuration.ts:141-145</code>）。<code>ROOK_NATIVE_RUNTIMES_ENABLED=1</code> 只决定 executor 是否装载，不再改变 enablement 默认值。</p><p>不变式：</p><div class="table-wrap"><table><thead><tr class="header"><th>编号</th><th>不变式</th><th>证据</th></tr></thead><tbody><tr class="odd"><td>E-I1</td><td>文档缺键时逐键回落默认值</td><td><code>src/configuration.ts:146-153</code></td></tr><tr class="even"><td>E-I2</td><td>准入读取失败或文档损坏返回 503 <code>configuration_unavailable</code>；管理 GET 改由 <code>headRevision</code> 和默认值组成 <code>corrupted: true</code> 的视图，允许管理员覆盖修复</td><td><code>src/configuration.ts:157-169</code>、<code>src/configuration.ts:176-185</code></td></tr><tr class="odd"><td>E-I3</td><td>只有管理员能读管理视图和保存</td><td><code>src/configuration.ts:176-177</code>、<code>src/configuration.ts:186-187</code></td></tr><tr class="even"><td>E-I4</td><td>保存使用 revision CAS，旧 revision 返回 409 <code>configuration_conflict</code>；写入不再预读文档，损坏文档也能被替换</td><td><code>src/configuration.ts:186-193</code>、<code>src/configuration-store.ts:77-103</code></td></tr><tr class="odd"><td>E-I5</td><td>每次准入都重新读文档，没有进程内缓存</td><td><code>src/configuration.ts:195-198</code></td></tr><tr class="even"><td>E-I6</td><td>带 <code>db</code> 的准入读取在事务内对头行加共享锁，与保存的 <code>FOR UPDATE</code> 串行化；<code>createSession</code>、<code>forkSession</code>、<code>beginRun</code>、<code>enqueue</code> 都传 <code>db</code></td><td><code>src/configuration-store.ts:30-35</code>、<code>src/configuration.ts:157-166</code>、<code>src/chat/manager.ts:173</code>、<code>src/chat/manager.ts:421-422</code></td></tr></tbody></table></div><p>转换表：</p><div class="table-wrap"><table><thead><tr class="header"><th>起始</th><th>事件</th><th>守卫</th><th>结果</th></tr></thead><tbody><tr class="odd"><td>无文档</td><td>读取</td><td>-</td><td><code>revision 0</code> 加默认值</td></tr><tr class="even"><td><code>revision N</code></td><td>PUT，携带 N</td><td>管理员</td><td>写入成功，revision 变为 N+1</td></tr><tr class="odd"><td><code>revision N</code></td><td>PUT，携带旧 revision</td><td>管理员</td><td>409 <code>configuration_conflict</code></td></tr><tr class="even"><td><code>revision N</code></td><td>两个并发 PUT，都携带 N</td><td>管理员</td><td>一个成功，另一个 409</td></tr></tbody></table></div><h4 id="13-executor">1.3 executor</h4><p>状态：进程启动时固定的 Runtime 列表。</p><ul><li>Pi 始终存在</li><li>Claude Code 和 Codex 由 <code>ROOK_NATIVE_RUNTIMES_ENABLED=1</code> 决定</li></ul><p>证据：<code>src/server.ts:518</code>、<code>src/runtime/capabilities.ts:21</code>。</p><p>不变式：进程生命周期内不变，直到重新部署。没有转换。</p><h4 id="14-准入合成">1.4 准入合成</h4><p>状态：</p><ul><li><code>available</code></li><li><code>blocked</code>，block 为 <code>not_open | executor_unsupported | not_ready</code></li></ul><p>不变式：</p><div class="table-wrap"><table><thead><tr class="header"><th>编号</th><th>不变式</th><th>证据</th></tr></thead><tbody><tr class="odd"><td>A-I1</td><td>阻断优先级固定为 not open、executor unsupported、not ready</td><td><code>src/runtime/state.ts:29-39</code></td></tr><tr class="even"><td>A-I2</td><td><code>not_open</code> 和 <code>executor_unsupported</code> 返回 409，<code>not_ready</code> 返回 503</td><td><code>src/runtime/state.ts:45</code></td></tr><tr class="odd"><td>A-I3</td><td>准入在 createSession、fork、send、enqueue、dispatch 五处执行</td><td><code>src/configuration.ts:441</code>、<code>src/configuration.ts:495</code>、<code>src/chat/manager.ts:379</code>、<code>src/chat/manager.ts:173</code>、<code>src/chat/manager.ts:242-243</code></td></tr><tr class="even"><td>A-I4</td><td>已接受的请求重放在准入之前判断，Runtime 关闭不影响重放</td><td><code>src/configuration.ts:437-441</code>、<code>src/configuration.ts:492-495</code>、<code>src/chat/manager.ts:376-377</code></td></tr></tbody></table></div><p>转换表：</p><div class="table-wrap"><table><thead><tr class="header"><th>enablement</th><th>executor</th><th>readiness</th><th>结果</th></tr></thead><tbody><tr class="odd"><td>false</td><td>任意</td><td>任意</td><td>409 <code>runtime_not_open</code></td></tr><tr class="even"><td>true</td><td>不支持</td><td>任意</td><td>409 <code>native_runtime_not_available</code></td></tr><tr class="odd"><td>true</td><td>支持</td><td>不是 <code>ready</code></td><td>503 <code>startup_dependencies_unavailable</code></td></tr><tr class="even"><td>true</td><td>支持</td><td><code>ready</code></td><td>允许</td></tr></tbody></table></div><h4 id="15-管理视图">1.5 管理视图</h4><p>接口：</p><ul><li>GET <code>/api/admin/startup-dependencies</code> 只读当前快照</li><li>POST <code>/api/admin/startup-dependencies/check</code> 强制 <code>check(true)</code></li><li>PUT <code>/api/admin/runtime-enablement</code> 用 revision CAS 保存 enablement</li></ul><p>证据：<code>src/startup-dependencies-api.ts:13-27</code>。</p><p>不变式：视图里的 readiness、executor 布尔值和 revision 来自与准入相同的三个事实。GET 不触发探测，可能显示旧快照或 <code>unknown</code>。文档无法解码时 GET 返回原始 head revision、默认 enablement 和 <code>corrupted: true</code>；PUT 用该 revision 覆盖修复，准入本身继续 fail-closed。</p><h3 id="2-隐式状态机">2. 隐式状态机</h3><h4 id="21-请求重放">2.1 请求重放</h4><p>参与方：createSession、forkSession、send、Queue receipt。</p><p>不变式：</p><ul><li>相同 <code>requestId</code> 的重放返回第一次接受的结果，不重新准入。</li><li>重放判断在准入之前。</li><li>自动化 enqueue 的重放在 Run 已存在时返回 409 <code>request_id_conflict</code>，并且不入队。这是去重语义，不是状态泄漏。</li></ul><p>证据：<code>tests/runtime-admission.test.ts:19-95</code> 覆盖三种阻断码、重放、关闭后重放。</p><h4 id="22-queue">2.2 Queue</h4><p>状态：</p><ul><li><code>messages</code>：待处理队列，最多 20 条</li><li><code>waitFor</code>：等待的前一个 Run</li><li><code>paused</code>：暂停码，可选</li></ul><p>不变式：</p><div class="table-wrap"><table><thead><tr class="header"><th>编号</th><th>不变式</th><th>证据</th></tr></thead><tbody><tr class="odd"><td>Q-I1</td><td>没有自动转换会清除任意暂停码；<code>resume</code> 是唯一按暂停语义恢复队列的路径。队列清空和新入队规则是例外</td><td><code>src/chat/queue.ts:107-114</code>、<code>src/chat/queue.ts:169-173</code>、<code>src/chat/queue.ts:93-98</code></td></tr><tr class="even"><td>Q-I2</td><td><code>pause</code> 只在 revision 匹配且队列非空时写入</td><td><code>src/chat/queue.ts:169-173</code></td></tr><tr class="odd"><td>Q-I3</td><td>新入队项会清除 <code>chat_queue_run_ended</code>；其他暂停码对自动化项保留</td><td><code>src/chat/queue.ts:93-98</code></td></tr><tr class="even"><td>Q-I4</td><td>修复后，自动化项遇到非 503 调度错误直接失败</td><td><code>src/chat/manager.ts:267-272</code></td></tr><tr class="odd"><td>Q-I5</td><td>修复后，<code>startup_dependencies_unavailable</code> 暂停会在准入通过后自动恢复</td><td><code>src/chat/manager.ts:215-223</code></td></tr><tr class="even"><td>Q-I6</td><td>修复后，暂停队列的队首是自动化项时，非 503 暂停码直接失败该项</td><td><code>src/chat/manager.ts:208-213</code></td></tr><tr class="odd"><td>Q-I7</td><td>修复后，等待失败 Run 的自动化队首直接失败；用户队首保留 <code>chat_queue_run_ended</code> 暂停</td><td><code>src/chat/manager.ts:228-235</code></td></tr></tbody></table></div><p>转换表：</p><div class="table-wrap"><table><thead><tr class="header"><th>起始</th><th>事件</th><th>结果</th></tr></thead><tbody><tr class="odd"><td>空</td><td>enqueue</td><td>有待处理项，等待派发</td></tr><tr class="even"><td>有待处理项</td><td>dispatch 成功</td><td>消费队首，开始 Run</td></tr><tr class="odd"><td>有待处理项</td><td>dispatch 抛 503 <code>startup_dependencies_unavailable</code></td><td>用户项暂停；自动化项暂停后自动恢复</td></tr><tr class="even"><td>有待处理项</td><td>dispatch 抛其他 5xx</td><td>用户项暂停；自动化项失败并移除</td></tr><tr class="odd"><td>有待处理项</td><td>dispatch 抛 4xx</td><td>自动化项失败并移除；用户项暂停</td></tr><tr class="even"><td>暂停</td><td><code>resume</code></td><td>清除暂停，重新派发</td></tr><tr class="odd"><td>暂停且队首为自动化</td><td>非 503 暂停码</td><td>失败该项并移除，队列继续</td></tr><tr class="even"><td><code>waitFor</code> 的 Run 失败</td><td>dispatch</td><td>用户队首暂停 <code>chat_queue_run_ended</code>；自动化队首失败并移除</td></tr></tbody></table></div><p>派发每 1 秒由 <code>poll()</code> 唤醒一次（<code>src/chat/manager.ts:135</code>、<code>src/chat/manager.ts:754-759</code>）。</p><h4 id="23-run">2.3 Run</h4><p>状态：<code>running | stopping | succeeded | failed | stopped | interrupted</code>。</p><ul><li>终态集合：<code>succeeded | failed | stopped | interrupted</code></li><li>lease 30 秒，实例心跳 5 秒，实例过期 15 秒</li><li>恢复时把 <code>running/stopping</code> 改为 <code>interrupted</code></li></ul><p>证据：<code>src/chat/store.ts:27-30</code>、<code>src/chat/store.ts:912-913</code>。</p><p>不变式：终态不可再转换；一个 Session 同时只有一个 active Run；<code>interrupted</code> 只由恢复或待定工具产生。</p><h4 id="24-session">2.4 Session</h4><p>状态字段：<code>activeRunId</code>、<code>archived</code>、<code>revision</code>。</p><p>不变式：归档后拒绝 resume（<code>src/chat/queue.ts:111</code>）；<code>activeRunId</code> 非空时 dispatch 不启动新 Run。</p><h4 id="25-automation-invocation">2.5 Automation Invocation</h4><p>状态：<code>pending | queued | running | succeeded | failed | stopped | skipped | missed</code>。</p><p><code>queued</code> 只由 <code>settleQueued</code> 转成 <code>running</code> 或 <code>failed</code>，或由 discard 转成 <code>failed/skipped</code>（<code>src/automation/service.ts:1139-1143</code>）。</p><p>不变式：最新投递是 <code>queued</code> 时，<code>deliveryBlocked</code> 恒为真，阻止同一 Task 的后续投递（<code>src/automation/service.ts:1314-1318</code>）。这是 P1 和 P2 造成永久影响的放大器。</p><h4 id="26-技能安装操作">2.6 技能安装操作</h4><p>状态：<code>installing | installed | failed</code>，带 <code>leaseId</code> fencing。</p><p>不变式：同一 scope 同时只有一个安装操作持有 lease；完成或失败都写回 claims。与 readiness 的交互见 P3。</p><h4 id="27-steering-receipt">2.7 Steering receipt</h4><p>状态：<code>pending | applying | completed | failed</code>。</p><p>不变式：<code>native_control_uncertain</code> 会把队列暂停，且只能人工 resume。该暂停不是本次修复范围。</p><h4 id="28-kanban">2.8 Kanban</h4><p><code>planning | todo | in_progress | done</code>，另有 <code>AgentInputState</code> 和 <code>CheckpointStatus</code>。与本 session 的运行时准入没有直接转换关系，本次不展开。</p><h3 id="3-交叉不变式">3. 交叉不变式</h3><div class="table-wrap"><table><thead><tr class="header"><th>编号</th><th>不变式</th><th>证据</th></tr></thead><tbody><tr class="odd"><td>X-I1</td><td>准入和 <code>/readyz</code> 读同一份 readiness 快照</td><td><code>src/configuration.ts:168</code>、<code>src/server.ts:468</code></td></tr><tr class="even"><td>X-I2</td><td>已接受的请求重放优先于准入</td><td>见 A-I4</td></tr><tr class="odd"><td>X-I3</td><td>自动化 Invocation 的 <code>queued</code> 状态不能被人工恢复，队列暂停必须对它走向失败或自动恢复</td><td>见 Q-I4 到 Q-I7</td></tr><tr class="even"><td>X-I4</td><td><code>deliveryBlocked</code> 依赖 Invocation 的 <code>queued</code> 状态，任何遗留的 <code>queued</code> 都会挡住后续投递</td><td><code>src/automation/service.ts:1314-1318</code></td></tr></tbody></table></div>
+
+  </section>
+
+  <section id="defects">
+    <h2>可达非法状态与修复</h2>
+    <hr class="rule">
+    <h3 id="4-已确认的可达非法状态与修复">4. 已确认的可达非法状态与修复</h3><h4 id="41-p1-高暂停队列让自动化投递永久停在-queued">4.1 P1 高：暂停队列让自动化投递永久停在 <code>queued</code></h4><p>三个入口：</p><ol><li>队列因 503 <code>startup_dependencies_unavailable</code> 暂停。旧代码只有人工 <code>resume</code> 能清除暂停。自动化系统 Session 没有产品入口恢复队列。</li><li>队列因其他 5xx 暂停。旧代码只对 4xx 和 <code>attachments_unavailable</code> 失败自动化项，其他 5xx 一律暂停。</li><li>暂停队列的队首变成自动化项。比如用户队首被移除后，后面保留的自动化项暴露出来。</li></ol><p>证据链：</p><ul><li>派发 catch 写暂停：当前规则在 <code>src/chat/manager.ts:267-272</code>；旧规则对除 4xx、<code>attachments_unavailable</code> 之外的错误一律暂停</li><li>暂停后派发直接返回：<code>src/chat/queue.ts:169-173</code>，<code>src/chat/manager.ts:208</code></li><li>自动化 Invocation 停在 <code>queued</code>：<code>src/automation/service.ts:1139-1143</code></li><li>后续投递被挡住：<code>src/automation/service.ts:1314-1318</code></li><li>派发每秒轮询，但旧代码对非 503 暂停直接返回</li></ul><p>修复：</p><ul><li><code>startup_dependencies_unavailable</code> 暂停在 <code>runtimeAccess</code> 通过后自动 resume（<code>src/chat/manager.ts:215-223</code>）</li><li>自动化队首遇到非 503 调度错误直接 <code>failHead</code>（<code>src/chat/manager.ts:267-272</code>）</li><li>暂停队列的自动化队首遇到非 503 暂停码直接 <code>failHead</code>（<code>src/chat/manager.ts:208-213</code>）</li></ul><p>回归测试：</p><ul><li><code>a queue paused by an unready Runtime resumes by itself, including an automation delivery</code>（<code>tests/runtime-admission.test.ts:165</code>）</li><li><code>an automation item fails on a non-readiness dispatch error instead of pausing the queue</code>（<code>tests/runtime-admission.test.ts:265</code>）</li><li><code>an automation item that becomes the head of a paused queue fails instead of staying blocked</code>（<code>tests/runtime-admission.test.ts:302</code>）</li></ul><p>反向验证：临时还原对应修复后，三个测试都以 <code>condition not reached</code> 失败。</p><h4 id="42-p2-中自动化项等待失败的-run队列永久暂停">4.2 P2 中：自动化项等待失败的 Run，队列永久暂停</h4><p>路径：</p><ol><li><code>queue.add</code> 在入队时看到 active Run，把 <code>waitFor</code> 设为该 Run（<code>src/chat/queue.ts:95-98</code>）。</li><li>该 Run 失败。派发看到 <code>waitFor</code> 不是 <code>running/stopping</code>，旧代码对任何队首都写 <code>chat_queue_run_ended</code> 暂停。当前判定在 <code>src/chat/manager.ts:228-235</code>。</li><li>自动化项留在队列，Invocation 保持 <code>queued</code>，<code>deliveryBlocked</code> 挡住后续投递。</li></ol><p>触发条件：<code>deliveryBlocked</code> 检查与 <code>enqueue</code> 之间，另一个 Run 启动并失败。正常自动化投递在 Run 活动期间会被 <code>deliveryBlocked</code> 挡住，所以这是并发窗口，不是常规路径。</p><p>修复：自动化队首等待失败 Run 时直接 <code>failHead</code>，用户队首保留 <code>chat_queue_run_ended</code> 暂停（<code>src/chat/manager.ts:232-235</code>）。</p><p>回归测试：<code>an automation item waiting on a failed Run fails instead of pausing the queue</code>（<code>tests/runtime-admission.test.ts:219</code>）。</p><p>反向验证：还原修复后测试以 <code>condition not reached</code> 失败。</p><h4 id="43-p3-中低快照失效后没有调度重检personal-动作越权失效">4.3 P3 中低：快照失效后没有调度重检，personal 动作越权失效</h4><p>旧代码：</p><ul><li>系统 skill 安装完成和任意 scope 的 skill 动作都会执行 <code>lastCheck = undefined; generation++</code>，但没有调用 <code>check</code>。</li><li><code>readiness()</code> 随即返回全 <code>unknown</code>，准入把 enabled 且 executor 支持的 Runtime 判为 503。</li><li><code>piMarketplaceAvailable()</code> 本来可以补检，但它只在 skill binding 时调用；准入在 binding 之前，走不到。</li></ul><p>实际影响分两层：</p><ul><li>部署内：<code>src/server.ts:690-730</code> 的监督循环每 2 秒调用 <code>installation.check(!chat.ready())</code>。快照为空时这次调用会真正执行探测，所以窗口是 "下一次 2 秒 tick 加一次检查耗时"，不是永久。</li><li>服务层：契约要求 "失效方必须调度重检"。任何不运行该监督循环的调用方（测试、嵌入式使用）会永久 <code>unknown</code>。</li><li>personal skill 动作也清空系统快照，造成整 Pod 的准入抖动，这属于越权失效。</li></ul><p>修复：</p><ul><li>新增 <code>invalidateReadiness()</code>，增加 generation，保留旧快照并立即调度 <code>check(true)</code>；重检成功整体替换，失败才清空并记录日志（<code>src/skill-installation.ts:648-656</code>）。重检期间准入和 <code>/readyz</code> 继续读旧快照，不再出现 P3 的准入抖动（R2 一并修复）。</li><li>系统安装完成和系统 skill 动作都走该方法；personal 动作不再失效快照（<code>src/skill-installation.ts:428</code>、<code>src/skill-installation.ts:540</code>）。</li></ul><p>回归测试：<code>a system skill action rechecks readiness and a personal action leaves it alone</code>（<code>tests/skill-installation.test.ts:475</code>）。</p><p>反向验证：去掉调度后，该测试以 <code>readiness was not rechecked</code> 失败，耗时约 61.5 秒。</p>
+
+  </section>
+
+  <section id="verification">
+    <h2>验证记录</h2>
+    <hr class="rule">
+    <h3 id="5-回归测试与验证记录">5. 回归测试与验证记录</h3><p>运行环境：</p><div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true"></a><span class="bu">export</span> <span class="va">ROOK_TEST_MYSQL_DATABASE=</span>rook_test_verify_20261129</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true"></a><span class="bu">export</span> <span class="va">ROOK_TEST_MYSQL_SOCKET=</span>/var/run/mysqld/mysqld.sock</span></code></pre></div><div class="table-wrap"><table><thead><tr class="header"><th>命令</th><th>结果</th></tr></thead><tbody><tr class="odd"><td><code>node --import tsx --test --test-concurrency=1 tests/runtime-admission.test.ts</code></td><td>8 pass，0 fail，约 10 秒</td></tr><tr class="even"><td><code>node --import tsx --test --test-concurrency=1 tests/runtime-enablement.test.ts</code></td><td>6 pass，0 fail，约 2 秒</td></tr><tr class="odd"><td><code>node --import tsx --test --test-concurrency=1 tests/skill-installation.test.ts</code></td><td>11 pass，0 fail，约 37 秒</td></tr><tr class="even"><td><code>node --import tsx --test --test-concurrency=1 tests/server.test.ts</code></td><td>3 pass，0 fail，约 2 秒</td></tr><tr class="odd"><td><code>node --import tsx --test --test-concurrency=1 tests/runtime-enablement.test.ts tests/runtime-admission.test.ts tests/server.test.ts tests/configuration.test.ts tests/agents.test.ts tests/superagent-inbox.test.ts</code></td><td>49 pass，0 fail，约 26 秒</td></tr><tr class="even"><td><code>node --import tsx --test --test-concurrency=1 tests/skill-installation.test.ts tests/offline-requeue.test.ts tests/automation-service.test.ts tests/chat-manager.test.ts tests/claude-code.test.ts tests/codex-app-server.test.ts</code></td><td>85 pass，13 skip，0 fail，约 81 秒</td></tr><tr class="odd"><td><code>node --import tsx --test --test-concurrency=1 tests/sso.test.ts</code></td><td>5 pass，0 fail（修正 R6 影响的 <code>/readyz</code> 断言后）</td></tr><tr class="even"><td><code>npm test</code>（合并 <code>origin/main</code> 后，含 R6 改为 <code>warnings</code> 的工作区）</td><td>701 项，685 pass，16 skip，0 fail，退出 0，约 14.4 分钟</td></tr><tr class="odd"><td>R6 反向验证：把 <code>runtime_not_open</code> 放回 <code>blockers</code> 后只跑 <code>tests/server.test.ts</code></td><td>2 pass，1 fail（<code>readiness reports a closed Runtime set as a warning, not a blocker</code>），退出 1；还原后 3 pass，0 fail</td></tr><tr class="even"><td><code>npm run check</code></td><td>退出 0</td></tr></tbody></table></div><p>反向验证汇总：</p><div class="table-wrap"><table><thead><tr class="header"><th>缺陷</th><th>临时还原的修复</th><th>预期失败</th><th>结果</th></tr></thead><tbody><tr class="odd"><td>P1 503 恢复</td><td><code>dispatchQueue</code> 的自动 resume</td><td><code>condition not reached</code></td><td>按预期失败</td></tr><tr class="even"><td>P1 非 503 调度错误</td><td>catch 里的 <code>failHead</code></td><td><code>condition not reached</code></td><td>按预期失败</td></tr><tr class="odd"><td>P1 暂停队首</td><td>paused 分支的自动化 <code>failHead</code></td><td><code>condition not reached</code></td><td>按预期失败</td></tr><tr class="even"><td>P2 失败 Run</td><td>waitFor 分支的自动化 <code>failHead</code></td><td><code>condition not reached</code></td><td>按预期失败</td></tr><tr class="odd"><td>P3 快照重检</td><td><code>invalidateReadiness</code> 的 <code>check(true)</code> 调度</td><td><code>readiness was not rechecked</code></td><td>按预期失败</td></tr><tr class="even"><td>R1 快照 TTL</td><td><code>check()</code> 的 TTL 判断</td><td><code>an expired snapshot is re-probed</code></td><td>按预期失败</td></tr><tr class="odd"><td>R2 旧快照保留</td><td><code>invalidateReadiness</code> 提前清空快照</td><td><code>the previous snapshot stays readable while the recheck runs</code></td><td>按预期失败</td></tr><tr class="even"><td>R3 准入共享锁</td><td>准入读取退回普通 <code>read</code></td><td><code>the enablement write waits for the admission transaction</code>（<code>saved</code> 在 200ms 后已为 true）</td><td>按预期失败</td></tr><tr class="odd"><td>R5 损坏文档修复</td><td>去掉 <code>runtimeAccessSettings</code> 的容错读取</td><td>该用例在管理 GET 处以 <code>configuration_unavailable</code> 失败</td><td>按预期失败</td></tr><tr class="even"><td>R6 全关标注</td><td>去掉 <code>/readyz</code> 的 <code>executionAvailable</code> 判断</td><td><code>warnings</code> 断言失败</td><td>按预期失败</td></tr><tr class="odd"><td>R7 默认值</td><td>恢复 <code>ROOK_NATIVE_RUNTIMES_ENABLED=1</code> 时的全开默认</td><td>默认 enablement 断言失败（<code>claude-code</code> 为 true）</td><td>按预期失败</td></tr><tr class="even"><td>R8 重跑上限</td><td>去掉 <code>attempt &gt;= 2</code>，保持无限重跑</td><td>用例 20 秒内未完成（<code>timeout</code> 退出 124）；修复版约 4.4 秒</td><td>按预期失败</td></tr><tr class="odd"><td>R8 下次重探</td><td>去掉 <code>check()</code> 的 <code>!lastCheckStale</code> 判断</td><td>第二次 <code>check(false)</code> 命中 TTL、探测次数不增加</td><td>按预期失败</td></tr><tr class="even"><td>R9 等待上限</td><td>paused 分支的自动化超时 <code>failHead</code></td><td><code>condition not reached</code></td><td>按预期失败</td></tr></tbody></table></div><p>R4 的并发用例在去掉新增的 <code>priorFork</code> 兜底后仍然通过：<code>forkSession</code> 先执行 <code>getSession(..., true)</code>，源 Session 行的 <code>FOR UPDATE</code> 已经串行化同源 fork，后到者经 <code>priorFork</code> 返回同一分支。未观察到可独立触发的 409 窗口。</p>
+
+  </section>
+
+  <section id="risks">
+    <h2>残余风险</h2>
+    <hr class="rule">
+    <h3 id="6-残余风险">6. 残余风险</h3><p>按影响排序。R1、R2、R3、R5、R6、R7、R8、R9 已修复；R4 的前提未复现，保留并发用例和兜底。</p><div class="table-wrap"><table><thead><tr class="header"><th>编号</th><th>风险</th><th>影响</th><th>证据</th><th>状态</th></tr></thead><tbody><tr class="odd"><td>R1</td><td>readiness 快照没有 TTL，<code>check(false)</code> 命中后不再探测</td><td>快照仍为 <code>ready</code> 时 Runtime 损坏不会被发现，直到管理员点检查或 Pod 重启</td><td><code>src/skill-installation.ts:66</code>、<code>src/skill-installation.ts:657-659</code></td><td>已修复：5 分钟 TTL，过期后下一次 <code>check(false)</code> 重新探测；测试 <code>a readiness snapshot older than its TTL is re-probed</code></td></tr><tr class="even"><td>R2</td><td>快照失效和重检期间，<code>/readyz</code> 返回 503</td><td>系统 skill 变更会造成一次 readiness 抖动，负载均衡可能短暂摘流</td><td><code>src/skill-installation.ts:648-656</code></td><td>已修复：重检期间保留旧快照，成功才替换，失败才清空；测试断言重检期间仍读到旧快照</td></tr><tr class="odd"><td>R3</td><td>enablement 读与提交之间存在 TOCTOU</td><td>读到 <code>revision N</code> 的准入可以在管理员保存 N+1 之后提交，窗口内仍按旧开关放行</td><td><code>src/configuration-store.ts:30-35</code>、<code>src/chat/manager.ts:421-422</code></td><td>已修复：准入读取在提交事务内对头行加共享锁，保存的 <code>FOR UPDATE</code> 必须等事务结束；测试 <code>an admission read keeps the enablement row stable until its transaction commits</code></td></tr><tr class="even"><td>R4</td><td>并发 fork 使用同一个 id</td><td>一个成功，另一个返回 409 <code>request_id_conflict</code>，重试后可拿到结果</td><td><code>src/configuration.ts:501-512</code></td><td>前提未复现：<code>getSession(..., true)</code> 的源行锁已串行化同源 fork，后到者返回同一分支；补充用例 <code>concurrent forks with the same request id return the committed branch</code>，并保留与 <code>createSession</code> 一致的 <code>priorFork</code> 兜底</td></tr><tr class="odd"><td>R5</td><td>enablement 文档损坏后 API 无法修复</td><td>读取返回 503，保存前也要先读，必须改数据库</td><td><code>src/configuration.ts:176-193</code></td><td>已修复：<code>headRevision</code> 暴露原始 revision，管理 GET 返回默认值和 <code>corrupted: true</code>，PUT 直接由写入 CAS 覆盖；准入继续 fail-closed；测试 <code>an admin can read and replace an enablement document that cannot be decoded</code></td></tr><tr class="even"><td>R6</td><td>三个 Runtime 全部关闭时 <code>/readyz</code> 的返回码</td><td>v3 把它们算成就绪失败；Caster 健康检查使用 <code>/readyz</code>，全关会摘掉提供管理页的实例，管理员无法重新放开</td><td><code>src/server.ts:472-476</code></td><td>已修复：全关时 <code>warnings</code> 加 <code>runtime_not_open</code>，不进入 <code>blockers</code>，<code>/readyz</code> 保持 200；读取放开状态异常仍返回 503 <code>configuration_unavailable</code>；测试 <code>readiness reports a closed Runtime set as a warning, not a blocker</code></td></tr><tr class="odd"><td>R7</td><td><code>ROOK_NATIVE_RUNTIMES_ENABLED=1</code> 会把两个原生 Runtime 默认设为启用</td><td>管理员首次保存前，原生 Runtime 对所有用户开放</td><td><code>src/configuration.ts:141-145</code></td><td>已修复：默认值固定为 Pi-only，环境变量只决定 executor；相关测试改为显式写入 enablement 后再开原生 Runtime</td></tr><tr class="even"><td>R8</td><td>连续系统 skill 变更会让 generation 重跑次数无上限</td><td>每次变更都可能让进行中的检查重跑，延长 <code>unknown</code> 窗口</td><td><code>src/skill-installation.ts:721-729</code></td><td>已修复：最多重跑 2 次，仍变化时返回本次快照但不落盘，并标记下一次检查必须重探；测试 <code>a generation that keeps changing bounds readiness reruns</code></td></tr><tr class="odd"><td>R9</td><td>503 暂停的自动化项会一直等待 Runtime 恢复</td><td>readiness 长期不恢复时，Invocation 保持 <code>queued</code>，Task 后续投递被挡住，没有超时转失败</td><td><code>src/chat/manager.ts:46</code>、<code>src/chat/manager.ts:215-223</code></td><td>已修复：等待超过 10 分钟直接失败该项；测试 <code>an automation item paused by an unready Runtime fails after the wait bound</code></td></tr></tbody></table></div><p>仍未自动恢复的暂停码（针对用户消息，属于设计）：<code>runtime_not_open</code>、<code>request_id_conflict</code>、<code>chat_queue_run_ended</code>、<code>native_control_uncertain</code>。用户可以通过队列 UI 手动 resume。自动化项不再落入这些暂停：503 暂停最多等待 10 分钟后失败，其他暂停码和调度错误直接失败。</p><h4 id="61-复查新增残余2026-11-29">6.1 复查新增残余（2026-11-29）</h4><div class="table-wrap"><table><thead><tr class="header"><th>编号</th><th>风险</th><th>影响</th><th>状态</th></tr></thead><tbody><tr class="odd"><td>R10</td><td><code>runtime-enablement</code> 文档损坏时 <code>/api/me</code> 返回 503 <code>configuration_unavailable</code>（<code>src/server.ts:396</code>）</td><td>Web 首屏依赖 <code>/api/me</code>；管理员页面可能打不开，只能通过管理 API 或 Pod 内读取 <code>corrupted: true</code> 后重写文档修复。R5 的修复路径是 API 级，不是 UI 级</td><td>记录，未改代码</td></tr><tr class="even"><td>R11</td><td>旧 Backend 入队的自动化项没有 <code>queuedAt</code></td><td>这些项在 503 暂停下不进入 10 分钟等待上限，仍会一直 <code>queued</code>。只影响升级前已入队且升级后仍在队列中的项</td><td>记录，未改代码</td></tr><tr class="odd"><td>R12</td><td>混合版本滚动期间新旧 Pod 的 <code>/readyz</code> 和默认放开状态不同</td><td>旧 Pod 不为全关返回 <code>warnings</code>，且可能按旧默认值放开原生 Runtime；发布完全替换后消失</td><td>记录，未改代码</td></tr></tbody></table></div>
+
+  </section>
+
+  <section id="changes">
+    <h2>变更与复现</h2>
+    <hr class="rule">
+    <h3 id="7-变更文件">7. 变更文件</h3><p>工作区相对 <code>origin/main</code>（<code>bc03d40</code>）：</p><div class="table-wrap"><table><thead><tr class="header"><th>文件</th><th>变更</th></tr></thead><tbody><tr class="odd"><td><code>src/chat/manager.ts</code></td><td>暂停队列的 503 自动恢复；自动化队首在非 503 暂停、非 503 调度错误、等待失败 Run 时直接失败；503 暂停超过 10 分钟失败；准入读取在 <code>beginRun</code> 事务内执行并接收 <code>db</code></td></tr><tr class="even"><td><code>src/skill-installation.ts</code></td><td><code>invalidateReadiness()</code> 调度重检并保留旧快照；readiness 快照 5 分钟 TTL；失效只作用于 system scope；generation 重跑最多 2 次，耗尽后下一次检查强制重探</td></tr><tr class="odd"><td><code>src/configuration-store.ts</code></td><td>新增 <code>readShared</code>（事务内共享锁）和 <code>headRevision</code>（内容不可解码时仍可读 revision）</td></tr><tr class="even"><td><code>src/configuration.ts</code></td><td>准入读取改用共享锁；fork 冲突时返回已提交分支；管理读取容忍损坏文档；保存直接走写入 CAS；默认值固定为 Pi-only</td></tr><tr class="odd"><td><code>src/server.ts</code></td><td><code>/readyz</code> 在全关时把 <code>runtime_not_open</code> 放入 <code>warnings</code>，读取异常仍放入 <code>blockers</code> 的 <code>configuration_unavailable</code>；RuntimeAccess 接线传 <code>db</code></td></tr><tr class="even"><td><code>src/startup-dependencies.ts</code></td><td>管理视图增加 <code>corrupted</code> 字段</td></tr><tr class="odd"><td><code>src/paladin.ts</code></td><td>更新 <code>ROOK_NATIVE_RUNTIMES_ENABLED</code> 的注释语义</td></tr><tr class="even"><td><code>DESIGN.md</code>、<code>README.md</code>、<code>deployment.md</code></td><td>同步默认放开状态、部署开关与 <code>/readyz</code> <code>warnings</code> 的新语义</td></tr><tr class="odd"><td><code>tests/runtime-admission.test.ts</code></td><td>新增 6 个队列恢复、自动化失败、等待上限与并发 fork 用例</td></tr><tr class="even"><td><code>tests/runtime-enablement.test.ts</code></td><td>更新部署开关用例；新增准入共享锁、损坏文档修复用例</td></tr><tr class="odd"><td><code>tests/skill-installation.test.ts</code></td><td>新增系统 skill 重检、personal 不失效、快照 TTL、重跑上限用例</td></tr><tr class="even"><td><code>tests/server.test.ts</code></td><td>新增全部 Runtime 关闭时 <code>/readyz</code> 返回 200 且带 <code>warnings: ['runtime_not_open']</code> 的用例</td></tr><tr class="odd"><td><code>tests/sso.test.ts</code></td><td><code>/readyz</code> 期望改为 <code>blockers</code> 不含 <code>runtime_not_open</code>、<code>warnings</code> 包含它</td></tr><tr class="even"><td><code>tests/skill-installation-fixture.ts</code></td><td><code>FixtureDocuments</code> 支持 <code>readShared</code> 与 <code>headRevision</code></td></tr><tr class="odd"><td><code>tests/claude-code.test.ts</code>、<code>tests/codex-app-server.test.ts</code>、<code>tests/superagent-inbox.test.ts</code></td><td>原生 Runtime 用例改为先写入 enablement 文档</td></tr></tbody></table></div><p>代码已提交为 <code>5670adf</code> 和 <code>25b2d4f</code>（分支 <code>release_fix/runtime-state-fixes-20261129</code>，已推送并更新 MR !262），没有部署。v1 到 v4 已发布到 pages；v4 地址为 <code>https://pages.lemonyhn.top/reports/rook-session-state-machines-20261129-v4/</code>，公网内容可读，但 Cloudflare 改写了响应字节，字节核对未通过（与 v1、v2、v3 相同）。<code>.audit/</code> 是其他 session 的目录，未触碰。</p><h3 id="8-复现">8. 复现</h3><div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true"></a><span class="bu">cd</span> /code/b/rook-feedback-20261125</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true"></a><span class="bu">export</span> <span class="va">ROOK_TEST_MYSQL_DATABASE=</span>rook_test_verify_20261129</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true"></a><span class="bu">export</span> <span class="va">ROOK_TEST_MYSQL_SOCKET=</span>/var/run/mysqld/mysqld.sock</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true"></a><span class="ex">node</span> --import tsx --test --test-concurrency=1 tests/runtime-admission.test.ts</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true"></a><span class="ex">node</span> --import tsx --test --test-concurrency=1 tests/skill-installation.test.ts</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true"></a><span class="ex">npm</span> run check</span></code></pre></div><p>反向验证的做法是临时还原单个修复，运行对应用例，确认失败，再恢复修复。恢复后对应用例重新通过。</p>
+
+  </section>
+
+  <footer>
+    Sources: <code>.scratch/dependency-catalog/session-state-machines.md</code>, working-tree diff, and this session's runs of <code>runtime-admission</code>, <code>runtime-enablement</code>, <code>skill-installation</code>, <code>server</code>, <code>configuration</code>, <code>agents</code>, <code>superagent-inbox</code>, <code>automation-service</code>, <code>offline-requeue</code>, <code>chat-manager</code>, <code>claude-code</code>, and <code>codex-app-server</code> tests. Generated 2026-11-29 04:46.
+  </footer>
+
+</main>
+
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
