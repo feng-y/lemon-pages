@@ -401,13 +401,13 @@ h3{margin-top:1.6em}
 
   <div class="tldr" id="tldr">
     <div class="tldr-label">TL;DR</div>
-    <p>代码里有 38 处隐式状态，最危险的一处是：系统里没有任何字段表示「这个 Run 的提示已经进了原生 context」。这个缺口已经在线上造成问题，-84 在 Multica 上实测确认：Pi 的 Turn 被发布中断后自动重发，同一条提示在原生 context 里出现两次，两轮发布共 4 个样本都是如此。设计 agent 把恢复流程写成 6 个实体的显式状态机，TLC 检查了全部设计配置，都通过，9 个注入的缺陷也全部被抓到。需要你决定 6 件事，其中 D1、D2 决定发布中断时用户看到什么，是产品取舍。你确认后，我按下面的提交顺序推进 !257 和后续的 MR。</p>
+    <p>代码里有 39 处隐式状态，最危险的一处是：系统里没有任何字段表示「这个 Run 的提示已经进了原生 context」。这个缺口已经在线上造成问题，-84 在 Multica 上实测确认：Pi 的 Turn 被发布中断后自动重发，同一条提示在原生 context 里出现两次，两轮发布共 4 个样本都是如此。设计 agent 把恢复流程写成 6 个实体的显式状态机，TLC 检查了全部设计配置，都通过，9 个注入的缺陷也全部被抓到。需要你决定 6 件事，其中 D1、D2 决定发布中断时用户看到什么，是产品取舍。你确认后，我按下面的提交顺序推进 !257 和后续的 MR。</p>
   </div>
 
   <section>
     <div class="stats">
       <div class="stat mark-danger">
-        <div class="stat-num">38</div>
+        <div class="stat-num">39</div>
         <div class="stat-label">隐式状态</div>
         <div class="stat-note">布尔标志、可选字段、调用顺序和 NaN 哨兵值</div>
       </div>
@@ -445,7 +445,7 @@ h3{margin-top:1.6em}
         </tbody>
       </table>
     </div>
-    <p>完整清单共 38 条，在 <code>.scratch/superagent-20261125/session-sm/implicit-inventory.md</code>。每条都写了代码位置、风险和建议的显式写法。</p>
+    <p>完整清单共 39 条，在 <code>.scratch/superagent-20261125/session-sm/implicit-inventory.md</code>。每条都写了代码位置、风险和建议的显式写法。</p>
   </section>
 
   <section id="machine">
@@ -524,8 +524,10 @@ h3{margin-top:1.6em}
     <p>其中一个文件的行顺序如下。每条提示都出现两次，中间夹着被中断的半截回复：</p>
     <pre><code>user(提示) → assistant stopReason=aborted → user(同一提示) → assistant stopReason=stop</code></pre>
     <div class="callout warn">
-      <div class="callout-title">错误码异常的原因（读码，81e51ca manager.ts:571-574）</div>
-      <p>drain 期间，执行过程抛出的错误信息如果不符合 <code>native_</code>、<code>execution_</code> 前缀的格式，catch 分支会把错误码设成 <code>runtime_execution_failed</code>。状态却按 <code>current.interrupted</code> 写成 <code>interrupted</code>。turn-resend 判断要不要重发时只看状态，所以这个 Run 也被重发了。结果是 Run 的错误码说的是一回事，Run 的状态说的是另一回事，这正是 S8 的后果。提交 3 引入 <code>StopCause</code> 后，drain 的 Run 会统一记为 <code>service_interrupted</code>。</p>
+      <div class="callout-title">错误码异常的原因（读码，manager.ts catch 分支，765b93b:567-576、81e51ca:571-574）</div>
+      <p><code>da66a1d0</code> 的原 Run 走的是 catch 分支。状态按 drain 标志 <code>current.interrupted</code> 写成 <code>interrupted</code>。错误码取自异常信息，信息不带 <code>native_</code>、<code>execution_</code>、<code>bilibili_token_</code> 前缀时就落成 <code>runtime_execution_failed</code>。turn-resend 判断要不要重发时只看状态和 <code>started_tools = 0</code>，不看错误码，所以这个 Run 照样被重发。</p>
+      <p>这个 Run 的 context 里也有两条提示，说明异常发生在收尾 checkpoint 提交之后。具体是哪个异常，现在定不下来（推测）。一种可能是 Pi worker 在 <code>checkpoint()</code> 之后抛了错，<code>pi-sdk.ts:158</code> 先判断 <code>failure</code> 再判断 <code>aborted</code>。另一种可能是第一次 <code>finishRun</code> 抛了一个不带前缀的错误。要分清，需要那个 Pod 当时的日志。</p>
+      <p>设计 agent 把它记为清单第 39 条（S39），也就是 Run 的错误码和状态各说各的。改法是 drain 时错误码固定写 <code>service_interrupted</code>，原错误码放进 <code>errorDetail</code>。这会改变 Web 上看到的错误码，所以我把它放进提交 8 那个改行为的 MR，不放进不改行为的重构 MR。</p>
     </div>
     <p>这次只验证了 drain 这条路径（A1），租约恢复这条路径（A2）还没有实测。-84 已经停掉并删除了 14 个复现用的 Session。</p>
   </section>
@@ -607,7 +609,7 @@ h3{margin-top:1.6em}
       <li><strong>!257 加两个提交。</strong>提交 1 用 <code>settleRun</code> 纯函数替换 <code>checkpointDecision</code> 和终态的三元表达式。D5 a 的恢复记录也在这一步加上。提交 2 是 C6 的判据，跟着后合并的那一边走。</li>
       <li><strong>!257 和 turn-resend 依次合入。</strong>先验收通过的一方先合，后合的一方 rebase 后重新验收。</li>
       <li><strong>不改行为的重构 MR。</strong>包括提交 3（<code>StopCause</code>）、提交 4（<code>NativeFrame</code>）、提交 5（<code>WorkerEnd</code>）和提交 7（<code>LeaseState</code>）。</li>
-      <li><strong>U4 修复 MR，即提交 8。</strong>Pi 在 drain 或丢失租约时不保存收尾 checkpoint。验收方式是重做 -84 的复现，要求每个编号只出现 1 次。</li>
+      <li><strong>U4 修复 MR，即提交 8。</strong>Pi 在 drain 或丢失租约时不保存收尾 checkpoint。drain 的 Run 错误码统一写 <code>service_interrupted</code>（S39）。验收方式是重做 -84 的复现，要求每个编号只出现 1 次。</li>
       <li><strong>MR-3。</strong>以提交 6 的 <code>NativeBinding</code> 开头，实现 Turn 开始前的重建。</li>
       <li><strong>MR-4。</strong>实现 Turn 中途重建，条件按 D3 的选择。</li>
     </ol>
