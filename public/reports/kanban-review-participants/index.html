@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Kanban 需求详情原型。添加 Rook，查看交付审查和后续回复。">
+<title>Kanban · 需求详情</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ground: #faf8f4; --surface: #fff; --ink: #1b1c1a; --strong: #0e0f0e;
+    --muted: #62655f; --line: #e5e1d8; --subtle: #f0ede6;
+    --accent: #0f6e75; --accent-text: #0a5257; --accent-tint: #e2efef;
+    --ok: #2e7d4e; --ok-tint: #e6f1e9; --on-accent: #fff;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --ground: #141614; --surface: #1c1f1d; --ink: #e6e8e4; --strong: #f5f7f3;
+      --muted: #a9ada8; --line: #343a35; --subtle: #252a27;
+      --accent: #5fc6cc; --accent-text: #8ad9de; --accent-tint: #12312f;
+      --ok: #6fcb96; --ok-tint: #193426; --on-accent: #141614;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.6 var(--sans); }
+  h1, h2, h3, p { margin: 0; }
+  a { color: var(--accent-text); text-underline-offset: 3px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :is(button, a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .shell { width: min(100% - 48px, 1104px); margin-inline: auto; }
+  .bar { border-bottom: 1px solid var(--line); background: var(--surface); }
+  .bar .shell { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 650; }
+  .mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 750; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .heading { padding: 35px 0 22px; border-bottom: 1px solid var(--line); }
+  h1 { margin-bottom: 11px; color: var(--strong); font-size: clamp(23px, 3.3vw, 36px); line-height: 1.24; letter-spacing: -.025em; }
+  .issue-id { color: var(--muted); font: 500 clamp(15px, 2vw, 21px) var(--mono); white-space: nowrap; }
+  .byline { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 20px; background: var(--ok-tint); color: var(--ok); font-size: 12px; font-weight: 650; }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 242px; grid-template-areas: "description sidebar" "activity sidebar"; gap: 22px 34px; padding: 24px 0 76px; }
+  .description { grid-area: description; max-width: 100%; align-self: start; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .description header { padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--subtle); border-radius: 11px 11px 0 0; }
+  .description p { padding: 14px 16px; max-width: 48em; }
+  h2, h3 { font-size: 14px; font-weight: 650; }
+  .sidebar { grid-area: sidebar; align-self: start; min-width: 0; }
+  .property { position: relative; padding: 10px 0 12px; border-bottom: 1px solid var(--line); }
+  .property:first-child { padding-top: 0; }
+  .property:last-child { border-bottom: 0; }
+  .property h2 { color: var(--muted); font-size: 13px; }
+  .property-value { margin-top: 7px; }
+  .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .row + .row { margin-top: 7px; }
+  .between { justify-content: space-between; }
+  .avatar { display: inline-grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--subtle); color: var(--ink); font-size: 12px; font-weight: 650; border: 1px solid var(--line); }
+  .avatar.agent { background: var(--accent-tint); color: var(--accent-text); border-color: transparent; }
+  .label { display: inline-block; padding: 2px 8px; background: var(--accent-tint); color: var(--accent-text); border-radius: 20px; font-size: 12px; }
+  .control { min-height: 34px; border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; background: var(--surface); font-size: 13px; font-weight: 600; }
+  .control:hover, .option:hover { background: var(--subtle); }
+  .quiet { min-height: 30px; padding: 2px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--accent-text); font-size: 13px; }
+  .quiet:hover { background: var(--accent-tint); }
+  .picker { position: absolute; top: 33px; right: 0; z-index: 1; width: min(100%, 228px); padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 7px 20px oklch(0 0 0 / .12); }
+  .option { width: 100%; padding: 7px; border: 0; border-radius: 5px; background: transparent; text-align: left; }
+  .option small { display: block; }
+  .agent-meta { min-width: 0; }
+  .agent-meta .muted { line-height: 1.35; }
+  .activity { grid-area: activity; min-width: 0; }
+  .activity-head { padding: 0 0 8px; border-bottom: 1px solid var(--line); }
+  .timeline { list-style: none; margin: 0 0 0 5px; padding: 1px 0 6px 19px; border-left: 1px solid var(--line); }
+  .delivery { position: relative; margin-top: 14px; }
+  .delivery::before { content: ""; position: absolute; left: -24px; top: 8px; width: 7px; height: 7px; border: 1px solid var(--muted); border-radius: 50%; background: var(--ground); }
+  .commit { margin-left: 6px; padding: 2px 5px; border-radius: 4px; background: var(--subtle); color: var(--ink); font: 12px var(--mono); }
+  .reply { margin: 9px 0 14px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); scroll-margin-top: 12px; }
+  .reply-head { font-size: 14px; }
+  .reply-head .muted { margin-left: 4px; }
+  .steps { margin: 7px 0 0 33px; color: var(--muted); font-size: 13px; }
+  .steps summary { cursor: pointer; }
+  .steps p { margin: 3px 0 5px 14px; }
+  .reply-body { margin: 8px 0 1px 33px; max-width: 44em; overflow-wrap: anywhere; }
+  a[href^="#reply-"] { font-size: 13px; }
+  .actions { margin: 13px 0 0 24px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+  .primary:hover { background: var(--accent-text); }
+  @media (max-width: 690px) {
+    .shell { width: calc(100% - 32px); }
+    .heading { padding-top: 23px; }
+    .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "description" "sidebar" "activity"; gap: 19px; }
+    .sidebar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+    .property:first-child, .property:last-child { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<nav class="bar" aria-label="页面位置"><div class="shell">
+  <span class="brand"><span class="mark" aria-hidden="true">R</span> Kanban</span>
+  <span class="muted">交互原型</span>
+</div></nav>
+<main class="shell">
+  <header class="heading">
+    <h1>导出报表时保留筛选条件 <span class="issue-id">RK-42</span></h1>
+    <div class="byline"><span class="badge" id="task-status">待验收</span><span class="muted"><strong>陈宁</strong> 创建于 11 月 30 日</span></div>
+  </header>
+  <div class="layout">
+    <article class="description" aria-labelledby="description-title">
+      <header><h2 id="description-title">需求说明</h2></header>
+      <p>导出的报表应与页面上的筛选结果一致。日期和部门筛选都要生效。</p>
+    </article>
+    <aside class="sidebar" aria-label="需求属性">
+      <section class="property" aria-labelledby="reviewers-title">
+        <div class="row between">
+          <h2 id="reviewers-title">审查</h2>
+          <button type="button" class="quiet" id="add" aria-controls="agent-picker" aria-expanded="false">+ 添加智能体</button>
+        </div>
+        <div class="picker" id="agent-picker" hidden>
+          <button type="button" class="option row" id="choose">
+            <span class="avatar agent" aria-hidden="true">R</span>
+            <span><strong>Rook</strong><small class="muted">审查交付并跟进新版</small></span>
+          </button>
+        </div>
+        <div class="row property-value"><span class="avatar" aria-hidden="true">陈</span> 陈宁 <small class="muted">验收人</small></div>
+        <div id="agent" class="property-value" hidden>
+          <div class="row">
+            <span class="avatar agent" aria-hidden="true">R</span>
+            <div class="agent-meta"><strong>Rook</strong><p class="muted" id="follow-status" role="status"></p></div>
+          </div>
+          <button type="button" class="quiet" id="stop">停止跟进</button>
+        </div>
+        <a id="latest-reply" hidden>查看最新回复</a>
+      </section>
+      <section class="property" aria-labelledby="assignee-title">
+        <h2 id="assignee-title">处理人</h2>
+        <div class="row property-value"><span class="avatar" aria-hidden="true">周</span> 周航</div>
+      </section>
+      <section class="property" aria-labelledby="labels-title">
+        <h2 id="labels-title">业务标签</h2>
+        <div class="property-value"><span class="label">报表</span></div>
+      </section>
+      <section class="property" aria-labelledby="project-title">
+        <h2 id="project-title">项目</h2>
+        <p class="property-value">数据看板</p>
+      </section>
+      <section class="property" aria-labelledby="participants-title">
+        <h2 id="participants-title">参与者</h2>
+        <div class="row property-value">
+          <span class="avatar" role="img" aria-label="陈宁" title="陈宁">陈</span>
+          <span class="avatar" role="img" aria-label="周航" title="周航">周</span>
+          <span class="avatar agent" role="img" aria-label="Rook" title="Rook" id="agent-participant" hidden>R</span>
+        </div>
+      </section>
+    </aside>
+    <section class="activity" aria-labelledby="activity-title">
+      <h2 class="activity-head" id="activity-title">活动</h2>
+      <ol class="timeline" id="deliveries"></ol>
+      <div class="actions">
+        <button type="button" class="control" id="next">模拟提交新版</button>
+        <button type="button" class="control primary" id="accept">通过并完成</button>
+      </div>
+    </section>
+  </div>
+</main>
+<template id="delivery-template">
+  <li class="delivery"><h3></h3><p class="muted">MR !42 <code class="commit"></code></p></li>
+</template>
+<template id="reply-template">
+  <article class="reply" aria-label="Rook 回复">
+    <div class="row reply-head"><span class="avatar agent" aria-hidden="true">R</span><span><strong>Rook</strong><small class="muted" data-target></small></span></div>
+    <details class="steps" hidden><summary>审查过程</summary><p>对照需求说明检查日期和部门筛选。</p></details>
+    <p class="reply-body" aria-live="polite">正在审查…</p>
+  </article>
+</template>
+<script>
+  const byId = id => document.getElementById(id);
+  const add = byId('add');
+  const picker = byId('agent-picker');
+  const choose = byId('choose');
+  const agent = byId('agent');
+  const stop = byId('stop');
+  const status = byId('follow-status');
+  const latest = byId('latest-reply');
+  const next = byId('next');
+  const accept = byId('accept');
+  let version = 0;
+  let replyCount = 0;
+  let delivery;
+  let following = false;
+  let pending;
+
+  function showPicker(open) {
+    picker.hidden = !open;
+    add.setAttribute('aria-expanded', String(open));
+    if (open) choose.focus();
+  }
+
+  function submitDelivery() {
+    version += 1;
+    delivery = byId('delivery-template').content.firstElementChild.cloneNode(true);
+    delivery.querySelector('h3').textContent = `周航提交交付 #${version}`;
+    delivery.querySelector('code').textContent = version === 1 ? '4e17b2a' : '6c98d10';
+    byId('deliveries').append(delivery);
+    next.hidden = version === 2;
+    if (following) startReview();
+  }
+
+  function cancelPending() {
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pending.reply.remove();
+    pending = undefined;
+  }
+
+  function startReview() {
+    cancelPending();
+    status.textContent = `正在审查交付 #${version}`;
+    const reply = byId('reply-template').content.firstElementChild.cloneNode(true);
+    reply.id = `reply-${++replyCount}`;
+    reply.querySelector('[data-target]').textContent = `回复交付 #${version}`;
+    delivery.append(reply);
+    const note = version === 1 ? '日期筛选已生效。导出时仍会丢掉部门筛选。' : '日期和部门筛选均已生效，建议通过。';
+    const timer = setTimeout(() => {
+      reply.querySelector('.reply-body').textContent = note;
+      reply.querySelector('.steps').hidden = false;
+      status.textContent = '跟进中';
+      latest.href = '#' + reply.id;
+      latest.hidden = false;
+      byId('agent-participant').hidden = false;
+      pending = undefined;
+    }, 850);
+    pending = { timer, reply };
+  }
+
+  add.addEventListener('click', () => showPicker(picker.hidden));
+  document.addEventListener('click', event => {
+    if (!picker.hidden && !picker.contains(event.target) && !add.contains(event.target)) showPicker(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !picker.hidden) {
+      showPicker(false);
+      add.focus();
+    }
+  });
+  choose.addEventListener('click', () => {
+    showPicker(false);
+    following = true;
+    add.hidden = true;
+    agent.hidden = false;
+    stop.focus();
+    startReview();
+  });
+  stop.addEventListener('click', () => {
+    cancelPending();
+    following = false;
+    agent.hidden = true;
+    add.hidden = false;
+    add.focus();
+  });
+  next.addEventListener('click', submitDelivery);
+  accept.addEventListener('click', () => {
+    cancelPending();
+    showPicker(false);
+    status.textContent = '已结束跟进';
+    byId('task-status').textContent = '已完成';
+    for (const button of [add, stop, next, accept]) button.hidden = true;
+  });
+  submitDelivery();
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
