@@ -405,7 +405,7 @@ footer {
   <div class="tldr" id="tldr">
     <div class="tldr-label">TL;DR</div>
     <p>方案 7 步里第 1–5 步已合入 main。上一版报告的两项待决策，11-30 都已由 main 定案：默认 skill 采用 <code>f780d9e</code>（合并 <code>bdfb2f0</code>）；空闲回收从「按个数踢最早」改为「空闲满 30 分钟冻结」（<code>f24bb9e</code>，合并 <code>52df031</code>，<code>ROOK_CHAT_IDLE_FREEZE_MINUTES</code> 可调）。本地那套 <code>057c530</code> 随之作废。</p>
-    <p>同一批还合入了：Claude Code / Codex 的中途插话 steer（<code>f1bfc2d</code> 等，合并 <code>2a16e83</code>）、Turn 上下文移进用户消息以复用常驻进程（<code>4b57a60</code>）、归档 Session 停常驻进程（<code>b6184c7</code>）、按 Pod 宽限排空 Turn（<code>c15a93b</code>）。这批已由 Caster 3060017 发布到 Multica，两个实例都跑 <code>2a16e83</code>；回测 G1 插话、G3 默认 skill、G4 归档停进程按 Runtime 通过，G11 只验到机制（原口径线上构造不出来），G2 空闲冻结与 G10 停机宽限由并行 session 验收。剩下第 6 步 SSO 状态展示、第 7 步 Pi 子代理未开始；真实双用户隔离仍未验收。</p>
+    <p>同一批还合入了：Claude Code / Codex 的中途插话 steer（<code>f1bfc2d</code> 等，合并 <code>2a16e83</code>）、Turn 上下文移进用户消息以复用常驻进程（<code>4b57a60</code>）、归档 Session 停常驻进程（<code>b6184c7</code>）、按 Pod 宽限排空 Turn（<code>c15a93b</code>）。这批已由 Caster 3060017 发布到 Multica，两个实例都跑 <code>2a16e83</code>；回测 G1 插话、G3 默认 skill、G4 归档停进程按 Runtime 通过，G2 空闲冻结已验收（Pi、Codex 通过；Claude Code 冻结与原生 context 恢复通过，追问回复被 Provider 429 挡住），G10 停机宽限待下一次发布一起测，G11 只验到机制（原口径线上构造不出来）。剩下第 6 步 SSO 状态展示、第 7 步 Pi 子代理未开始；真实双用户隔离仍未验收。</p>
   </div>
 
   <section>
@@ -729,7 +729,7 @@ footer {
             <td class="num">—</td>
             <td>11-30 批次：默认 skill、空闲冻结、steer、Turn 上下文、停机宽限、归档停进程</td>
             <td><span class="tag ok">已合入</span> 合并 <code>52df031</code>–<code>2a16e83</code></td>
-            <td><span class="tag ok">已发布</span> Caster 3060017 <code>2a16e83</code>；G1/G3/G4 回测通过，G11 验机制，G2/G10 并行验收</td>
+            <td><span class="tag ok">已发布</span> Caster 3060017 <code>2a16e83</code>；G1/G3/G4 回测通过，G2 已验收（Claude Code 模型回复待补），G11 验机制，G10 待下次发布</td>
           </tr>
           <tr>
             <td class="num">—</td>
@@ -758,6 +758,13 @@ footer {
             <td>Claude Code 在 sleep 60 结束后吸收插话（<code>absorbed_mid_turn</code>），同一 Turn 只回复插话口令，后续 Turn 能回忆；Codex 同一 turn 含两条 user 消息，19.6s 结束、没等 sleep 60。Claude Code 在 10:23–10:35 遇 Provider 400 配额，10:36 恢复后通过。本批 steer 只覆盖 Claude Code / Codex。</td>
           </tr>
           <tr>
+            <td>G2 空闲 30 分钟冻结、恢复</td>
+            <td><span class="tag ok">通过</span></td>
+            <td><span class="tag warn">部分</span></td>
+            <td><span class="tag ok">通过</span></td>
+            <td>空闲 30 分钟后进程退出，下一条消息由新进程处理；Pi、Codex 在新进程里答出了之前的口令。Claude Code 的冻结与原生 context 恢复通过（resume transcript 含之前的口令 Turn），追问回复被 Provider 429（Plan credits exceeded）挡住，「模型答出历史」未验收；与本次回测遇到的 400 配额同源。本项由并行 session 在同一发布上执行。</td>
+          </tr>
+          <tr>
             <td>G3 默认 skill（不选 skill）</td>
             <td><span class="tag neutral">不适用</span></td>
             <td><span class="tag ok">通过</span></td>
@@ -782,7 +789,7 @@ footer {
       </table>
     </div>
 
-    <p>逐条日志与证据在 <code>.scratch/superagent-20261125/regress-2a16e83/RESULT.md</code>。另一个观察：Claude Code 一次追问 Turn 返回空文本但状态 <code>succeeded</code>，CLI 内部 nudge 后仍无输出，随后两次正常，疑似 Provider 抖动，未复现。</p>
+    <p>逐条日志与证据在 <code>.scratch/superagent-20261125/regress-2a16e83/RESULT.md</code>。G10 停机宽限未执行，安排在下一次发布一起测。另一个观察：Claude Code 一次追问 Turn 返回空文本但状态 <code>succeeded</code>，CLI 内部 nudge 后仍无输出，随后两次正常，疑似 Provider 抖动，未复现。</p>
 
     <div class="callout">
       <div class="callout-title">线上版本</div>
@@ -854,7 +861,7 @@ footer {
     <p class="lede">没有待决策项了。接下来是发布验收和两个未开始的步骤。</p>
 
     <ol class="points" style="list-style:none;counter-reset:none">
-      <li><strong>补齐 11-30 批次的剩余验收。</strong>G1 插话、G3 默认 skill、G4 归档停进程已按 Runtime 回测通过；G11 只验到机制。剩余：G2 空闲满 30 分钟冻结后恢复、G10 SIGTERM 排空期间 Turn 跑完并保存 checkpoint，由并行 session 执行中；Stop 后 steer 未单独测。</li>
+      <li><strong>补齐 11-30 批次的剩余验收。</strong>G1 插话、G2 空闲冻结、G3 默认 skill、G4 归档停进程已按 Runtime 回测（G2 的 Claude Code 模型回复被 Provider 429 挡住，待补）；G11 只验到机制。剩余：G10 SIGTERM 排空期间 Turn 跑完并保存 checkpoint，安排在下一次发布一起测；Stop 后 steer 未单独测。</li>
       <li><strong>确认另一执行实例上的删除/归档。</strong><code>b6184c7</code> 只覆盖发起请求的实例；其他实例靠空闲冻结在 T 分钟内收敛，需要线上验证一次。</li>
       <li><strong>第 6 步：设置页显示智能体 SSO 状态。</strong>接 <code>probeOwners</code> 的结果，显示状态和最近验证时间。</li>
       <li><strong>第 7 步：Pi 子代理 extension。</strong>参考 dsh-subagent，先探测 Pi 子代理的 context 是否需要进 checkpoint。</li>
@@ -874,13 +881,13 @@ footer {
       <p><strong>Git：</strong>main <code>2a16e83</code>（2026-11-30 08:32）；<code>238a0ee..2a16e83</code> 共 6 个合并提交；祖先关系用 <code>git merge-base --is-ancestor</code> 逐个核对。</p>
       <p><strong>部署记录：</strong><code>deployment.md</code> 的「Multica 小流量验证」最新为 <code>05ebe98</code>（11-29）；11-30 没有发布记录，发布方式已切换为 <code>release:record</code>。</p>
       <p><strong>11-30 批次：</strong><code>52df031</code> 空闲冻结、<code>0cabd67</code> 归档停进程、<code>fa65e48</code> 停机排空、<code>bdfb2f0</code> 默认 skill、<code>5addd18</code> Turn 上下文、<code>2a16e83</code> steer。</p>
-      <p><strong>回测：</strong>Caster 3060017；两个实例的 <code>readyz</code> 与 <code>/chat</code> 构建 commit 逐个核对；逐条结果与日志在 <code>.scratch/superagent-20261125/regress-2a16e83/RESULT.md</code>。G2、G10 由并行 session <code>rook-superagent-20261125-38</code> 在同一发布上执行。</p>
+      <p><strong>回测：</strong>Caster 3060017；两个实例的 <code>readyz</code> 与 <code>/chat</code> 构建 commit 逐个核对；逐条结果与日志在 <code>.scratch/superagent-20261125/regress-2a16e83/RESULT.md</code>。G2 由并行 session <code>rook-superagent-20261125-38</code> 在同一发布上执行（Pi、Codex 通过；Claude Code 的模型回复被 Provider 429 挡住）；G10 待下一次发布。</p>
       <p><strong>Session 与文档：</strong><code>/code/b/rook-superagent-20261125</code>、<code>/code/b/rook</code> 的 session transcript；<code>.scratch/superagent-20261125/</code> 下的方案、进度与部署验证文档。</p>
     </div>
   </details>
 
   <footer>
-    Sources: session transcript、.scratch 文档、git log main <code>2a16e83</code>、Caster 3060017、Casteron 实例查询 &nbsp;—&nbsp; updated 2026-11-30 11:30 +0800
+    Sources: session transcript、.scratch 文档、git log main <code>2a16e83</code>、Caster 3060017、Casteron 实例查询 &nbsp;—&nbsp; updated 2026-11-30 13:30 +0800
   </footer>
 
 </main>
