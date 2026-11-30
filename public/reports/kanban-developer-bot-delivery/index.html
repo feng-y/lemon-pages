@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="从人工交付审查开始，接入开发 Bot 交付和人工确认返工，并在同一条 Task 上自动复审。">
+<title>Kanban 开发 Bot 交付方案</title>
+<style>
+/* ============================================================================
+   report-html baseline
+   整段内联进报告的 <style>。不要 <link>，不要 @import，不要 web font。
+   ========================================================================= */
+
+:root {
+  color-scheme: light;
+
+  /* 纸感暖底 + 墨色文字；不要用纯白底配冷灰，长文阅读会发涩 */
+  --ground: #FAF8F4;
+  --surface: #FFFFFF;
+  --ink: #1B1C1A;
+  --ink-strong: #0E0F0E;
+  --muted: #6B6E6A;
+  --faint: #9A9C97;
+  --line: #E5E1D8;
+  --line-soft: #F0EDE6;
+
+  --accent: #0F6E75;
+  --accent-strong: #0A5257;
+  --accent-tint: #E2EFEF;
+
+  /* 多序列图：每条序列一个色相。
+     不要用同一色相的三档明度——1.8px 的细线上分不出来，等于没区分。 */
+  --series-1: #0F6E75;  /* 青 */
+  --series-2: #4A5BA8;  /* 靛 */
+  --series-3: #4B5563;  /* 中性灰：参考序列走灰；琥珀与 --warn 同族，会被读成告警 */
+  --series-4: #8C4A7A;  /* 紫 */
+
+  --ok: #2E7D4E;      --ok-tint: #E6F1E9;
+  --warn: #A9700F;    --warn-tint: #F8F0DE;
+  --danger: #B03A2E;  --danger-tint: #F9E8E5;
+
+  /* 事件窗高亮带（图内时间范围标记），不是状态色 */
+  --band: #FBF0D8;
+
+  --code-bg: #F1EEE7;
+
+  /* 只用系统字体栈。标题走 sans：中文 serif 回退（SimSun/Songti）在多数
+     环境里会明显掉档，英文 serif 标题搬到中文报告上不成立。
+     serif 只留给大号数字。 */
+  --serif: ui-serif, Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+          "Liberation Mono", monospace;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --border: 1.5px solid var(--line);
+  --measure: 880px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #141614;
+    --surface: #1C1F1D;
+    --ink: #E6E8E4;
+    --ink-strong: #F5F7F3;
+    --muted: #9BA09A;
+    --faint: #767B75;
+    --line: #2B302C;
+    --line-soft: #232823;
+    --accent: #5FC6CC;
+    --accent-strong: #8AD9DE;
+    --accent-tint: #12312F;
+    --ok: #6FCB96;     --ok-tint: #16301F;
+    --warn: #E0AC55;   --warn-tint: #33280F;
+    --danger: #E88A7D; --danger-tint: #3A1D19;
+    --code-bg: #232823;
+    --band: #33280F;
+    --series-1: #5FC6CC; --series-2: #9AA9E8;
+    --series-3: #9BA3AF; --series-4: #D79AC4;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #141614;
+  --surface: #1C1F1D;
+  --ink: #E6E8E4;
+  --ink-strong: #F5F7F3;
+  --muted: #9BA09A;
+  --faint: #767B75;
+  --line: #2B302C;
+  --line-soft: #232823;
+  --accent: #5FC6CC;
+  --accent-strong: #8AD9DE;
+  --accent-tint: #12312F;
+  --ok: #6FCB96;     --ok-tint: #16301F;
+  --warn: #E0AC55;   --warn-tint: #33280F;
+  --danger: #E88A7D; --danger-tint: #3A1D19;
+  --code-bg: #232823;
+  --band: #33280F;
+  --series-1: #5FC6CC; --series-2: #9AA9E8;
+  --series-3: #9BA3AF; --series-4: #D79AC4;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 56px 24px 120px;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 15px/1.75 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+main { max-width: var(--measure); margin: 0 auto; }
+
+a { color: var(--accent-strong); text-underline-offset: 3px; }
+
+code, kbd, samp {
+  font-family: var(--mono);
+  font-size: .88em;
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: .12em .38em;
+}
+
+/* ---------- header ---------- */
+header { margin-bottom: 36px; }
+.head-top {
+  display: flex; align-items: baseline; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 8px;
+}
+h1 {
+  margin: 0;
+  font-size: 30px; font-weight: 650;
+  letter-spacing: -.015em; line-height: 1.3;
+  color: var(--ink-strong);
+}
+.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+.subtitle code { font-size: 13px; }
+
+/* 明示读者这不是手写文档；按需改文案或删掉 */
+.pill-auto {
+  flex: none;
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  border: var(--border); border-radius: 999px;
+  padding: 5px 11px; white-space: nowrap;
+}
+
+/* ---------- TL;DR ---------- */
+/* 结论先说完。不要用「本文档介绍…」开头。 */
+.tldr {
+  background: var(--surface);
+  border: var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 18px 22px 16px;
+  margin-bottom: 44px;
+}
+.tldr-label {
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .1em;
+  color: var(--accent); margin-bottom: 8px;
+}
+.tldr p { margin: 0; font-size: 15.5px; color: var(--ink-strong); }
+.tldr p + p { margin-top: 10px; }
+
+/* ---------- sections ---------- */
+section { margin-bottom: 52px; }
+h2 {
+  margin: 0 0 6px;
+  font-size: 21px; font-weight: 650;
+  letter-spacing: -.01em; color: var(--ink-strong);
+}
+hr.rule { border: none; border-top: 1px solid var(--line); margin: 0 0 22px; }
+h3 {
+  margin: 26px 0 8px;
+  font-size: 15px; font-weight: 650; color: var(--ink-strong);
+}
+p { margin: 0 0 12px; }
+.lede { color: var(--muted); font-size: 14px; margin: -2px 0 18px; }
+
+/* ---------- 指标带 ---------- */
+.stats {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.stat {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 18px 20px 16px;
+}
+.stat.mark-warn   { border-left: 4px solid var(--warn);   padding-left: 17px; }
+.stat.mark-danger { border-left: 4px solid var(--danger); padding-left: 17px; }
+.stat.mark-ok     { border-left: 4px solid var(--ok);     padding-left: 17px; }
+.stat-num {
+  font-family: var(--serif); font-size: 38px; font-weight: 500;
+  line-height: 1; color: var(--ink-strong); margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-num .unit { font-size: 18px; margin-left: 3px; color: var(--muted); }
+.stat-label {
+  font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted);
+}
+.stat-note { font-family: var(--mono); font-size: 11.5px; margin-top: 7px; color: var(--muted); }
+.stat-note.up   { color: var(--ok); }
+.stat-note.down { color: var(--danger); }
+
+/* ---------- 要点 ---------- */
+.points { list-style: none; margin: 0; padding: 0; }
+.points li {
+  position: relative; padding: 0 0 14px 26px; color: var(--ink);
+}
+.points li::before {
+  content: ""; position: absolute; left: 6px; top: 9px;
+  width: 7px; height: 7px; border-radius: 2px; background: var(--accent);
+}
+.points li strong { color: var(--ink-strong); font-weight: 650; }
+
+/* ---------- 表格 ---------- */
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+thead th {
+  text-align: left; font-size: 11px; font-weight: 650;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  padding: 11px 16px; border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+tbody td {
+  padding: 12px 16px; font-size: 14px;
+  border-bottom: 1px solid var(--line-soft); vertical-align: top;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--ground); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; }
+
+/* ---------- 时间线 ---------- */
+.timeline { position: relative; margin: 0 0 0 4px; padding-left: 26px; border-left: 1.5px solid var(--line); }
+.tl-entry { position: relative; padding: 0 0 20px; }
+.tl-entry:last-child { padding-bottom: 0; }
+.tl-entry::before {
+  content: ""; position: absolute; left: -32.5px; top: 7px;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--line); border: 2px solid var(--ground);
+}
+.tl-entry.is-impact::before   { background: var(--danger); }
+.tl-entry.is-mitigated::before{ background: var(--ok); }
+.tl-entry.is-decision::before { background: var(--accent); }
+.tl-time {
+  display: block; font-family: var(--mono); font-size: 12px;
+  color: var(--muted); margin-bottom: 3px;
+}
+.tl-body { font-size: 14.5px; }
+
+/* ---------- 风险点 ---------- */
+.risk { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.risk::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.risk.low::before    { background: var(--ok); }
+.risk.medium::before { background: var(--warn); }
+.risk.high::before   { background: var(--danger); }
+
+/* ---------- 状态标签 ---------- */
+.tag {
+  display: inline-block; font-size: 11.5px; font-weight: 600;
+  padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+}
+.tag.ok      { color: var(--ok);     background: var(--ok-tint); }
+.tag.warn    { color: var(--warn);   background: var(--warn-tint); }
+.tag.danger  { color: var(--danger); background: var(--danger-tint); }
+.tag.neutral { color: var(--muted);  background: var(--line-soft); }
+.tag.accent  { color: var(--accent-strong); background: var(--accent-tint); }
+
+/* ---------- 提示块 ---------- */
+.callout {
+  border-radius: var(--radius); padding: 16px 20px;
+  background: var(--line-soft); font-size: 14.5px;
+}
+.callout.warn   { background: var(--warn-tint);   color: var(--ink-strong); }
+.callout.danger { background: var(--danger-tint); color: var(--ink-strong); }
+.callout.ok     { background: var(--ok-tint);     color: var(--ink-strong); }
+.callout p:last-child { margin-bottom: 0; }
+.callout-title { font-weight: 650; color: var(--ink-strong); margin-bottom: 5px; }
+
+/* ---------- 图标 ---------- */
+/* Lucide 的描边参数收在这里，片段只留 viewBox 和图形；颜色跟随父元素文字色 */
+.icon {
+  width: 1em; height: 1em; vertical-align: -0.125em; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- 图 ---------- */
+figure { margin: 0 0 18px; }
+.chart {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 20px 22px 14px;
+}
+.chart svg { display: block; width: 100%; height: auto; }
+/* 宽图（viewBox 横向超过 ~800 单位）：窄屏让它横向滚动，别缩到字看不清 */
+.chart.wide { overflow-x: auto; }
+.chart.wide svg { min-width: 680px; }
+figcaption { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+/* caption 要说出结论，不要写「上图为…」 */
+
+/* ---------- 代码块 ---------- */
+pre {
+  margin: 0 0 16px; padding: 14px 16px;
+  background: var(--code-bg); border-radius: var(--radius-sm);
+  overflow-x: auto; font-size: 13px; line-height: 1.6;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+
+/* ---------- 折叠块 ---------- */
+/* 证据附录、查询明细、原始数据、identity 放这里。
+   读者只读完一百行，摊在正文里的附录等于没有。 */
+.fold {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 14px 18px; margin-bottom: 12px;
+}
+.fold > summary {
+  cursor: pointer; font-weight: 650; font-size: 14px;
+  color: var(--ink-strong);
+}
+.fold > summary:hover { color: var(--accent-strong); }
+.fold[open] > summary { margin-bottom: 10px; }
+.fold .fold-body { font-size: 14px; color: var(--muted); }
+.fold .fold-body > :last-child { margin-bottom: 0; }
+
+/* ---------- 锚点 TOC（可选，长报告才用） ---------- */
+/* 断点要放得下 main(880) + 两侧留白 + TOC(160)。1180px 时 TOC 会压到正文，
+   header 右上角的 pill-auto 首当其冲，所以抬到 1320px。 */
+.toc { display: none; }
+@media (min-width: 1320px) {
+  .toc {
+    display: block; position: fixed; top: 72px;
+    right: max(24px, calc(50vw - var(--measure) / 2 - 190px));
+    width: 160px; font-size: 13px;
+  }
+  .toc-title {
+    font-family: var(--mono); font-size: 10px;
+    text-transform: uppercase; letter-spacing: .1em;
+    color: var(--faint); margin-bottom: 10px;
+  }
+  .toc a {
+    display: block; color: var(--muted); text-decoration: none;
+    padding: 5px 0 5px 12px; border-left: 1.5px solid var(--line);
+    line-height: 1.35;
+  }
+  .toc a:hover { color: var(--ink-strong); border-left-color: var(--accent); }
+}
+
+/* ---------- footer ---------- */
+footer {
+  margin-top: 60px; padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono); font-size: 12px; color: var(--faint);
+  line-height: 1.7;
+}
+
+@media (max-width: 640px) {
+  body { padding: 32px 18px 72px; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 19px; }
+  .stat-num { font-size: 32px; }
+  section { margin-bottom: 40px; }
+}
+
+/* 报告专用样式 */
+.callout { margin-top: 16px; }
+.delivery-flow { margin: 20px 0 12px; }
+.diagram-wrap { overflow-x: auto; padding: 14px; border: var(--border); border-radius: var(--radius); background: var(--surface); text-align: center; }
+.diagram-wrap svg { display: block; margin: auto; min-width: min(420px, 100%); }
+.delivery-flow figcaption { margin-top: 8px; color: var(--muted); font-size: 13px; }
+section li + li { margin-top: 6px; }
+section { scroll-margin-top: 18px; }
+.table-wrap table { min-width: 520px; }
+</style>
+</head>
+<body>
+<nav class="toc" aria-label="方案目录">
+  <div class="toc-title">方案目录</div>
+  <a href="#pilot">真实交付</a><a href="#v1">开发 Bot 交付</a><a href="#v2">返工与复审</a><a href="#recovery">中断与写回</a><a href="#acceptance">验收与后续</a>
+</nav>
+<main>
+  <header>
+    <div class="head-top"><h1>Kanban 开发 Bot 交付方案</h1></div>
+    <p class="subtitle">Rook SuperAgent · 下一轮实施方案</p>
+  </header>
+  <div class="tldr" id="tldr">
+    <div class="tldr-label">推进顺序</div>
+    <p>先用一条真实 Task 验证 Rook 能把审查结论写回对应交付。再让 Task 创建者交办开发 Bot，由开发 Bot 把 MR 链接和测试结果提交为 v1。最后由 Task 创建者确认返工，开发 Bot 在原 Task 会话提交 v2，Rook 自动复审。</p>
+  </div>
+  <section id="pilot">
+    <h2>1. 在试点环境跑通一条真实交付</h2>
+    <hr class="rule">
+    <ol>
+      <li>选一条创建者同意用于试点的 Task，确认处理人、验收人和可审查的交付。需要开放 Task 协作时优先使用单条 Task 的范围。</li>
+      <li>处理人通过 Task 页面提交交付。验收人点击「请求 Rook 审查」。</li>
+      <li>使用真实 SSO 和 Runtime。记录试点版本、交付活动和 Run，刷新页面并确认对应版本下只有一份审查结论。</li>
+    </ol>
+    <p>如果试点 Task 或协作条件还没准备好，可以先核对下一步的接单与交付路径。普通评论的中断恢复由另一个 session 验证。</p>
+  </section>
+  <section id="v1">
+    <h2>2. 开发 Bot 接单并提交 v1</h2>
+    <hr class="rule">
+    <p>首版使用一个开发 Bot、一个仓库和一个 Runtime。Task 创建者在原 Task 确认开发 Bot、仓库和目标。Rook Backend 保存确认的输入，Worker 按该输入执行。</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">环节</th><th scope="col">实现与复用</th></tr></thead>
+      <tbody>
+        <tr><td>身份</td><td>开发 Bot 的 <code>owner</code> 与 Task 创建者一致。Rook Backend 依据已验证的用户和 Task 记录校验交办。Worker 使用 <code>owner</code> 的 Provider，派发前重新验证 SSO。GitLab 和 ClawSec 校验用户的外部操作权限。</td></tr>
+        <tr><td>交办</td><td>复用 Kanban 接单校验、活动记录和 <code>requestId</code> 去重。交办活动和 event inbox 事件一起提交。Worker 经 Queue 受理 Run。开发 Bot 与 Rook 各自使用独立的 Task 会话。</td></tr>
+        <tr><td>交付</td><td>开发 Bot 使用任务创建者已有的仓库写入权限创建或更新 MR。Rook Backend 核对 MR 所属仓库，复用 <code>deliver</code> 把 MR 链接、改动摘要和测试结果作为一版交付写回。MR 合并和发布沿用各自的现有流程。</td></tr>
+        <tr><td>审查</td><td>新 Task 首次交付后，验收人点击「请求 Rook 审查」建立绑定。后续交付通过现有 <code>delivery</code> 事件唤醒仍有效的绑定。</td></tr>
+      </tbody>
+    </table></div>
+    <div class="callout ok"><div class="callout-title">完成条件</div><p>一次有效交办产生一版真实交付。重复提交返回原回执。Rook 的审查结论关联 v1，其他用户无法借用 Task 创建者的身份交办。</p></div>
+  </section>
+  <section id="v2">
+    <h2>3. 人工确认返工，Rook 自动复审</h2>
+    <hr class="rule">
+    <p>验收人退回当前交付。Task 创建者明确确认返工范围。Rook Backend 核对当前交付和参与后，持久化确认和返工事件。开发 Bot 在原 Task 会话更新 MR 并提交 v2。验收人查看 v1 和 v2 各自的审查结论后，沿用现有操作验收 Task。</p>
+    <figure class="delivery-flow">
+      <div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 481 779" width="481" height="779" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_fm:var(--pele-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><style>
+.pele {
+  --pele-bg: #ffffff;
+  --pele-fg: #1c1c1c;
+  --pele-muted: #656565;
+  --pele-line: #808080;
+  --pele-surface: #fcfcfc;
+  --pele-surface-alt: #f1f1f1;
+  --pele-border: #c9c9c9;
+}
+.pele .blue rect { fill: #c3e0ff; }
+.pele .orange rect { fill: #f0d3bf; }
+.pele .purple rect { fill: #e3d5ff; }
+.pele .yellow rect { fill: #f0dcbf; }
+.pele .teal rect { fill: #bfe3df; }
+.pele .tan rect { fill: #e5d9ce; }
+.pele .pink rect { fill: #ffcbe6; }
+.pele .breaks rect {
+  fill: #ffecee !important;
+  stroke: #e72e3b !important;
+  stroke-width: 2.5px !important;
+}
+.pele .breaks text {
+  fill: #cd2834 !important;
+}
+.pele .mayBreak rect {
+  fill: #fff3e6 !important;
+  stroke: #e8730c !important;
+  stroke-width: 2.5px !important;
+}
+.pele .mayBreak text {
+  fill: #b85a06 !important;
+}
+.pele .bugPath rect {
+  stroke: #1680f3 !important;
+  stroke-width: 2.5px !important;
+}
+.pele .repeats rect {
+  stroke: #9b35d6 !important;
+  stroke-width: 2.5px !important;
+  stroke-dasharray: 6 3;
+}
+@media (prefers-color-scheme: dark) {
+  .pele {
+    --pele-bg: #1f1f1f;
+    --pele-fg: #f5f5f5;
+    --pele-muted: #acacac;
+    --pele-line: #939393;
+    --pele-surface: #121212;
+    --pele-surface-alt: #2c2c2c;
+    --pele-border: #4e4e4e;
+  }
+  .pele .blue rect { fill: #1b3857; }
+  .pele .orange rect { fill: #573117; }
+  .pele .purple rect { fill: #3c2e57; }
+  .pele .yellow rect { fill: #573d17; }
+  .pele .teal rect { fill: #174641; }
+  .pele .tan rect { fill: #3d3127; }
+  .pele .pink rect { fill: #57233e; }
+  .pele .breaks rect {
+    fill: #2e2021 !important;
+    stroke: #cf2b35 !important;
+  }
+  .pele .breaks text {
+    fill: #ff6463 !important;
+  }
+  .pele .mayBreak rect {
+    fill: #2e2619 !important;
+    stroke: #d0700f !important;
+  }
+  .pele .mayBreak text {
+    fill: #ffa257 !important;
+  }
+  .pele .bugPath rect {
+    stroke: #116dd2 !important;
+  }
+  .pele .repeats rect {
+    stroke: #9a3fcf !important;
+  }
+}
+</style><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_A_B_0"><path d="M121.12,56L121.12,97"/><path class="pele-marker" d="M121.12,104L117.76,96L124.48,96Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_B_C_0"><path d="M121.12,152L121.12,193"/><path class="pele-marker" d="M121.12,200L117.76,192L124.48,192Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_D_E_0"><path d="M358.91,56L358.91,97"/><path class="pele-marker" d="M358.91,104L355.55,96L362.27,96Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_E_F_0"><path d="M358.91,152L358.91,193"/><path class="pele-marker" d="M358.91,200L355.55,192L362.27,192Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_F_G_0"><path d="M358.91,248L358.91,289"/><path class="pele-marker" d="M358.91,296L355.55,288L362.27,288Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_G_H_0"><path d="M358.91,344L358.91,385"/><path class="pele-marker" d="M358.91,392L355.55,384L362.27,384Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_H_I_0"><path d="M358.91,440L358.91,481"/><path class="pele-marker" d="M358.91,488L355.55,480L362.27,480Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_I_J_0"><path d="M358.91,554L358.91,620"/><path class="pele-marker" d="M358.91,627L355.55,619L362.27,619Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_J_K_0"><path d="M358.91,675L358.91,716"/><path class="pele-marker" d="M358.91,723L355.55,715L362.27,715Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="14"><g class="pele-edge-label" data-id="L_I_J_0"><rect x="305.91" y="576.5" width="106" height="21" rx="3" fill="var(--_bg)"/><text x="358.91" y="591.9" text-anchor="middle">审查绑定仍有效</text></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect teal" data-id="A" transform="translate(121.12,32)"><rect x="-90" y="-24" width="180" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">处理人提交人工交付</text></g><g class="pele-node pele-shape-rect teal" data-id="B" transform="translate(121.12,128)"><rect x="-113.12" y="-24" width="226.24" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">验收人首次交办 Rook 审查</text></g><g class="pele-node pele-shape-rect teal" data-id="C" transform="translate(121.12,224)"><rect x="-82" y="-24" width="164" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">结论写回对应版本</text></g><g class="pele-node pele-shape-rect blue" data-id="D" transform="translate(358.91,32)"><rect x="-107.79" y="-24" width="215.58" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">Task 创建者交办开发 Bot</text></g><g class="pele-node pele-shape-rect blue" data-id="E" transform="translate(358.91,128)"><rect x="-77.13" y="-24" width="154.26" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">开发 Bot 提交 v1</text></g><g class="pele-node pele-shape-rect blue" data-id="F" transform="translate(358.91,224)"><rect x="-113.12" y="-24" width="226.24" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">验收人建立 Rook 审查绑定</text></g><g class="pele-node pele-shape-rect purple" data-id="G" transform="translate(358.91,320)"><rect x="-68.67" y="-24" width="137.34" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">验收人退回 v1</text></g><g class="pele-node pele-shape-rect purple" data-id="H" transform="translate(358.91,416)"><rect x="-93.56" y="-24" width="187.12" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">Task 创建者确认返工</text></g><g class="pele-node pele-shape-rect purple" data-id="I" transform="translate(358.91,521)"><rect x="-112.24" y="-33" width="224.48" height="66" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">开发 Bot 续用原 Task 会话</tspan><tspan x="0" y="16.1">提交 v2</tspan></text></g><g class="pele-node pele-shape-rect purple" data-id="J" transform="translate(358.91,651)"><rect x="-81.57" y="-24" width="163.14" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">Rook 自动复审 v2</text></g><g class="pele-node pele-shape-rect purple" data-id="K" transform="translate(358.91,747)"><rect x="-98" y="-24" width="196" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">验收人核对两版并验收</text></g></g></svg></div>
+      <figcaption>图左是现有人工交付的试点，图右是开发 Bot 交付和返工。自动复审以现有审查绑定仍有效为条件。</figcaption>
+    </figure>
+    <details class="fold"><summary>查看 Mermaid 源文</summary><pre>flowchart TB
+  A[处理人提交人工交付] --&gt; B[验收人首次交办 Rook 审查]
+  B --&gt; C[结论写回对应版本]
+  D[Task 创建者交办开发 Bot] --&gt; E[开发 Bot 提交 v1]
+  E --&gt; F[验收人建立 Rook 审查绑定]
+  F --&gt; G[验收人退回 v1]
+  G --&gt; H[Task 创建者确认返工]
+  H --&gt; I[开发 Bot 续用原 Task 会话提交 v2]
+  I --&gt;|审查绑定仍有效| J[Rook 自动复审 v2]
+  J --&gt; K[验收人核对两版并验收]
+  class A,B,C teal
+  class D,E,F blue
+  class G,H,I,J,K purple
+</pre></details>
+  </section>
+  <section id="recovery">
+    <h2>4. 中断、重复请求和迟到结果</h2>
+    <hr class="rule">
+    <p>Worker 用稳定的交办标识定位事件。Rook Backend 在提交交付的事务内重新检查 Task、参与和当前交办，并把交付和下一次审查事件一起提交。</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">触发条件</th><th scope="col">下一步</th><th scope="col">验收结果</th></tr></thead>
+      <tbody>
+        <tr><td>执行实例暂不可用，或在符合现有规则时中断</td><td>保留等待事件，符合中断重排规则时由 Worker 重排一次。</td><td>原交办可恢复。重复领取至多有一次有效受理。</td></tr>
+        <tr><td>MR 写入可能已发生</td><td>先核对已有 MR、提交和测试证据。足以确认时继续写回，否则把原因留给 Task 创建者处理。</td><td>同一次交办最多写回一版交付，避免盲目重试外部写入。</td></tr>
+        <tr><td>Task 关闭、参与失效或返工确认针对旧版本</td><td>在 Run 受理或提交交付时校验当前身份、参与及版本。</td><td>旧结果无法成为新交付，已有历史仍可查看。</td></tr>
+        <tr><td>交付写回暂时失败，或用户重复确认</td><td>复用同一个 <code>requestId</code> 或交付标识。</td><td>重复提交沿用原结果，Task 只出现一条对应活动。</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+  <section id="acceptance">
+    <h2>5. 验收与后续</h2>
+    <hr class="rule">
+    <p>先用一个 Runtime 验收同一条 Task 的完整流程。验收记录要能从 Task 定位 v1、返工确认、v2 和两次审查。两个开发 Run 应使用同一个 Task 会话。代码改动通过仓库检查、相关回归测试和构建，再用真实账号在试点环境验收。其他 Runtime 逐个记录结果。</p>
+    <p>Kanban 流程跑通后，先用已有 API 接入智能体直接对话和 timer 页面，再选择一个真实 Alarm 来源验证触发、恢复、重复、乱序和结果送达。</p>
+  </section>
+  <footer>依据为 Rook SuperAgent 原始方案、Kanban Bot 协作状态机和后续实施交接稿。本文为待实施方案。更新于 2026-11-30。</footer>
+</main>
+
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
