@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Code 空成功修复</title>
+<style>
+:root{--bg:#fafaf8;--fg:#1c1c1a;--mu:#6b6b66;--card:#fff;--bd:#e3e3de;--ok:#1a7f4b;--no:#b3261e;--wa:#9a6700;--code:#f1f1ec}
+@media(prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecece8;--mu:#9c9c95;--card:#1f1f1c;--bd:#33332f;--ok:#4cc38a;--no:#f2766d;--wa:#e3b341;--code:#26261f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 -apple-system,"PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:1.6rem;margin:.2em 0}h2{font-size:1.15rem;margin:2em 0 .6em;border-bottom:1px solid var(--bd);padding-bottom:.3em}
+p{margin:.6em 0}.mu{color:var(--mu)}code{background:var(--code);padding:.1em .35em;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:12px;border-radius:8px;overflow-x:auto;font-size:.85rem}
+table{width:100%;border-collapse:collapse;margin:.8em 0;font-size:.93rem}th,td{border:1px solid var(--bd);padding:8px 10px;text-align:left;vertical-align:top}th{background:var(--card)}
+.tag{display:inline-block;padding:0 .5em;border-radius:99px;font-size:.8rem;border:1px solid currentColor}.ok{color:var(--ok)}.no{color:var(--no)}.wa{color:var(--wa)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px 16px;margin:1em 0}
+</style></head><body><main>
+<h1>Claude Code 空成功修复</h1>
+<p class="mu">MR !291 · 分支 <code>release_fix/native-empty-success-20261130</code> · 基于 main <code>2f2e439</code> · 2026-11-30</p>
+
+<div class="card"><p><b>结论。</b>Claude Code CLI 会在模型没有产出任何 assistant 消息时返回 success。补丁前 Rook 把它记成 <code>succeeded</code> 加空响应，现在记成 <code>failed</code> 加 <code>native_incomplete</code>，并带 <code>errorDetail</code>。本地用真实 CLI 复现并验证。线上 ≥4 MiB 失败是不是这个原因，<b>还没有证据</b>。</p></div>
+
+<h2>问题</h2>
+<p>线上 Run 在 prompt ≥4 MiB 时报 <code>native_context_invalid</code>，<code>errorDetail</code> 为空，checkpoint 是 <code>uninitialized</code>，事件里 <code>assistant_started</code> 与 <code>assistant_completed</code> 相隔约 60 ms。</p>
+<p>代码里成功 Turn 的 <code>bind()</code> 要求 context 至少有一条 assistant 记录（<code>contextBytes</code>）。CLI 回了空成功时这个校验失败，Run 以 <code>native_context_invalid</code> 结束，Runtime 的真实情况被盖住。失败 Turn 里同样的校验失败只会记 <code>checkpointSkipped</code>，不会改写 Run 的错误。</p>
+
+<h2>实现</h2>
+<p>只改 <code>src/runtime/claude-code.ts</code>。<code>runClaudeCode</code> 增加 <code>assistantSeen</code> 标记，收到 <code>assistant</code> 消息时置位。CLI 报 success 但整个 Turn 没见过 assistant 消息时，返回：</p>
+<pre>state: 'failed'
+error: 'native_incomplete'
+errorDetail: 'Claude Code returned a success result without any assistant message.'
+nativeSessionId: 保留（Turn 仍可恢复）</pre>
+
+<h2>测试</h2>
+<table><tr><th>项</th><th>做法</th><th>结果</th></tr>
+<tr><td>本地复现（补丁前）</td><td>桩 provider 只回 <code>message_start</code>、<code>message_delta</code>、<code>message_stop</code>，不回内容块，真实 CLI 2.1.332</td><td><span class="tag no">假成功</span> <code>state: succeeded</code>，响应为空</td></tr>
+<tr><td>同一复现（补丁后）</td><td>同上</td><td><span class="tag ok">通过</span> <code>failed</code> / <code>native_incomplete</code> / 带 <code>errorDetail</code></td></tr>
+<tr><td>新增回归测试</td><td><code>tests/claude-code.test.ts</code>，真实二进制，断言 state、error、errorDetail</td><td><span class="tag ok">通过</span></td></tr>
+<tr><td><code>claude-code</code> 测试文件</td><td>真实 CLI，私有测试库</td><td><span class="tag ok">11 项通过</span>（含新增 1 项）</td></tr>
+<tr><td><code>npm run check</code></td><td>lint、<code>rds:check</code>、<code>tsc --noEmit</code></td><td><span class="tag ok">通过</span>（先修了一处未使用变量的 lint 报错）</td></tr></table>
+
+<h2>已排除的假设</h2>
+<table><tr><th>假设</th><th>依据</th><th>结果</th></tr>
+<tr><td>MySQL <code>max_allowed_packet</code> 限制了 4 MiB 写入</td><td>线上只读查询，经 <code>sql_check</code> 预检，落在 slave 实例</td><td><span class="tag no">排除</span> 值为 33554432（32 MiB）</td></tr>
+<tr><td>单条 SQL 写入过大</td><td>读 <code>src/chat/store.ts</code></td><td><span class="tag no">排除</span> 每块 <code>VARCHAR(2000)</code>，每条 INSERT 最多 64 块，约 128 KB</td></tr>
+<tr><td>Rook 有 4 MiB 的 prompt 或 context 限制</td><td>grep 源码</td><td><span class="tag no">排除</span> 只有分享页和用量报告各一个 4 MiB，与此无关</td></tr></table>
+
+<h2>未验证</h2>
+<table><tr><th>项</th><th>状态</th></tr>
+<tr><td>线上 ≥4 MiB 的失败就是空成功</td><td><span class="tag wa">推断</span> 本地造不出大请求：200k 窗口的模型名在约 0.4 MiB 时被 CLI 本地拒绝，请求到不了桩 provider；<code>[1m]</code> 后缀会让 Rook 的 model 对比失败</td></tr>
+<tr><td>全量 <code>npm test</code></td><td><span class="tag wa">未跑</span></td></tr>
+<tr><td>线上发布后复测</td><td><span class="tag wa">未做</span> 补丁未发布</td></tr>
+<tr><td>Codex 2 MiB 的空 <code>errorDetail</code></td><td><span class="tag wa">未处理</span> 本 MR 只改 Claude Code</td></tr></table>
+
+<h2>本地环境的两个偶发现象</h2>
+<p>排查中有几次 5 KB 的 prompt 报 <code>Prompt is too long</code>，同样输入随后又通过。我没查出原因，当作偶发处理，没有影响上面的结论。</p>
+</main><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body></html>
