@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>任务页与 Chat 页的内容呈现</title>
 <style>
+
+
 /* ============================================================================
    report-html baseline
    整段内联进报告的 <style>。不要 <link>，不要 @import，不要 web font。
@@ -375,6 +377,10 @@ footer {
 }
 
 
+
+
+
+
 /* ---------- 设计稿专用 ---------- */
 .mock-scroll { overflow-x: auto; padding-bottom: 4px; }
 .mock-scroll > .app-frame { min-width: 720px; }
@@ -486,9 +492,9 @@ footer {
 .nowrap-first th:first-child, .nowrap-first td:first-child { white-space: nowrap; }
 
 .rule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-.rule { border: var(--border); border-radius: var(--radius); padding: 13px 15px; background: var(--surface); }
-.rule strong { display: block; margin-bottom: 4px; color: var(--ink-strong); font-size: 13.5px; }
-.rule p { margin: 0; color: var(--muted); font-size: 13px; }
+.rule-card { border: var(--border); border-radius: var(--radius); padding: 13px 15px; background: var(--surface); }
+.rule-card strong { display: block; margin-bottom: 4px; color: var(--ink-strong); font-size: 13.5px; }
+.rule-card p { margin: 0; color: var(--muted); font-size: 13px; }
 
 .decision { border-left: 4px solid var(--accent); padding-left: 14px; margin: 18px 0; }
 .decision h3 { margin: 0 0 6px; }
@@ -513,7 +519,7 @@ footer {
   <a href="#chat">Chat 页设计</a>
   <a href="#basis">依据</a>
   <a href="#build">构建方案</a>
-  <a href="#decide">待确认</a>
+  <a href="#decide">决策</a>
 </nav>
 
 <main>
@@ -523,28 +529,29 @@ footer {
     <h1>任务页与 Chat 页的内容呈现</h1>
     <span class="pill-auto">design proposal</span>
   </div>
-  <p class="subtitle">Rook · 2026-11-30 · 基于线上反馈需求的实际渲染结果、设计稿 v0.4 和页面字号基线</p>
+  <p class="subtitle">Rook · 2026-11-30 · 基于线上反馈需求的实际渲染结果、GitHub issue 页布局、设计稿 v0.4 和页面字号基线</p>
 </header>
 
 <div class="tldr" id="tldr">
   <div class="tldr-label">TL;DR</div>
-  <p>任务页把背景当纯文本渲染。GFM 表格退化成一行 <code>|</code> 文本，1000 字上限切在代码中间。分诊面板重复展示需求标题和背景。属性栏的 <code>dt</code> 和 <code>dd</code> 各占一行，值保留 40px 默认缩进。</p>
-  <p>Chat 页没有共用同一套规则。用户消息按 <code>pre-wrap</code> 纯文本显示，工具步骤的输入和输出是原始 <code>pre</code>。方案是一套 <code>ChatMarkdown</code>、一套事实网格、一个编辑位置。任务页先落地，Chat 页复用。</p>
+  <p>线上任务页把反馈自动生成的背景当正文。GFM 表格退化成一行，1000 字上限切在代码中间。分诊面板又重复一份需求标题和背景。属性栏把状态、来源、创建时间、更新也各列一遍。</p>
+  <p>按 GitHub issue 页收敛：标题和状态在头部，正文只出现一次，时间线承载活动，属性栏只放正文没有的事实。反馈自动创建只生成标题，不生成背景，完整反馈看快照。Chat 和任务内容共用 <code>ChatMarkdown</code>。</p>
 </div>
 
 <section id="issue">
   <h2>现场与根因</h2>
   <hr class="rule">
-  <p class="lede">五个现象都能在代码里定位到具体一行，不是观感偏好。</p>
+  <p class="lede">六个现象都能在代码里定位到具体一行，不是观感偏好。</p>
 
   <div class="table-wrap">
     <table class="nowrap-first">
       <thead><tr><th>位置</th><th>线上现象</th><th>根因</th></tr></thead>
       <tbody>
-        <tr><td>任务背景</td><td><code>| 尝试 | 结果 |</code> 和表格行连成一段文本</td><td><code>web/kanban.tsx</code> 用裸 <code>react-markdown</code>，没有挂 <code>remark-gfm</code></td></tr>
-        <tr><td>任务背景</td><td>正文停在 <code>`re</code>，没有省略号，也没有完整内容入口</td><td><code>src/feedback-task.ts</code> 拼接三段后 <code>slice(0, 1000)</code></td></tr>
+        <tr><td>任务正文</td><td><code>| 尝试 | 结果 |</code> 和表格行连成一段文本</td><td><code>web/kanban.tsx</code> 用裸 <code>react-markdown</code>，没有挂 <code>remark-gfm</code></td></tr>
+        <tr><td>自动背景</td><td>正文停在 <code>`re</code>，没有省略号，也没有完整内容入口</td><td><code>src/feedback-task.ts</code> 拼接三段后 <code>slice(0, 1000)</code></td></tr>
         <tr><td>分诊面板</td><td>需求标题和背景出现两次，两份都可编辑</td><td><code>web/kanban.tsx</code> 的分诊表单再次渲染同一份值</td></tr>
         <tr><td>属性栏</td><td>标签和值分两行，值向右缩进 40px</td><td><code>.feedback-facts</code> 只写了 <code>align-items</code> 和 <code>gap</code>，没有 <code>display: grid</code></td></tr>
+        <tr><td>属性栏</td><td>状态、来源、创建时间、更新重复头部已有的信息</td><td>同一份值在头部和属性栏各渲染一次</td></tr>
         <tr><td>Chat 页</td><td>用户消息里的表格和代码保持原始字符，工具输出直接铺开</td><td>用户消息没有走 markdown；工具步骤只做了摘要截断</td></tr>
       </tbody>
     </table>
@@ -571,6 +578,15 @@ footer {
       </div>
       <p class="lede" style="margin:8px 0 0">同样的值在正文已经显示一份。</p>
     </div>
+    <div class="repro">
+      <p class="repro-title">属性栏重复头部信息</p>
+      <div class="dup-card">
+        <span class="dup-flag">状态</span><div class="field">待规划</div>
+        <span class="dup-flag" style="display:block;margin-top:7px">来源</span><div class="field">反馈自动创建</div>
+        <span class="dup-flag" style="display:block;margin-top:7px">创建时间</span><div class="field">11/30 10:12</div>
+      </div>
+      <p class="lede" style="margin:8px 0 0">头部已经写过一次，属性栏又写一次。</p>
+    </div>
   </div>
 </section>
 
@@ -580,12 +596,12 @@ footer {
   <p class="lede">两个页面共用同一套内容契约，避免同类问题在 Chat 页再出现一次。</p>
 
   <div class="rule-grid">
-    <div class="rule"><strong>一个 markdown 渲染器</strong><p><code>ChatMarkdown</code> 负责 GFM 表格、代码、链接、Mermaid 和表尾空列清理。任务背景、计划、活动内容和 Chat 消息都走它，任务页继续禁止图片。</p></div>
-    <div class="rule"><strong>结论先行</strong><p>回答的第一段和结论留在正文。尝试表、日志等原始证据可以折叠，不让读者先跨过一屏明细。</p></div>
-    <div class="rule"><strong>只在自然边界截断</strong><p>在段落或句子结束处截断，末尾给「查看完整回答快照」。不切在单词、代码或表格中间。</p></div>
-    <div class="rule"><strong>一份事实网格</strong><p>所有属性列表用 <code>max-content minmax(0, 1fr)</code>，<code>dd</code> 的 margin 归零。标签列随内容宽度，值列占满剩余空间。</p></div>
-    <div class="rule"><strong>一个编辑位置</strong><p>需求标题和背景只在正文侧编辑。分诊面板只负责处理人、需求类型和业务标签。</p></div>
-    <div class="rule"><strong>沿用现有字号</strong><p>UI 主体用 9 档刻度。任务正文 13px，消息正文 16px，标签 11px。表格和代码是唯一允许横向滚动的块。</p></div>
+    <div class="rule-card"><strong>一个 markdown 渲染器</strong><p><code>ChatMarkdown</code> 负责 GFM 表格、代码、链接、Mermaid 和表尾空列清理。任务正文、计划、活动内容和 Chat 消息都走它，任务侧继续禁止图片；用户消息保留单换行。</p></div>
+    <div class="rule-card"><strong>标题区分，不生成背景</strong><p>反馈自动创建只生成标题，标题取反馈描述或提问的首个非空行。完整反馈留在原快照，不在任务正文再拼一份。手动创建和反馈移交保留描述。</p></div>
+    <div class="rule-card"><strong>状态只出现一次</strong><p>状态标签放在标题旁，可编辑时就在标签里切换。来源、创建时间、更新和用量留在头部和时间线，不进入属性栏。</p></div>
+    <div class="rule-card"><strong>属性栏只放正文没有的事实</strong><p>处理人、验收人、优先级、关联链接和分类留在属性栏。分诊只设处理人、需求类型和业务标签，不再出现标题和背景。</p></div>
+    <div class="rule-card"><strong>一份事实网格</strong><p>所有属性列表用 <code>max-content minmax(0, 1fr)</code>，<code>dd</code> 的 margin 归零。标签列随内容宽度，值列占满剩余空间。</p></div>
+    <div class="rule-card"><strong>沿用现有字号</strong><p>UI 主体用 9 档刻度。任务正文 13px，消息正文 16px，标签 11px。表格和代码是唯一允许横向滚动的块。</p></div>
   </div>
 </section>
 
@@ -601,42 +617,21 @@ footer {
         <div class="app-doc">
           <span class="app-status warn">待规划</span>
           <div class="app-title">与流水线平台还没打通 <span class="anno">1</span></div>
-          <div class="app-meta"><span>来源 反馈 #42</span><span>·</span><span>用户 A 提交于 11/30 10:12</span></div>
-
-          <div class="app-h2">背景</div>
-          <div class="app-label">反馈</div>
-          <p class="app-text">点开失败流水线拿不到失败原因</p>
-          <div class="app-label">提问</div>
-          <p class="app-text"><a class="app-more" href="#task">https://ci.example.com/pipelines/12345/log</a> 这条流水线为什么失败？</p>
-          <div class="app-label">回答 <span class="anno">2</span></div>
-          <p class="app-text">先从连接器能取到的数据说起。这次执行在连接器侧不可见，拿不到失败原因。</p>
-          <h3>结论：这次执行对当前身份不可读</h3>
-          <table>
-            <thead><tr><th>尝试</th><th>结果</th></tr></thead>
-            <tbody>
-              <tr><td><code>获取执行详情</code></td><td><code>code=0</code>，详情、部署和事件全为 null</td></tr>
-              <tr><td><code>查询应用权限</code></td><td><code>900605</code> 权限不足</td></tr>
-              <tr><td><code>获取任务日志</code></td><td><code>900401</code> 获取任务详情失败</td></tr>
-            </tbody>
-          </table>
-          <p class="app-text small">身份侧正常，卡点应用权限和仓库路径。</p>
-          <a class="app-more" href="#task">查看完整回答快照 →</a>
-
-          <div class="app-h2">评审标准</div>
-          <p class="app-text small">暂无。确认计划后可由验收人补充。</p>
+          <div class="app-meta"><span>来源 反馈 #42 <span class="anno">2</span></span><span>·</span><span>用户 A 提交于 11/30 10:12</span></div>
 
           <div class="app-h2">活动</div>
           <p class="app-text small">Rook 创建了需求 · 11/30 10:12</p>
+          <p class="app-text small">等待分诊：指定处理人、需求类型和业务标签。</p>
+
+          <div class="app-h2">评审标准</div>
+          <p class="app-text small">暂无。确认计划后可由验收人补充。</p>
         </div>
 
         <aside class="app-rail">
           <h2>属性</h2>
           <dl class="app-facts">
-            <dt>状态</dt><dd><span class="app-status warn">待规划</span></dd>
-            <dt>处理人</dt><dd>未指派</dd>
-            <dt>来源</dt><dd>反馈自动创建</dd>
-            <dt>创建时间</dt><dd>11/30 10:12</dd>
-            <dt>更新</dt><dd>11/30 10:12:57</dd>
+            <dt>优先级</dt><dd>未设置</dd>
+            <dt>关联</dt><dd>无</dd>
           </dl>
           <div class="app-actions"><span class="app-pill">订阅需求</span><span class="app-pill">编辑需求属性</span></div>
 
@@ -647,7 +642,6 @@ footer {
             <div class="app-field"><span>业务标签</span>
               <div class="app-checks"><span>□ 在线</span><span>□ 特征</span><span>□ 样本</span><span>□ 训练</span><span>□ 数据流</span></div>
             </div>
-            <div class="app-fold">修改标题和背景 <span class="anno">4</span></div>
             <span class="app-btn">分诊</span>
           </div>
 
@@ -660,17 +654,17 @@ footer {
   </div>
 
   <ul class="anno-list">
-    <li><span class="anno">1</span><span>标题放在文档最上方。分诊期间可在折叠编辑器里改，不在属性栏重复一份。</span></li>
-    <li><span class="anno">2</span><span>背景按来源分三段。回答按 GFM 渲染，表格恢复成表格，长 URL 作为链接换行。</span></li>
-    <li><span class="anno">3</span><span>事实列表两列对齐。标签列取内容宽度，值列占满剩余空间。</span></li>
-    <li><span class="anno">4</span><span>需求标题和背景的编辑收进一个默认收起的折叠块，静止态不再与正文重复。</span></li>
+    <li><span class="anno">1</span><span>标题和状态在头部，来源和时间在标题下一行。每个信息只出现一次。</span></li>
+    <li><span class="anno">2</span><span>反馈自动创建不生成背景。标题取首个非空行，完整反馈从原快照查看。</span></li>
+    <li><span class="anno">3</span><span>分诊只设处理人、需求类型和业务标签，不再重复标题和背景。</span></li>
+    <li><span class="anno">4</span><span>属性栏只留正文没有的事实。状态切换在左上角标签里，来源和时间在头部。</span></li>
   </ul>
 </section>
 
 <section id="chat">
   <h2>Chat 页设计</h2>
   <hr class="rule">
-  <p class="lede">消息正文、任务背景、活动内容共用同一个渲染器。工具步骤按条目类型分行，原始输出折叠。</p>
+  <p class="lede">消息正文、任务正文、活动内容共用同一个渲染器。用户消息保留单换行，工具步骤按条目类型分行，原始输出折叠。</p>
 
   <div class="mock-scroll">
     <div class="app-frame">
@@ -713,9 +707,9 @@ footer {
   </div>
 
   <ul class="anno-list">
-    <li><span class="anno">5</span><span>用户消息里的表格、代码和列表按 markdown 渲染，单换行保留，纯文本外观不变。</span></li>
+    <li><span class="anno">5</span><span>用户消息走 <code>ChatMarkdown</code>：表格、代码和列表正常渲染，容器用 <code>pre-wrap</code> 保留单换行，纯文本外观不变。</span></li>
     <li><span class="anno">6</span><span>工具步骤按条目类型分行，状态、耗时在行上，原始输出收进折叠区，不铺满正文。</span></li>
-    <li><span class="anno">7</span><span>助手消息和任务背景共用渲染器，同一段内容在两个页面得到同样的表格和代码。</span></li>
+    <li><span class="anno">7</span><span>助手消息和任务正文共用渲染器，同一段内容在两个页面得到同样的表格和代码。任务侧禁止图片。</span></li>
   </ul>
 </section>
 
@@ -731,7 +725,8 @@ footer {
         <tr><td><a href="https://pages.lemonyhn.top/reports/task-detail-wide-whitespace/" target="_blank" rel="noreferrer">需求页宽屏排法</a></td><td>B 方案。1080px 页块居中，正文 796px，属性栏 216px，间距 20px。</td></tr>
         <tr><td><a href="https://pages.lemonyhn.top/reports/rook-tabs-design-v2/" target="_blank" rel="noreferrer">Rook 工作台设计 v0.4</a></td><td>任务页是文档 + 时间线 + 属性。计划和证据留在时间线，人只在确认计划和评审两个点出现。</td></tr>
         <tr><td><a href="https://pages.lemonyhn.top/reports/rook-type-scale-20261126/" target="_blank" rel="noreferrer">Rook 页面与字体评估</a></td><td>9 档字号。任务正文 13px，消息正文 16px，标签 11px。</td></tr>
-        <tr><td><a href="https://pages.lemonyhn.top/reports/feedback-planning-design/" target="_blank" rel="noreferrer">负反馈进入 Kanban 待规划</a></td><td>背景由反馈描述、提问和回答摘要组成，总长不超过 1000 字；完整快照不复制。</td></tr>
+        <tr><td><a href="https://pages.lemonyhn.top/reports/feedback-planning-design/" target="_blank" rel="noreferrer">负反馈进入 Kanban 待规划</a></td><td>原设计为自动创建生成三段背景。2026-11-30 改为标题区分，不再生成背景；完整反馈留在原快照。</td></tr>
+        <tr><td><a href="https://github.com/apache/brpc/pull/3786" target="_blank" rel="noreferrer">GitHub issue / PR 页</a></td><td>标题和状态在头部，单一正文，时间线承载活动，属性栏只放正文没有的事实。不重复标题、正文、状态和时间。</td></tr>
         <tr><td><code>codex app-server generate-json-schema</code></td><td><code>ThreadItem</code> 按类型建模：userMessage、agentMessage、plan、reasoning、commandExecution、fileChange。本轮只借用呈现方式，不改 Rook 的 RunEvent。</td></tr>
       </tbody>
     </table>
@@ -741,57 +736,45 @@ footer {
 <section id="build">
   <h2>构建方案</h2>
   <hr class="rule">
-  <p class="lede">五个阶段，每个阶段都有可检查的结果。不改表结构，不改接口字段，不改 Runtime 事件。</p>
+  <p class="lede">四个改动面，每个都有可检查的结果。不改表结构，不改接口字段，不改 Runtime 事件。</p>
 
   <div class="table-wrap">
     <table class="nowrap-first">
       <thead><tr><th>阶段</th><th>改动</th><th>验证</th></tr></thead>
       <tbody>
-        <tr><td>1 共用渲染器</td><td><code>web/chat-markdown.tsx</code> 增加禁图选项；<code>web/kanban.tsx</code> 三处裸 <code>Markdown</code> 换成 <code>ChatMarkdown</code></td><td>任务页背景、计划、活动内容的表格正常渲染；Chat 消息不变</td></tr>
-        <tr><td>2 背景生成</td><td><code>src/feedback-task.ts</code> 生成三段标题，按段落或句子边界截断</td><td><code>tests/feedback-task.test.ts</code> 覆盖换行、代码围栏、表格、1000 字边界</td></tr>
-        <tr><td>3 属性与分诊</td><td><code>web/style.css</code> 补事实网格；<code>web/kanban.tsx</code> 分诊表单折叠标题和背景</td><td>1512×982 与 2560×1440 截图；triage 提交字段不变</td></tr>
-        <tr><td>4 Chat 呈现</td><td><code>web/main.tsx</code> 用户消息；<code>web/run-output.tsx</code> 工具步骤标签与折叠</td><td>真实会话截图；长输出夹具</td></tr>
-        <tr><td>5 回归</td><td><code>npm run check</code>、<code>npm test</code>、<code>npm run build</code></td><td>上线后记录页面截图和结果</td></tr>
+        <tr><td>1 共用渲染器</td><td><code>web/chat-markdown.tsx</code> 增加禁图选项；<code>web/kanban.tsx</code> 的正文、计划、活动内容，<code>web/run-output.tsx</code> 的执行说明，<code>web/main.tsx</code> 的用户消息都换成 <code>ChatMarkdown</code></td><td>任务页和 Chat 页的 GFM 表格、代码正常；用户消息单换行保留；任务侧图片被移除</td></tr>
+        <tr><td>2 自动创建</td><td><code>src/feedback-task.ts</code> 只生成标题；<code>ensureFeedbackTask</code> 写入空描述，重提时清掉旧版自动背景；<code>web/kanban.tsx</code> 对 <code>autoCreated</code> 不渲染背景</td><td><code>tests/feedback-task.test.ts</code>、<code>tests/kanban.test.ts</code> 覆盖新任务、旧任务刷新和分诊</td></tr>
+        <tr><td>3 属性与分诊</td><td><code>web/style.css</code> 补事实网格；状态选择移入标题旁标签；属性栏去掉来源、创建时间、更新、用量、项目和工作区；分诊表单去掉标题和背景</td><td>属性栏两列对齐；待规划页不再出现重复字段；分诊提交处理人、类型和标签</td></tr>
+        <tr><td>4 Chat 呈现</td><td><code>web/main.tsx</code> 用户消息；<code>web/run-output.tsx</code> 执行说明；工具步骤的折叠结构不变</td><td>真实会话截图；长输出夹具</td></tr>
+        <tr><td>5 回归</td><td><code>npm run check</code>、<code>npm test</code>、<code>npm run build</code></td><td>本地通过；上线后记录页面截图和结果</td></tr>
       </tbody>
     </table>
   </div>
 </section>
 
 <section id="decide">
-  <h2>待确认</h2>
+  <h2>决策</h2>
   <hr class="rule">
-  <p class="lede">三个产品选择决定改动深度。推荐项放在最前。</p>
+  <p class="lede">2026-11-30 已确定，按此实现。</p>
 
   <div class="decision">
-    <h3>A · 背景超过 1000 字怎么处理</h3>
-    <ul>
-      <li><span class="rec">A1 推荐</span>：保留 1000 字预算，按自然边界截断，末尾给「查看完整回答快照」。符合现有设计，无新增依赖。</li>
-      <li>A2：存全文，页面折叠。内容完整，需要改 <code>taskDescriptionLimit</code>、接口校验和列表传输。</li>
-      <li>A3：模型生成摘要。效果最好，新增模型调用和失败回退。</li>
-    </ul>
+    <h3>A · 反馈自动创建的背景</h3>
+    <p><strong>不生成背景。</strong>自动创建只生成标题，标题取反馈描述或提问的首个非空行；完整反馈看原反馈快照。手动创建和反馈移交仍保留描述。</p>
   </div>
 
   <div class="decision">
-    <h3>B · 需求标题和背景在哪里编辑</h3>
-    <ul>
-      <li><span class="rec">B1 推荐</span>：收进分诊表单的「修改标题和背景」折叠块，默认收起。改动最小，提交字段不变。</li>
-      <li>B2：正文内联编辑。体验最好，需要新的保存动作或放宽 triage 约束。</li>
-      <li>B3：只用现有「编辑需求属性」弹窗。代码最少，分诊时改标题多一次点击。</li>
-    </ul>
+    <h3>B · 侧边栏和分诊</h3>
+    <p><strong>去掉重复。</strong>状态放在标题旁；来源、创建时间、更新和用量不再进属性栏；分诊只设处理人、需求类型和业务标签，不再出现需求标题和背景。</p>
   </div>
 
   <div class="decision">
-    <h3>C · Chat 页这一轮做到哪</h3>
-    <ul>
-      <li><span class="rec">C1 推荐</span>：统一内容呈现层，工具步骤维持现有折叠结构。与任务页同步交付。</li>
-      <li>C2：同时按 Codex app-server 的 item 类型重构工具步骤，需要补 RunEvent 字段，改动进入 Runtime 层。</li>
-      <li>C3：只做任务页，Chat 页另开一轮。</li>
-    </ul>
+    <h3>C · Chat 页</h3>
+    <p><strong>统一呈现层。</strong>用户消息、任务内容和助手消息共用 <code>ChatMarkdown</code>；用户消息保留单换行。工具步骤维持现有折叠结构。</p>
   </div>
 </section>
 
 <footer>
-  Sources: 线上反馈需求的接口响应、<code>web/kanban.tsx</code>、<code>web/style.css</code>、<code>web/run-output.tsx</code>、<code>src/feedback-task.ts</code>、<code>tests/feedback-task.test.ts</code>、to-pages 设计稿、<code>codex app-server generate-json-schema</code> v2 &nbsp;·&nbsp; generated 2026-11-30
+  Sources: 线上反馈需求的接口响应、<code>web/kanban.tsx</code>、<code>web/style.css</code>、<code>web/main.tsx</code>、<code>web/run-output.tsx</code>、<code>web/chat-markdown.tsx</code>、<code>src/feedback-task.ts</code>、<code>tests/feedback-task.test.ts</code>、<code>tests/kanban.test.ts</code>、to-pages 设计稿、GitHub issue / PR 页、<code>codex app-server generate-json-schema</code> v2 &nbsp;·&nbsp; generated 2026-11-30
 </footer>
 
 </main>
