@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Kanban 交付审查原型。点击「请求 Rook 审查」，在原交付下查看意见。">
+<title>Kanban · Rook 审查原型</title>
+<style>
+  :root {
+    color-scheme: light;
+    font: 16px/1.5 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #182528;
+    background: #f4f6f5;
+    --muted: #516461;
+    --line: #d9e3df;
+    --accent: #195e50;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  main { max-width: 690px; margin: 0 auto; padding: clamp(28px, 6vw, 72px) 18px 75px; }
+  .top, .task, .delivery, .actions { display: flex; align-items: center; gap: 12px; }
+  .top, .task, .delivery { justify-content: space-between; }
+  .top { margin-bottom: 22px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .top strong { font-size: 14px; }
+  .note, .meta { font-size: 13px; color: var(--muted); }
+  .task { align-items: baseline; margin-bottom: 15px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(20px, 4vw, 27px); line-height: 1.25; }
+  h2 { font-size: 15px; }
+  .status { flex: none; font-size: 13px; font-weight: 600; color: var(--accent); }
+  .card { border: 1px solid var(--line); border-radius: 12px; background: #fff; overflow: hidden; }
+  .content { padding: 16px; }
+  .meta { margin-top: 4px; }
+  .review { margin-top: 12px; font-size: 14px; }
+  .review:empty { display: none; }
+  .review p { margin-top: 4px; }
+  .review.has-result { border-left: 3px solid #69a396; padding: 9px 12px; background: #edf6f3; }
+  .actions { justify-content: flex-end; padding: 12px 16px; border-top: 1px solid var(--line); }
+  button, textarea { font: inherit; }
+  button { min-height: 44px; border: 1px solid #b8c9c2; border-radius: 7px; padding: 7px 12px; background: #fff; color: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  button:hover { background: #edf6f3; }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid #195e50; outline-offset: 3px; }
+  .request { color: var(--accent); flex: none; }
+  .primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+  .primary:hover { background: #11493d; }
+  button:disabled { cursor: default; color: var(--muted); background: #f4f6f5; }
+  form { border-top: 1px solid var(--line); padding: 12px 16px 16px; }
+  textarea { display: block; width: 100%; margin: 6px 0 10px; padding: 7px; border: 1px solid #b8c9c2; border-radius: 6px; }
+  .decision { padding: 12px 16px; border-top: 1px solid var(--line); font-size: 14px; }
+  @media (max-width: 390px) { .delivery { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="top"><strong>Kanban / 需求详情</strong><span class="note">交互原型</span></header>
+  <div class="task">
+    <h1>导出报表时保留筛选条件</h1>
+    <span class="status" id="status">待验收</span>
+  </div>
+  <section class="card" aria-labelledby="delivery-title">
+    <div class="content">
+      <div class="delivery">
+        <div>
+          <h2 id="delivery-title">交付 #2</h2>
+          <p class="meta">MR !42 · <code>4e17b2a</code></p>
+        </div>
+        <button type="button" class="request" id="request">请求 Rook 审查</button>
+      </div>
+      <div class="review" id="review" role="status"></div>
+    </div>
+    <div id="actions" class="actions">
+      <button type="button" id="return" aria-expanded="false" aria-controls="return-form">退回</button>
+      <button type="button" class="primary" id="accept">通过并完成</button>
+    </div>
+    <form id="return-form" hidden>
+      <label for="reason">退回原因</label>
+      <textarea id="reason" rows="2" required></textarea>
+      <button type="submit" class="primary">确认退回</button>
+    </form>
+    <p id="decision" class="decision" role="status" hidden></p>
+  </section>
+</main>
+<script>
+  const request = document.querySelector('#request');
+  const review = document.querySelector('#review');
+  const status = document.querySelector('#status');
+  const actions = document.querySelector('#actions');
+  const returnButton = document.querySelector('#return');
+  const returnForm = document.querySelector('#return-form');
+  const reason = document.querySelector('#reason');
+  const decision = document.querySelector('#decision');
+  let reviewTimer;
+
+  request.addEventListener('click', () => {
+    request.disabled = true;
+    request.hidden = true;
+    review.textContent = 'Rook 正在审查这版交付…';
+    reviewTimer = setTimeout(() => {
+      review.classList.add('has-result');
+      review.innerHTML = '<h2>Rook 审查结论</h2><p>建议退回。当前改动保留了日期筛选，导出时仍会丢掉部门筛选。</p>';
+    }, 900);
+  });
+
+  returnButton.addEventListener('click', () => {
+    returnForm.hidden = !returnForm.hidden;
+    returnButton.setAttribute('aria-expanded', String(!returnForm.hidden));
+    if (!returnForm.hidden) reason.focus();
+  });
+
+  function finish(nextStatus, message) {
+    clearTimeout(reviewTimer);
+    if (!review.classList.contains('has-result')) review.textContent = '';
+    status.textContent = nextStatus;
+    request.hidden = true;
+    actions.hidden = true;
+    returnForm.hidden = true;
+    decision.hidden = false;
+    decision.textContent = message;
+  }
+
+  returnForm.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!reason.value.trim()) return;
+    finish('进行中', '交付已退回。' + reason.value.trim());
+  });
+
+  document.querySelector('#accept').addEventListener('click', () => {
+    finish('已完成', '验收通过。');
+  });
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
