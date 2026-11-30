@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>反馈管理改为仅管理员</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fbfbfa;
+    --panel: #ffffff;
+    --text: #1d1d1f;
+    --muted: #63636a;
+    --border: #e3e3df;
+    --accent: #2f6f4f;
+    --accent-soft: #eef5f0;
+    --warn: #8a5a12;
+    --warn-soft: #fbf4e6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141514;
+      --panel: #1c1e1d;
+      --text: #ececeb;
+      --muted: #a2a2a8;
+      --border: #2f322f;
+      --accent: #7fc6a1;
+      --accent-soft: #1d2b24;
+      --warn: #e0b06a;
+      --warn-soft: #2b2418;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.75 system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  }
+  main { max-width: 780px; margin: 0 auto; padding: 48px 24px 96px; }
+  .kicker { margin: 0 0 8px; color: var(--muted); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+  h1 { margin: 0 0 16px; font-size: 32px; line-height: 1.3; letter-spacing: -.01em; }
+  .lede { margin: 0 0 32px; color: var(--muted); font-size: 17px; }
+  h2 { margin: 44px 0 12px; font-size: 20px; line-height: 1.4; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  h3 { margin: 24px 0 8px; font-size: 16px; }
+  p { margin: 10px 0; }
+  ul { margin: 10px 0; padding-left: 22px; }
+  li { margin: 6px 0; }
+  code { background: var(--accent-soft); color: var(--text); border-radius: 4px; padding: 1px 6px; font-size: 14px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .tldr {
+    margin: 0 0 8px; padding: 18px 20px; background: var(--panel); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 6px;
+  }
+  .tldr p { margin: 0 0 8px; font-size: 15px; }
+  .tldr p:last-child { margin-bottom: 0; }
+  .note {
+    margin: 16px 0; padding: 14px 18px; background: var(--warn-soft); border: 1px solid var(--border);
+    border-left: 3px solid var(--warn); border-radius: 6px; font-size: 15px;
+  }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 15px; }
+  th, td { text-align: left; padding: 9px 12px; border: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--panel); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .meta { color: var(--muted); font-size: 14px; }
+  footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px; }
+  @media (max-width: 560px) {
+    main { padding: 32px 16px 64px; }
+    h1 { font-size: 26px; }
+    table { display: block; overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="kicker">Rook · v0.1.40 · 2026-11-30</p>
+  <h1>用户准入删除「管理页面权限」</h1>
+  <p class="lede">反馈管理从「按用户单独授权」收敛为「仅管理员可用」。本页汇总目标、改动、评审修复、验证和上线核对结果。</p>
+
+  <div class="tldr">
+    <p>管理员由「角色」列决定，单独的「管理页面权限」列被删除。</p>
+    <p>反馈管理、Kanban 反馈可见性、<code>/api/me</code> 的 <code>feedbackManagement</code>、用户准入写入四个出口统一走管理员判定。</p>
+    <p>全量测试 723 项，0 失败；线上两个实例健康，用户加载到的前端产物包含本次提交。</p>
+  </div>
+
+  <h2>目标</h2>
+  <p>用户确认，用户准入页里「角色」已经能表达管理员身份，另外维护一份按用户分配的「管理页面权限」是重复授权。需求是直接删除这列，并让反馈管理只对管理员开放。此前被单独授予反馈管理权限的普通用户会失去入口，这是需求本身，不是回归。</p>
+
+  <h2>改了什么</h2>
+  <ul>
+    <li><strong>数据模型</strong>。用户记录删除 <code>managementTabs</code> 字段和对应的委派类型。用户准入写入接口不再接受该字段，发送它会得到 <code>invalid_fields</code>。</li>
+    <li><strong>权限判定</strong>。反馈管理接口、Kanban 的反馈可见标志和 <code>/api/me</code> 的 <code>feedbackManagement</code> 全部改为管理员判定。普通用户访问反馈管理接口得到 <code>admin_required</code>，<code>/api/me</code> 不再返回该标志。</li>
+    <li><strong>存储兼容</strong>。已存文档里的旧权限键不再读取，用户下一次保存时显式删除。其他未知字段保留，避免跨版本部署时丢失新字段。</li>
+    <li><strong>页面</strong>。用户管理页删除「管理页面权限」列和分配交互，保留管理员入口的判定逻辑。</li>
+  </ul>
+  <p class="meta">涉及 10 个文件：<code>src/user-admission.ts</code>、<code>src/server.ts</code>、<code>web/user-admission.tsx</code>、<code>web/main.tsx</code>、3 个测试文件和 3 处文档。</p>
+
+  <h2>评审与修复</h2>
+  <p>评审时用真实 MySQL 在独立提交树上跑了全量测试，抓到一处自己引入的回归。第一版实现重建了用户对象，把测试预置的未知字段 <code>future</code> 丢了。修复改为在原对象上展开，只显式删除 <code>managementTabs</code>，并补了对应断言。另有一条文档描述在删除委派后不成立，已同步删掉。</p>
+  <p>评审还确认了四个权限出口的判定来源一致，没有发现越权路径或遗漏的调用方正则。旧存储键在读取时被忽略，不影响已发布的版本。</p>
+
+  <h2>验证</h2>
+  <table>
+    <thead><tr><th>项目</th><th>结果</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>npm run check</code></td><td>通过</td><td>lint、类型检查和数据库规范检查</td></tr>
+      <tr><td><code>npm run build</code></td><td>通过</td><td>前端构建产物包含构建提交号</td></tr>
+      <tr><td>全量测试</td><td>723 项，702 通过，21 跳过，0 失败</td><td>在导出提交树的独立目录、本机 MySQL 上执行，包含默认跳过的数据库用例</td></tr>
+      <tr><td>合并</td><td>无冲突</td><td>与当时的主干合并通过，走合并请求进入主干</td></tr>
+    </tbody>
+  </table>
+  <p>首次全量执行有 2 项失败。一项是上面那处未知字段回归；另一项是一条消息重发用例在满负载下时序抖动，单独运行 13 项全部通过，重跑全量也通过，判定为与本改动无关的偶发。修复后在同一个提交树上重跑全量，得到上表结果。</p>
+
+  <h2>发布与线上核对</h2>
+  <ul>
+    <li>镜像从合并后的主干提交构建，发布单按原配置、两个副本、滚动策略发布，已完成。</li>
+    <li>两个运行实例均为 Running、健康检查通过、服务注册正常，版本一致。</li>
+    <li>两个实例的 <code>/healthz</code>、<code>/readyz</code>、<code>/chat</code> 都返回 200；实际下发的前端产物包含本次提交号，确认用户加载到的是新代码。</li>
+    <li>发布前配置中心没有待发布变更；发布后复核本次依赖的两个可选配置键仍然存在，只核对键名，未记录配置值。</li>
+    <li>管理员身份在线上访问 <code>/api/me</code> 返回 <code>admin=true</code>、<code>feedbackManagement=true</code>；匿名接口按预期返回 401。正式入口的健康检查、就绪检查、页面和已登录接口都由发布核对命令验证通过。</li>
+  </ul>
+
+  <h2>未完成与遗留</h2>
+  <ul>
+    <li>三处文档里仍有「反馈管理员」「有反馈管理权限的用户」的旧措辞。它们与另一处正在进行的文档改动同段，等那处提交后统一改成「管理员」。</li>
+    <li>没有用真实的非管理员账号在生产登录核对界面。权限判定由数据库级测试覆盖，线上只完成管理员身份冒烟。</li>
+    <li>发布方法要求的发布前后性能采样没有做。发布前没留样本，采集文件也不存在，只有发布后数据无法同比。</li>
+  </ul>
+
+  <div class="note">
+    需要留意的点：普通用户失去已授予的反馈管理入口是预期的产品行为。回滚版本可用时，旧数据里的权限键不会自动恢复，回滚后这些用户会重新获得入口，这是旧版本代码的读取行为。
+  </div>
+
+  <footer>
+    开发总结基于本次合并请求的实际改动、测试记录和线上核对结果整理。日期 2026-11-30。
+  </footer>
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
