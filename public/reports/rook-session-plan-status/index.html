@@ -399,36 +399,36 @@ footer {
       <h1>Rook Session 方案：目标、问题、进展与下一步</h1>
       <span class="pill-auto">auto-generated</span>
     </div>
-    <p class="subtitle">聚合 2026-11-25 至 2026-11-28 的 4 个 session · 代码基线 main <code>c57260d</code> · 线上状态截至 2026-11-28 17:35 北京时间</p>
+    <p class="subtitle">聚合 2026-11-25 至 2026-11-30 的工作 · 代码基线 main <code>238a0ee</code>（11-30 08:26，距 <code>c57260d</code> 208 个提交）· 线上最新已记录 Multica <code>05ebe98</code>（11-29）；11-30 起不再逐次写入 deployment.md，当前状态以 Caster 为准</p>
   </header>
 
   <div class="tldr" id="tldr">
     <div class="tldr-label">TL;DR</div>
-    <p>目标是让 Rook Chat 用原生 Runtime 驱动 Pi、Claude Code 和 Codex：一个 Session 一个常驻进程，压缩、skill、历史和子代理交给 Runtime 自己处理，Rook 只保留多用户这层（执行 UID、ClawSec 与 SSO、Queue、定时任务、智能体 owner）。方案共 7 步，前 3 步已合入 main 并部署到 Multica：Pi 冻结与恢复（<code>047e0f2</code>）、Claude Code 常驻 query（<code>c85b441</code>）、Codex 常驻 app-server（<code>fb5f77e</code>）。</p>
-    <p>线上验收中 Pi 和 Claude Code 通过，Codex 的两轮续聊、执行 UID 和文件写读也通过。但 Codex 出现 Stop 后同一 Session 下一轮卡在 <code>running</code>：根因是模型流没有空闲上限，默认 300 秒 × 5 次重试，最坏约 30 分钟，只受 60 分钟 Run 超时约束。修复分支 <code>release_fix/codex-stream-idle-20261128</code> 已有测试和修复两个提交，未合并。第 4–7 步（原生子代理、智能体跑 Claude Code/Codex、SSO 展示、Pi 子代理）未开始；真实双用户隔离未验收。</p>
+    <p>方案 7 步里，第 1–5 步已经落到 main：Pi、Claude Code、Codex 三种 Runtime 常驻，Codex 流空闲上限 <code>2965d11</code> 合入并线上验收，原生子代理 <code>f5dbb58</code> + 子 thread 单独计时 <code>41f2fa5</code> 合入并验收，智能体可选 Runtime、<code>tools</code> 为空不走 ClawSec、按预览开关准入。中断 Turn 的续跑也从「最多一次」推进到「连续 3 次、有未完成工具也续」，合并提交 <code>bc03d40</code>。</p>
+    <p>还剩两件事没做：第 6 步设置页显示智能体 SSO 状态，第 7 步 Pi 子代理 extension。另有三条分支未合入，其中两条和报告上一版的说法相反或重复：<code>idle-freeze</code> 要把「按个数回收空闲 worker」改回「空闲 30 分钟冻结」；<code>native-default-skill</code>（<code>f780d9e</code>）和本地 <code>057c530</code> 是同一个默认 skill 绑定的两套实现，需要二选一。</p>
   </div>
 
   <section>
     <div class="stats">
       <div class="stat mark-ok">
-        <div class="stat-num">3<span class="unit">个</span></div>
-        <div class="stat-label">Runtime 常驻已合入</div>
-        <div class="stat-note">Pi / Claude Code / Codex</div>
+        <div class="stat-num">5<span class="unit">/ 7 步</span></div>
+        <div class="stat-label">方案步骤已合入 main</div>
+        <div class="stat-note">第 1–5 步；第 5 步基本完成</div>
       </div>
       <div class="stat">
-        <div class="stat-num">5<span class="unit">个 MR</span></div>
-        <div class="stat-label">方案相关已合并</div>
-        <div class="stat-note">!225 !229 !232 !233 !236</div>
-      </div>
-      <div class="stat mark-warn">
-        <div class="stat-num">2<span class="unit">个提交</span></div>
-        <div class="stat-label">Codex 修复未合并</div>
-        <div class="stat-note">测试 + 120 秒流空闲上限</div>
+        <div class="stat-num">208<span class="unit">个提交</span></div>
+        <div class="stat-label">自上一版报告基线</div>
+        <div class="stat-note">c57260d → 238a0ee</div>
       </div>
       <div class="stat mark-danger">
-        <div class="stat-num">4<span class="unit">步</span></div>
-        <div class="stat-label">计划第 4–7 步未开始</div>
-        <div class="stat-note">子代理 / 智能体 / SSO / Pi 扩展</div>
+        <div class="stat-num">2<span class="unit">步</span></div>
+        <div class="stat-label">未开始</div>
+        <div class="stat-note">SSO 状态展示 · Pi 子代理</div>
+      </div>
+      <div class="stat mark-warn">
+        <div class="stat-num">3<span class="unit">条分支</span></div>
+        <div class="stat-label">待合入或待决策</div>
+        <div class="stat-note">idle-freeze · default-skill · steer</div>
       </div>
     </div>
   </section>
@@ -436,28 +436,29 @@ footer {
   <section id="goal">
     <h2>目标</h2>
     <hr class="rule">
-    <p class="lede">Rook 自己写什么、交给 Runtime 什么，以及多用户这层怎么落。</p>
+    <p class="lede">Rook 自己写什么、交给 Runtime 什么，以及多用户这层怎么落。目标没有变。</p>
 
     <ul class="points">
-      <li><strong>Runtime 驱动对齐 t3code 和 Orca。</strong>Pi 保持 persistent worker；Claude Code 每个 Session 一个常驻 <code>query()</code>；Codex 每个 Session 一个常驻 <code>app-server</code>。压缩、skill、历史和子代理都交给 Runtime 自己处理。</li>
-      <li><strong>Rook 只写多用户这一层。</strong>Session 的执行 UID 隔离、ClawSec 与用户 SSO 的绑定、Queue、定时任务、智能体的 <code>owner</code> 身份。这些是 t3code 和 Orca 都没有的。</li>
+      <li><strong>Runtime 驱动对齐 t3code 和 Orca。</strong>Pi 保持 persistent worker；Claude Code 每个 Session 一个常驻 <code>query()</code>；Codex 每个 Session 一个常驻 <code>app-server</code>。压缩、skill、历史、子代理都交给 Runtime 自己处理。</li>
+      <li><strong>Rook 只写多用户这一层。</strong>Session 的执行 UID 隔离、ClawSec 与用户 SSO 的绑定、Queue、定时任务、智能体的 <code>owner</code> 身份。</li>
       <li><strong>冻结与恢复的体验要和「进程还在」一致。</strong>空闲会话可以被回收，下一次发消息要能接上原生会话；不接上 MySQL 没保存的内容。</li>
-      <li><strong>顺序是 Pi 先做完、验收、合并，再做 Claude Code 和 Codex。</strong>用户 2026-11-27 明确了这个顺序，并要求先部署验证、验证通过再推进后续合入。</li>
-      <li><strong>不要限制活跃会话。</strong>通过扩容和冻结不活跃会话控制资源；活跃 Turn、待审批、后台任务或 Queue 有消息时不算空闲。</li>
+      <li><strong>中断的 Turn 要自己续上。</strong>不在工具结果未知时替用户继续；有未完成工具时续跑先要求模型核对副作用，最多连续 3 次，之后留给用户点「继续」。</li>
+      <li><strong>不要限制活跃会话。</strong>通过扩容和回收不活跃会话控制资源；活跃 Turn、待审批、后台任务或 Queue 有消息时不算空闲。</li>
     </ul>
 
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>能力</th><th>t3code / Orca 的做法</th><th>Rook 目标</th></tr>
+          <tr><th>能力</th><th>t3code / Orca 的做法</th><th>Rook 现状</th></tr>
         </thead>
         <tbody>
-          <tr><td>Pi 驱动</td><td><code>pi --mode rpc</code>，<code>switch_session</code> 恢复</td><td>保持每个 Session 一个 persistent worker（已实现）</td></tr>
-          <tr><td>Claude Code 驱动</td><td>Agent SDK <code>query</code> 跨 Turn 常驻</td><td>每个 Session 一个常驻 query（已实现）</td></tr>
-          <tr><td>Codex 驱动</td><td>每个 <code>CODEX_HOME</code> 共享 app-server</td><td>每个 Session 一个 app-server（已实现；每用户一个记为 TODO）</td></tr>
+          <tr><td>Pi 驱动</td><td><code>pi --mode rpc</code>，<code>switch_session</code> 恢复</td><td>每 Session 一个 persistent worker，已合入</td></tr>
+          <tr><td>Claude Code 驱动</td><td>Agent SDK <code>query</code> 跨 Turn 常驻</td><td>每 Session 一个常驻 query，已合入</td></tr>
+          <tr><td>Codex 驱动</td><td>每个 <code>CODEX_HOME</code> 共享 app-server</td><td>每 Session 一个 app-server，已合入；每用户一个记为 TODO</td></tr>
           <tr><td>服务重启</td><td>SQLite resume cursor 或 <code>session/load</code></td><td>MySQL checkpoint + 各 Runtime 原生 resume</td></tr>
-          <tr><td>子代理</td><td>Codex 子 thread 单独跟踪，Stop 能停到子 thread</td><td>打开原生子代理，事件归到父 Turn（未开始）</td></tr>
-          <tr><td>多智能体</td><td>委派结果回到父 thread</td><td>三个 Runtime 都能当智能体运行（未开始）</td></tr>
+          <tr><td>子代理</td><td>Codex 子 thread 单独跟踪，Stop 能停到子 thread</td><td>Codex 和 Claude Code 已合入；Pi 未做</td></tr>
+          <tr><td>中途插话（steer）</td><td>Turn 运行中注入用户消息</td><td>分支 <code>native-steer-20261130</code> 已实现，未合入</td></tr>
+          <tr><td>中断续跑</td><td>自动重发，限次</td><td>连续 3 次，已合入并验收</td></tr>
           <tr><td>多用户 / 定时任务</td><td>都不支持</td><td>执行 UID + 用户 SSO；定时任务每小时验证创建者 SSO</td></tr>
         </tbody>
       </table>
@@ -467,7 +468,7 @@ footer {
   <section id="problems">
     <h2>问题</h2>
     <hr class="rule">
-    <p class="lede">这段时间实际撞到的问题，按发现顺序。每条都带证据和当前状态。</p>
+    <p class="lede">按发现顺序。每条带证据和当前状态；上一版报告后新增的用「新」标出。</p>
 
     <div class="table-wrap">
       <table>
@@ -479,19 +480,19 @@ footer {
             <td class="num">1</td>
             <td>Pi Stop 落在原生绑定完成前，下一轮报 <code>native_context_changed</code></td>
             <td><code>047e0f2</code> 线上验收 B6，stopped 后 0.2 秒内发下一轮，两次复现</td>
-            <td><code>f65a7dd</code>：在 SQL 从未绑定且本轮未回绑时丢弃本地 context 并停 worker；合入 <code>5187486</code></td>
+            <td><code>f65a7dd</code>：未绑定且本轮未回绑时丢弃本地 context 并停 worker；合入 <code>5187486</code></td>
             <td><span class="tag ok">已修复</span></td>
           </tr>
           <tr>
             <td class="num">2</td>
             <td>Claude Code 每个 Turn 起一个进程，跨 Turn 不能复用</td>
-            <td>代码对照；常驻测试断言第二轮复用同一 pid，首跑起了 2 个进程</td>
+            <td>常驻测试断言第二轮复用同一 pid，首跑起了 2 个进程</td>
             <td><code>c85b441</code>：常驻 <code>query()</code>、按内容计算复用 key、supervisor 接受新 pid</td>
             <td><span class="tag ok">已合入</span></td>
           </tr>
           <tr>
             <td class="num">3</td>
-            <td>Codex 每个 Turn 起一个 app-server；<code>read-only</code> sandbox 在容器里报 <code>bwrap: pivot_root</code> 起不来</td>
+            <td>Codex 每个 Turn 起一个 app-server；<code>read-only</code> sandbox 在容器里报 <code>bwrap: pivot_root</code></td>
             <td>本地真实 Codex 0.169.0 测试；<code>RUNTIME_CONTRACTS.md</code></td>
             <td><code>fb5f77e</code>：每 Session 常驻 app-server，Chat Run 改 <code>danger-full-access</code>；定时 Run 保持 <code>read-only</code></td>
             <td><span class="tag ok">已合入</span></td>
@@ -499,30 +500,51 @@ footer {
           <tr>
             <td class="num">4</td>
             <td>Codex Turn 卡在 <code>running</code>：模型流卡住时没有空闲上限</td>
-            <td>线上失败 Session <code>21080ff8</code>（4 分钟无输出）；本地探针默认 300.4 秒报 idle、5 次重试；只受 60 分钟 <code>RUNTIME_RUN_TIMEOUT_MS</code> 约束</td>
-            <td>修复分支：<code>stream_idle_timeout_ms=120000</code>，保留 Codex 原生重试次数；测试先行动 <code>b9fb953</code>，修复 <code>5ee7fd6</code></td>
-            <td><span class="tag warn">未合并</span></td>
+            <td>默认每次尝试等 300 秒、共 6 次，最坏约 30 分钟，只受 60 分钟 Run 超时约束</td>
+            <td><code>2965d11</code>：<code>stream_idle_timeout_ms=120000</code>，保留原生重试次数；合入 <code>79826bc</code>，线上验收记录 <code>c358d4c</code></td>
+            <td><span class="tag ok">已修复并验收</span></td>
           </tr>
           <tr>
             <td class="num">5</td>
             <td>两个 session 同时发布同一个应用，互相覆盖验收窗口</td>
-            <td>发布单 <code>3058332</code> 完成后 33 秒，另一个 session 发起 <code>3058352</code>（<code>c57260d</code>），Pod 被替换，B 组验收中断</td>
-            <td>改在 <code>c57260d</code> 上重跑 B、B2、C；没有碰对方的发布单</td>
-            <td><span class="tag accent">进行中</span></td>
+            <td>发布单 <code>3058332</code> 完成后 33 秒，<code>3058352</code> 替换 Pod，B 组验收中断</td>
+            <td>改为逐个发布、发布前跨会话确认；本轮 !200 等发布也按此排队</td>
+            <td><span class="tag ok">已处理</span></td>
           </tr>
           <tr>
             <td class="num">6</td>
-            <td>非 Pi Runtime 的默认 skill 绑定在 rebase 时丢失</td>
-            <td><code>92f36cd</code> 的 <code>bind</code> 默认选择被 main 的 <code>systemSkillRoot</code> 取代；main 上非 Pi 未选 skill 时仍返回空</td>
-            <td>在 <code>/code/b/rook</code> 重写 44 行（<code>skills.ts</code>、<code>skill-installation.ts</code>、<code>session-skills.ts</code>、测试）；<code>npm test</code> 361 pass / 0 fail / 163 skip</td>
-            <td><span class="tag warn">未提交</span></td>
+            <td>子代理首次模型请求 10.5 分钟没有响应：父 Turn 的 <code>wait_agent</code> 每次重置共用静默计时</td>
+            <td>Multica <code>f5dbb58</code> 线上实测，见 deployment.md「Multica 41f2fa5」</td>
+            <td><code>41f2fa5</code>：按子 thread 单独计时；合入 <code>ba52eef</code>，验收记录 <code>79d0b91</code></td>
+            <td><span class="tag ok">已修复</span></td>
           </tr>
           <tr>
             <td class="num">7</td>
-            <td>已删除 Session 的 worker 和 app-server 没有退出</td>
-            <td><code>codex-stop-hang.todo.md</code> 后续事项</td>
-            <td>记为 TODO，未修</td>
-            <td><span class="tag neutral">未修</span></td>
+            <td>中断的 Turn 等用户点「继续」；工具未完成时直接放弃</td>
+            <td>线上中断后停在 paused，用户需要手动继续</td>
+            <td><code>a3db322</code> checkpoint 保存后自动续跑一次；<code>f9aefe2</code> 有未完成工具也续、连续最多 3 次；<code>81e51ca</code> 续跑提示引用原任务；验收 <code>fe7cf81</code></td>
+            <td><span class="tag ok">已合入并验收</span></td>
+          </tr>
+          <tr>
+            <td class="num">8</td>
+            <td><span class="tag accent">新</span> 默认 skill 绑定有两套实现：<code>f780d9e</code>（远程分支）和本地 <code>057c530</code></td>
+            <td>两者都改 <code>src/skills.ts</code> 的 <code>bind</code>，都未合入 main；<code>f780d9e</code> 还改了 <code>claude-code.ts</code> 与 <code>skill-links.ts</code></td>
+            <td>未决定；合并前需二选一，避免重复实现</td>
+            <td><span class="tag warn">待决策</span></td>
+          </tr>
+          <tr>
+            <td class="num">9</td>
+            <td><span class="tag accent">新</span> 空闲回收方向反复：main 按个数回收，<code>idle-freeze</code> 分支要改回 30 分钟冻结</td>
+            <td>main 用 <code>ROOK_CHAT_MAX_IDLE_WORKERS</code>（默认 4）；<code>f24bb9e</code> 改为 <code>ROOK_CHAT_IDLE_FREEZE_MINUTES</code>（默认 30）</td>
+            <td>未决定；两份文档同时存在时以 main 为准，选定后同步 README/CONTEXT/SESSION_ARCHITECTURE</td>
+            <td><span class="tag warn">待决策</span></td>
+          </tr>
+          <tr>
+            <td class="num">10</td>
+            <td>已归档和已删除 Session 的常驻进程不退出</td>
+            <td><code>codex-stop-hang.todo.md</code>；<code>b6184c7</code> 只处理归档</td>
+            <td><code>b6184c7</code> 未合入 main；删除场景仍未处理</td>
+            <td><span class="tag neutral">未合入</span></td>
           </tr>
         </tbody>
       </table>
@@ -530,20 +552,20 @@ footer {
 
     <div class="callout warn">
       <div class="callout-title">测试与文档的已知偏差</div>
-      <p><code>tests/kanban.test.ts:239</code> 的 manager/admin 并发断言有竞态，main 上同样失败，单独重跑通过。<code>tests/pi-lease-cluster.test.ts</code> 在机器负载 80 以上时 55 秒超时，空载 137 秒通过。两者都不是产品缺陷，但会污染「全量测试失败」的判断。</p>
+      <p><code>tests/kanban.test.ts:239</code> 的 manager/admin 并发断言有竞态，单独重跑通过。<code>tests/pi-lease-cluster.test.ts</code> 在机器负载高时超时。两者都不是产品缺陷，但会污染「全量测试失败」的判断。</p>
     </div>
   </section>
 
   <section id="solution">
     <h2>方案</h2>
     <hr class="rule">
-    <p class="lede">三个 Runtime 共用一套常驻、冻结、恢复和工具边界。下面是已经落到代码里的部分。</p>
+    <p class="lede">三个 Runtime 共用一套常驻、恢复和工具边界。下面是已经落到代码里的部分，以及仍在分支上的两个方向。</p>
 
     <h3>常驻进程与复用</h3>
     <ul class="points">
       <li><strong>一个 Session 一个进程。</strong>Pi 是 persistent worker；Claude Code 持有一个 <code>query()</code>，后续消息走 streaming input；Codex 持有一个 <code>codex app-server --stdio</code> 和一个原生 thread，每个 Turn 调一次 <code>turn/start</code>。</li>
-      <li><strong>复用 key 按内容算，不按 Run 算。</strong>model、effort、token hash、skill 名加 sha256、系统 skill 根目录、定时 MCP 授权工具名。不含 runId、快照路径、socket 目录和 <code>CODEX_HOME</code>。key 变了就换进程，并用原生 <code>resume</code> 接上。</li>
-      <li><strong>supervisor 接受新的 pid。</strong>常驻进程一生中可能换 pid，旧的退出后新的要能被接管；<code>clean &lt;pid&gt;</code> 只清豁免，不杀进程。</li>
+      <li><strong>复用 key 按内容算，不按 Run 算。</strong>model、effort、token hash、skill 名加 sha256、系统 skill 根目录、定时 MCP 授权工具名。key 变了就换进程，并用原生 <code>resume</code> 接上。</li>
+      <li><strong>supervisor 接受新的 pid。</strong>常驻进程一生中可能换 pid，旧进程退出后新的要能被接管。</li>
     </ul>
 
     <h3>冻结与恢复</h3>
@@ -564,7 +586,7 @@ footer {
           <text x="290" y="66" text-anchor="middle" class="diagram-sub">ROOK_CHAT_MAX_IDLE_WORKERS</text>
           <line x1="374" y1="53" x2="406" y2="53" stroke="var(--line)" stroke-width="1.5" marker-end="url(#arrow)"/>
           <rect x="412" y="26" width="152" height="54" rx="10" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/>
-          <text x="488" y="49" text-anchor="middle" class="diagram-label">冻结进程</text>
+          <text x="488" y="49" text-anchor="middle" class="diagram-label">停掉进程</text>
           <text x="488" y="66" text-anchor="middle" class="diagram-sub">保留本地会话文件</text>
           <line x1="564" y1="53" x2="596" y2="53" stroke="var(--line)" stroke-width="1.5" marker-end="url(#arrow)"/>
           <rect x="602" y="26" width="102" height="54" rx="10" fill="var(--accent-tint)" stroke="var(--accent)" stroke-width="1.5"/>
@@ -585,26 +607,35 @@ footer {
           <text x="116" y="158" text-anchor="middle" class="diagram-sub">Pi 文件 · Claude resume · Codex thread/resume</text>
         </svg>
       </div>
-      <figcaption>冻结只停进程、保留本地文件；恢复先对齐 checkpoint，再由各 Runtime 原生 resume。</figcaption>
+      <figcaption>main 现在按空闲 worker 个数回收；冻结分支要改成按空闲时长，恢复路径不变。</figcaption>
     </figure>
 
     <ul class="points">
-      <li><strong>失败的 Turn 删除本地文件。</strong>保存失败的 Run 不留给下一个 worker；下一轮从 MySQL 恢复，不会接上没保存的内容。</li>
-      <li><strong>Stop 和失败都关掉常驻进程。</strong>Claude Code 调 <code>interrupt()</code>，Codex 发 <code>turn/interrupt</code>；1 秒内没结束就关进程。下一轮从 MySQL 恢复，不接被停掉那一轮的内容。</li>
-      <li><strong>冻结不设 30 分钟计时器。</strong>实现上只在空闲 worker 超过 <code>ROOK_CHAT_MAX_IDLE_WORKERS</code>（默认 4）时踢走最早空闲的那个。方案文档第 3.1 节仍写着「空闲 30 分钟冻结」，与代码不一致，需要改文档。</li>
+      <li><strong>main 现状：按个数回收。</strong>空闲 worker 超过 <code>ROOK_CHAT_MAX_IDLE_WORKERS</code>（默认 4）时停掉最早空闲的那个，保留本地会话文件。</li>
+      <li><strong>待决分支：按时间冻结。</strong><code>release_fix/idle-freeze-20261130</code> 的 <code>f24bb9e</code> 改为空闲满 <code>ROOK_CHAT_IDLE_FREEZE_MINUTES</code>（默认 30）就停掉，不再按个数回收。两条路都保留本地文件和 MySQL 比对，只是触发条件不同。</li>
+      <li><strong>失败的 Turn 删除本地文件。</strong>保存失败的 Run 不留给下一个 worker；下一轮从 MySQL 恢复。</li>
+      <li><strong>Stop 和失败都关掉常驻进程。</strong>Claude Code 调 <code>interrupt()</code>，Codex 发 <code>turn/interrupt</code>；1 秒内没结束就关进程。下一轮从 MySQL 恢复。</li>
+    </ul>
+
+    <h3>原生子代理</h3>
+    <ul class="points">
+      <li><strong>Codex 和 Claude Code 默认打开原生子代理。</strong><code>f5dbb58</code> 放开 Codex 的 <code>agents.enabled</code> / <code>multi_agent_v2</code>，Claude Code 的 Task 事件归到父 Turn。</li>
+      <li><strong>静默计时按 thread 算。</strong><code>41f2fa5</code> 让父 Turn 的 <code>wait_agent</code> 不再重置子 thread 的计时；子代理 10 分钟无响应不会再拖住整个 Turn。</li>
+      <li><strong>Pi 子代理没有做。</strong>方案第 7 步，等 extension 方案。</li>
+    </ul>
+
+    <h3>中断 Turn 的续跑</h3>
+    <ul class="points">
+      <li><strong>最多连续自动处理 3 次。</strong>checkpoint 保存了用户 prompt 后，中断的 Turn 自动续跑；续跑消息 <code>request_id</code> 由 <code>chat-continue:</code> / <code>chat-resend:</code> 加 runId 确定性生成，带 <code>attempt</code> 计数，第三次再断就留给用户点「继续」。</li>
+      <li><strong>有未完成的工具也续跑，但先核对副作用。</strong><code>f9aefe2</code> 取消了「工具 pending 就不续」的限制；续跑提示要求模型先核对工具是否已经生效。</li>
+      <li><strong>不走续跑的路径。</strong>用户 Stop、<code>native_model_timeout</code>、自动化投递、Kanban 审查和机器人会话按各自的规则处理。</li>
     </ul>
 
     <h3>工具边界</h3>
     <ul class="points">
-      <li><strong>三个 Runtime 用同一条边界：执行 UID。</strong>Chat Run 放开全部工具：Pi 传 <code>tools: 'all'</code>，Claude Code 用 <code>bypassPermissions</code> 加 <code>allowDangerouslySkipPermissions</code>，Codex 用 <code>danger-full-access</code>。</li>
-      <li><strong>定时 Run 保持受限。</strong>带 <code>runContext</code> 的 Run 保持 <code>read-only</code> 或原来的工具限制，看不到 Bash。</li>
-      <li><strong>Claude Code 在 root 下拒绝 <code>bypassPermissions</code>。</strong>这是实测；生产 Run 用非 root 执行 UID，所以不受影响。两个直接以 root 调用的测试改成 <code>restrictedTools</code>。</li>
-    </ul>
-
-    <h3>Codex 流空闲上限（修复分支）</h3>
-    <ul class="points">
-      <li><strong>Provider 配置加 <code>stream_idle_timeout_ms=120000</code>。</strong>模型流 120 秒没有数据时 Codex 自己重试，重试用尽后 Turn 失败。保留 Codex 原生 5 次重试，最坏约 12 分钟；Pi 是 120 秒 × 3 次，最坏约 8 分钟；Codex 默认是 300 秒 × 5 次，最坏约 30 分钟。</li>
-      <li><strong>没有扩大事件映射。</strong>Codex 的工具步骤和流式文本事件沿用原有行为；<code>error</code> 的 <code>willRetry</code> 映射成前端重连提示仍是 TODO。</li>
+      <li><strong>三个 Runtime 用同一条边界：执行 UID。</strong>Chat Run 放开全部工具：Pi 传 <code>tools: 'all'</code>，Claude Code 用 <code>bypassPermissions</code>，Codex 用 <code>danger-full-access</code>。</li>
+      <li><strong>定时 Run 保持受限。</strong>带 <code>runContext</code> 的 Run 保持 <code>read-only</code> 或原来的工具限制。</li>
+      <li><strong>智能体的 <code>tools</code> 为空时不走 ClawSec（<code>55296b9</code>）。</strong>智能体只能选已开放的 Runtime（<code>8f69842</code>，按预览开关准入）。</li>
     </ul>
   </section>
 
@@ -623,55 +654,55 @@ footer {
             <td class="num">1</td>
             <td>Pi 冻结与恢复</td>
             <td><span class="tag ok">已合入</span> <code>047e0f2</code></td>
-            <td>B1–B5 通过；B6（Stop 时序）先失败，修复 <code>f65a7dd</code> 随 <code>5b98beb</code> 上线，修复后的 B6 没有专门线上复测</td>
+            <td>B1–B5 通过；B6（Stop 时序）由 <code>f65a7dd</code> 修复，随 <code>5b98beb</code> 上线</td>
           </tr>
           <tr>
             <td class="num">2</td>
             <td>Claude Code 常驻 query</td>
             <td><span class="tag ok">已合入</span> <code>c85b441</code></td>
-            <td>两轮续聊同一 <code>nativeSessionId</code>、身份提示、<code>assistant_started</code> 通过；Stop、跨 worker 恢复、常驻 pid 未核对</td>
+            <td>两轮续聊同一 <code>nativeSessionId</code>、身份提示、<code>assistant_started</code> 通过</td>
           </tr>
           <tr>
             <td class="num">3</td>
             <td>Codex 常驻 app-server</td>
-            <td><span class="tag ok">已合入</span> <code>fb5f77e</code></td>
-            <td>两轮同一 thread、<code>id -u</code> 为 100005、写读文件成功；Stop 后下一轮卡住，修复未合并</td>
+            <td><span class="tag ok">已合入</span> <code>fb5f77e</code>；流空闲上限 <code>2965d11</code></td>
+            <td>两轮同一 thread、<code>id -u</code> 100005、写读文件通过；流空闲修复线上验收 <code>c358d4c</code></td>
           </tr>
           <tr>
             <td class="num">3.5</td>
             <td>Runtime 工具重排：共享 Rook prompt、Turn 开始事件</td>
             <td><span class="tag ok">已合入</span> <code>549b810</code></td>
-            <td>Claude Code 和 Codex 的 <code>assistant_started</code> 为 <code>native-response</code>；「你是谁」按 Rook 回答</td>
+            <td><code>assistant_started</code> 为 <code>native-response</code>；「你是谁」按 Rook 回答</td>
           </tr>
           <tr>
             <td class="num">4</td>
-            <td>打开原生子代理，事件归到父 Turn，Stop 停到子 thread</td>
-            <td><span class="tag neutral">未开始</span></td>
-            <td>动手前要先探测：子 thread 的 rollout 不在父 thread 的 MySQL checkpoint 里，进程被踢走后能否恢复</td>
+            <td>原生子代理：Codex 与 Claude Code，事件归父 Turn，按 thread 计时</td>
+            <td><span class="tag ok">已合入</span> <code>f5dbb58</code>、<code>41f2fa5</code>（<code>ba52eef</code>）</td>
+            <td>Multica <code>41f2fa5</code> 验收，记录 <code>79d0b91</code>；首个 10 分钟挂起已修复</td>
           </tr>
           <tr>
             <td class="num">5</td>
-            <td>智能体扩展到 Claude Code 和 Codex；<code>tools</code> 白名单在执行边界生效</td>
-            <td><span class="tag neutral">未开始</span></td>
-            <td>当前智能体只接通 Pi；<code>tools</code> 只保存和校验，不强制</td>
+            <td>智能体扩展到 Claude Code 和 Codex；<code>tools</code> 白名单、Runtime 准入</td>
+            <td><span class="tag ok">基本完成</span> <code>55296b9</code>、<code>8f69842</code>、<code>d88a89c</code>、<code>6c91121</code></td>
+            <td>智能体可跑三种 Runtime；<code>tools</code> 为空不走 ClawSec；按预览开关限制可选 Runtime</td>
           </tr>
           <tr>
             <td class="num">6</td>
             <td>设置页显示智能体 SSO 状态和最近验证时间</td>
             <td><span class="tag neutral">未开始</span></td>
-            <td><code>probeOwners</code> 每小时验证已实现，页面未做</td>
+            <td><code>web</code> 中没有 SSO 状态的代码；<code>probeOwners</code> 每小时验证已实现</td>
           </tr>
           <tr>
             <td class="num">7</td>
             <td>Pi 子代理 extension</td>
             <td><span class="tag neutral">未开始</span></td>
-            <td>参考 dsh-subagent，放在 Codex 和 Claude Code 之后</td>
+            <td>Pi runtime 中没有 subagent 代码</td>
           </tr>
           <tr>
             <td class="num">—</td>
-            <td>中断 Turn 自动续上（3 次重发 / 续跑提示）</td>
-            <td><span class="tag warn">规则已定</span></td>
-            <td>用户 2026-11-27 已决定，代码未实现</td>
+            <td>中断 Turn 自动续跑（连续 3 次，含待完成工具）</td>
+            <td><span class="tag ok">已合入</span> <code>a3db322</code>、<code>f9aefe2</code>、<code>81e51ca</code></td>
+            <td>Multica <code>81e51ca</code> 验收，记录 <code>fe7cf81</code></td>
           </tr>
           <tr>
             <td class="num">—</td>
@@ -684,91 +715,89 @@ footer {
     </div>
 
     <div class="callout">
-      <div class="callout-title">当前线上版本</div>
-      <p>Multica 生产已发 <code>5b98beb</code>（Caster 发布单 <code>3058316</code>，16:32–16:43:57 滚动完成）。随后另一个 session 发布 <code>c57260d</code>（发布单 <code>3058352</code>），Pod 被替换，<code>5b98beb</code> 的 B 组验收中断，现在在 <code>c57260d</code> 上重跑。</p>
+      <div class="callout-title">线上版本</div>
+      <p>deployment.md 记录的最新 Multica 版本是 <code>05ebe98</code>（11-29，Pi 1.7.0 跨实例恢复验收）。11-30 起发布记录改为 <code>npm run release:record</code> 导出，不再逐次写进 deployment.md，所以线上以 Caster 和 Casteron 查询为准。</p>
     </div>
   </section>
 
   <section id="merged">
     <h2>已合入</h2>
     <hr class="rule">
-    <p class="lede">以 main <code>c57260d</code> 为基线，逐个核对过祖先关系。</p>
+    <p class="lede">以 main <code>238a0ee</code> 为基线，逐个核对过祖先关系。</p>
 
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>MR</th><th>合并提交</th><th>内容</th><th>线上</th></tr>
+          <tr><th>主题</th><th>合并提交</th><th>关键提交</th><th>状态</th></tr>
         </thead>
         <tbody>
-          <tr><td>!225</td><td><code>047e0f2</code></td><td>Pi Session 被踢走后恢复；本地文件与 MySQL head 比对；引入 Claude Agent SDK 依赖</td><td><span class="tag ok">已发</span></td></tr>
-          <tr><td>!229</td><td><code>c85b441</code></td><td>Claude Code 每个 Session 一个常驻 <code>query()</code>；工具放开为 <code>bypassPermissions</code></td><td><span class="tag ok">已发</span></td></tr>
-          <tr><td>!232</td><td><code>fb5f77e</code></td><td>Codex 每个 Session 一个常驻 app-server；Chat Run 改 <code>danger-full-access</code></td><td><span class="tag ok">已发</span></td></tr>
-          <tr><td>!233</td><td><code>549b810</code></td><td>Rook prompt 共享给 Claude Code 和 Codex；Turn 开始事件；配套测试</td><td><span class="tag ok">已发</span></td></tr>
-          <tr><td>!236</td><td><code>5b98beb</code></td><td><code>release:record</code> 对 retag 版本用 <code>--commit</code> 传源码提交</td><td><span class="tag ok">已发</span></td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <h3>同批合入、但不属于这份方案</h3>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>MR</th><th>合并提交</th><th>内容</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>!227</td><td><code>5187486</code></td><td>Chat 修复：Stop 时序 <code>f65a7dd</code>、首条消息不排队、排队气泡、Markdown 表格和链接</td></tr>
-          <tr><td>!237</td><td><code>c57260d</code></td><td>自动化定时器健康与漏投补发（backport）</td></tr>
-          <tr><td>!211</td><td><code>0cc8d8d</code></td><td>Run 上限：activeRuns 20，Chat 每人 5，自动化每人 10，管理员不限</td></tr>
+          <tr><td>Pi 冻结与恢复</td><td><code>047e0f2</code></td><td><code>7019f0f</code></td><td><span class="tag ok">已上线</span></td></tr>
+          <tr><td>Claude Code 常驻 query</td><td><code>c85b441</code></td><td><code>9ec8f82</code></td><td><span class="tag ok">已上线</span></td></tr>
+          <tr><td>Codex 常驻 app-server</td><td><code>fb5f77e</code></td><td>—</td><td><span class="tag ok">已上线</span></td></tr>
+          <tr><td>共享 Rook prompt、Turn 开始事件</td><td><code>549b810</code></td><td><code>54496a7</code>、<code>3417f0d</code></td><td><span class="tag ok">已上线</span></td></tr>
+          <tr><td>Codex 流空闲上限</td><td><code>79826bc</code></td><td><code>2965d11</code>、<code>b9fb953</code>、<code>6122e7a</code></td><td><span class="tag ok">已验收</span></td></tr>
+          <tr><td>原生子代理（Codex + CC）</td><td><code>ba52eef</code></td><td><code>f5dbb58</code>、<code>41f2fa5</code></td><td><span class="tag ok">已验收</span></td></tr>
+          <tr><td>中断 Turn 续跑</td><td><code>bc03d40</code></td><td><code>a3db322</code>、<code>9e61a78</code>、<code>81e51ca</code>、<code>11fed16</code></td><td><span class="tag ok">已验收</span></td></tr>
+          <tr><td>续跑扩展到连续 3 次、含待完成工具</td><td><code>6b688d4</code></td><td><code>f9aefe2</code></td><td><span class="tag ok">已合入</span></td></tr>
+          <tr><td>智能体 Runtime 与 tools</td><td><code>8d6fe8d</code>、<code>34b60c6</code></td><td><code>55296b9</code>、<code>8f69842</code>、<code>d88a89c</code>、<code>d59676f</code>、<code>765b93b</code></td><td><span class="tag ok">已合入</span></td></tr>
+          <tr><td>Runtime 就绪与放开</td><td><code>311e568</code></td><td><code>13471b1</code>、<code>5814840</code>、<code>25b2d4f</code></td><td><span class="tag ok">已合入</span></td></tr>
+          <tr><td>Pi 1.7 与跨实例恢复</td><td><code>c2bfc60</code></td><td><code>25b2d4f</code>、<code>71491b8</code></td><td><span class="tag ok">已验收</span></td></tr>
+          <tr><td>Chat 链路去固定上限</td><td><code>e178652</code>、<code>2376092</code></td><td><code>be9722a</code>、<code>3c31244</code></td><td><span class="tag ok">已合入</span></td></tr>
+          <tr><td>其他</td><td>—</td><td><code>713f50f</code>（Claude 限额文案）、<code>2dacc3e</code>（原生附件）、<code>3c31d64</code>（租约日志）、<code>95ad9b5</code>（架构文档）</td><td><span class="tag ok">已合入</span></td></tr>
         </tbody>
       </table>
     </div>
 
     <h3>未合入</h3>
-    <ul class="points">
-      <li><strong><code>release_fix/codex-stream-idle-20261128</code>：2 个提交，本地，未推送。</strong><code>b9fb953</code> 先加失败测试，<code>5ee7fd6</code> 加 120 秒流空闲上限。</li>
-      <li><strong><code>release_fix/agents-primary-nav-20261127</code>：未合入 main。</strong>智能体管理和 Kanban Rook Review 的先行验证分支，<code>bfddf16</code> 不在 main 历史里。</li>
-      <li><strong><code>/code/b/rook</code> 工作区的默认 skill 绑定：44 行未提交。</strong>文件是 <code>DESIGN.md</code>、<code>src/skills.ts</code>、<code>src/skill-installation.ts</code>、<code>src/chat/session-skills.ts</code>、<code>tests/skills.test.ts</code>。</li>
-    </ul>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>分支 / 提交</th><th>内容</th><th>状态</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>native-default-skill-20261130</code> <code>f780d9e</code></td><td>Claude Code / Codex 默认绑定 <code>magpie-mode</code>，同时保留用户目录里的其他 skill</td><td><span class="tag warn">与本地 <code>057c530</code> 重复，二选一</span></td></tr>
+          <tr><td><code>runtime-tools-20261126</code> <code>057c530</code></td><td>本地的默认 skill 绑定（45 行），已 rebase 到 <code>bc03d40</code>；远程同名分支仍停在旧提交 <code>c9b5286</code></td><td><span class="tag warn">未推送</span></td></tr>
+          <tr><td><code>idle-freeze-20261130</code> <code>f24bb9e</code></td><td>空闲满 30 分钟冻结，取代按个数回收</td><td><span class="tag warn">方向待定</span></td></tr>
+          <tr><td><code>native-steer-20261130</code> <code>f1bfc2d</code> 等</td><td>Claude Code / Codex Turn 运行中接受 steer，走 Pi 的控制链</td><td><span class="tag accent">新，未合入</span></td></tr>
+          <tr><td><code>shutdown-grace</code> <code>b6184c7</code></td><td>归档 Session 时停掉常驻进程</td><td><span class="tag neutral">未合入</span></td></tr>
+          <tr><td><code>turn-context-in-user-message-20261130</code></td><td>Turn 上下文放进用户消息</td><td><span class="tag neutral">未合入</span></td></tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 
   <section id="next">
     <h2>下一步</h2>
     <hr class="rule">
-    <p class="lede">按顺序推进；第 1–3 项是当前工作的收尾。</p>
+    <p class="lede">前两项是决策，先定方向再写代码；其余按方案顺序推进。</p>
 
     <ol class="points" style="list-style:none;counter-reset:none">
-      <li><strong>合并 Codex 流空闲修复。</strong>跑 <code>tests/codex-app-server.test.ts</code>（真实 Codex 0.169.0 + MySQL）和全量测试，<code>npm run check</code>，推送并开 MR；上线后按同一场景复测「模型流卡住 → 约 12 分钟内失败」。</li>
-      <li><strong>在 <code>c57260d</code> 上重跑验收。</strong>按 <code>deploy-verify-549b810.md</code> 的 B、B2、C 三组：Codex 两轮续聊、Stop、定时只读 sandbox；Claude Code 和 Pi 回归。两个 session 不要同时发同一个应用。</li>
-      <li><strong>提交默认 skill 绑定。</strong>在 <code>/code/b/rook</code> 的 <code>release_fix/runtime-tools-20261126</code> 上提交这 44 行，rebase 到 main，跑 <code>npm run check</code>、<code>npm test</code>、<code>npm run build</code>，开 MR。</li>
-      <li><strong>第 4 步：原生子代理。</strong>先写探测确认子 thread 的 rollout 是否需要进 checkpoint；然后 Codex 去掉 <code>agents.enabled=false</code> 和 <code>features.multi_agent_v2=false</code>，把 <code>collabAgentToolCall</code> 的 <code>receiverThreadIds</code> 记到父 Turn，Stop 时对子 thread 发 <code>turn/interrupt</code>；Claude Code 的 Task 事件归到父 Turn。</li>
-      <li><strong>第 5–7 步。</strong>智能体扩展到 Claude Code/Codex 并在执行边界强制 <code>tools</code> 白名单；设置页显示智能体 SSO 状态；Pi 子代理 extension。</li>
-      <li><strong>横切收尾。</strong>中断 Turn 自动续上（3 次重发 / 续跑提示）；真实双用户隔离验收；Codex <code>willRetry</code> 映射为前端重连提示；已删除 Session 的 worker 和 app-server 退出；<code>deployment.md</code> 补 <code>5b98beb</code> 记录（分支 <code>release_fix/release-record-5b98beb-20261128</code> 本地未推送）；删除测试 Session <code>2d8c9384</code>。</li>
+      <li><strong>决定默认 skill 用哪套。</strong>对比 <code>f780d9e</code> 与 <code>057c530</code>：前者多改了 <code>claude-code.ts</code> 和 <code>skill-links.ts</code>，能保留用户目录的其他 skill；后者带 <code>managedCli !== false</code> 判断。选定后删掉另一套，推送并开 MR。</li>
+      <li><strong>决定空闲回收方向。</strong>main 按个数（<code>ROOK_CHAT_MAX_IDLE_WORKERS</code>）还是分支的按时间（<code>ROOK_CHAT_IDLE_FREEZE_MINUTES</code>）。选定后合入对应实现，并同步 README、CONTEXT、SESSION_ARCHITECTURE。</li>
+      <li><strong>合入 steer。</strong>Claude Code / Codex 的中途插话走 Pi 控制链，需要补线上验收：Turn 运行中插话、Stop 后插话、插话与续跑的交互。</li>
+      <li><strong>第 6 步：设置页显示智能体 SSO 状态。</strong>接 <code>probeOwners</code> 的结果，显示状态和最近验证时间。</li>
+      <li><strong>第 7 步：Pi 子代理 extension。</strong>参考 dsh-subagent，先写探测确认 Pi 子代理的 context 是否需要进 checkpoint。</li>
+      <li><strong>收尾。</strong>合入 <code>b6184c7</code>（归档停进程）并补删除场景；真实双用户隔离验收；<code>deployment.md</code> 的发布记录方式已切换为 <code>release:record</code>，确认后续版本按新方式记录。</li>
     </ol>
 
     <div class="callout warn">
-      <div class="callout-title">需要你决定或注意</div>
-      <p><strong>并发发布规则。</strong>同一时间只让一个 session 发 Multica；验收窗口被覆盖会直接打断结论。<strong>双用户隔离。</strong>工具权限放开后，执行 UID 是唯一边界，开放普通用户前必须实测。<strong>冻结文档。</strong>方案文档第 3.1 节仍写「空闲 30 分钟冻结」，代码已改成按预算踢走；需要同步文档，避免后续按旧规则实现。</p>
+      <div class="callout-title">需要你决定</div>
+      <p><strong>默认 skill：<code>f780d9e</code> 还是 <code>057c530</code>。</strong>两套实现都未合入，先合一套，另一套删掉。<strong>空闲回收：按个数还是按时间。</strong>main 现在是按个数；分支要改回 30 分钟冻结，改与不改都会影响多机部署的资源规划。</p>
     </div>
   </section>
 
   <details class="fold">
     <summary>来源与证据附录</summary>
     <div class="fold-body">
-      <p><strong>Sessions（transcript 位于 <code>~/.claude/projects/</code>）：</strong></p>
-      <ul>
-        <li><code>b02da7ad-f261-4a9c-ab5d-10adbc11abc3</code>，<code>/code/b/rook-superagent-20261125</code>：方案、实现派活、发布会话；报告 <code>reports/rook-session-plan</code> 由它发布。</li>
-        <li><code>7d71f6b3-b977-429b-b5e1-7c0816403eb0</code>，同目录：Codex 卡 running 的复现与修复。</li>
-        <li><code>64600d4e-e39e-47b1-ac15-6f71a2d8403b</code>，<code>/code/b/rook</code>：<code>047e0f2</code>、<code>c85b441</code>、<code>fb5f77e</code>、<code>549b810</code> 的部署验证；01:04 后进程消失。</li>
-        <li><code>9cc92400-56d1-49cc-be94-c702fb4d2fd6</code>，<code>/code/b/rook</code>：仓库状态、rebase 评估、默认 skill 重写。</li>
-      </ul>
-      <p><strong>Scratch 文档（<code>/code/b/rook-superagent-20261125/.scratch/superagent-20261125/</code>）：</strong><code>session-plan-20261127.md</code>、<code>claude-code-resident-progress.md</code>、<code>claude-code-resident-handoff-1.md</code>、<code>codex-resident-progress.md</code>、<code>codex-stop-hang.todo.md</code>、<code>deploy-verify-047e0f2.md</code>、<code>deploy-verify-c85b441.md</code>、<code>deploy-verify-549b810.md</code>、<code>deploy-5b98beb.md</code>。</p>
-      <p><strong>Git：</strong>main <code>c57260d</code>（2026-11-28 13:49 +0800）；祖先关系用 <code>git merge-base --is-ancestor</code> 逐个核对；修复分支 <code>release_fix/codex-stream-idle-20261128</code> 停在 <code>5ee7fd6</code>。</p>
-      <p><strong>线上：</strong>Multica 生产 Caster 发布单 <code>3058316</code>（<code>5b98beb</code>）与 <code>3058352</code>（<code>c57260d</code>）；验收结果来自 <code>deploy-5b98beb.md</code> 和 session <code>7d71f6b3</code>。</p>
+      <p><strong>Git：</strong>main <code>238a0ee</code>（2026-11-30 08:26，<code>release_fix/agents-release-records-20261130</code> 合入）；自 <code>c57260d</code> 起 208 个提交；祖先关系用 <code>git merge-base --is-ancestor</code> 逐个核对。</p>
+      <p><strong>部署记录：</strong><code>deployment.md</code> 的「Multica 小流量验证」一节：<code>05ebe98</code>（11-29）、<code>fb38159</code>、<code>109c9a5</code>、<code>11fed16</code>、<code>81e51ca</code>、<code>41f2fa5</code>、<code>2965d11</code>。11-30 起按 <code>agents-release-records-20261130</code> 不再逐次记录。</p>
+      <p><strong>分支核对：</strong><code>f780d9e</code>、<code>f24bb9e</code>、<code>f1bfc2d</code>、<code>b6184c7</code> 均不在 main；<code>057c530</code> 为本地提交，远程 <code>release_fix/runtime-tools-20261126</code> 仍指向 <code>c9b5286</code>。</p>
+      <p><strong>Session 与文档：</strong><code>/code/b/rook-superagent-20261125</code>（b02da7ad、7d71f6b3 等）、<code>/code/b/rook</code>（64600d4e、9cc92400）；<code>.scratch/superagent-20261125/</code> 下的方案、进度与部署验证文档。</p>
     </div>
   </details>
 
   <footer>
-    Sources: 4 个 session transcript、.scratch 进度与部署文档、git log main <code>c57260d</code> &nbsp;—&nbsp; generated 2026-11-28 17:35 +0800
+    Sources: session transcript、.scratch 文档、git log main <code>238a0ee</code>、deployment.md &nbsp;—&nbsp; updated 2026-11-30 10:20 +0800
   </footer>
 
 </main>
