@@ -1,0 +1,355 @@
+import reports from "./generated.mjs";
+import {esc,page,loginPage,shareForm,createdPage,listPage,ownerToolbar} from "./ui.mjs";
+
+const DAY=86400000, SESSION_TTL=30*DAY, MAX_TTL=43200;
+const COOKIE="__Host-lemon_session";
+const enc=new TextEncoder();
+const own=(o,k)=>Object.hasOwn(o,k);
+const hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,"0")).join("");
+const fromHex=s=>Uint8Array.from(s.match(/../g)||[],x=>parseInt(x,16));
+const random=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
+const digest=async value=>hex(await crypto.subtle.digest("SHA-256",value));
+const tag=async (env,value)=>{
+  const key=await crypto.subtle.importKey("raw",fromHex(env.AUTH_KEY),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  return hex(await crypto.subtle.sign("HMAC",key,enc.encode(value)));
+};
+const validTag=async (env,value,signature)=>{
+  if(!/^[0-9a-f]{64}$/.test(signature))return false;
+  const key=await crypto.subtle.importKey("raw",fromHex(env.AUTH_KEY),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+  return crypto.subtle.verify("HMAC",key,fromHex(signature),enc.encode(value));
+};
+const validConfig=env=>typeof env.OWNER_PASSWORD==="string"&&env.OWNER_PASSWORD.length>=16&&
+  env.OWNER_PASSWORD.length<=512&&/^[0-9a-f]{64}$/.test(env.AUTH_KEY||"")&&
+  !!env.ADMIN_HOST&&!!env.SHARE_HOST&&env.ADMIN_HOST!==env.SHARE_HOST&&
+  !!env.ASSETS&&!!env.SHARES&&!!env.LOGIN_LIMITER;
+const pathOK=p=>typeof p==="string"&&p.length<=1000&&p.split("/").every(s=>/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(s)&&s!=="."&&s!=="..");
+const shareId=id=>typeof id==="string"&&/^[0-9a-f]{32}$/.test(id);
+const configuredReport=p=>pathOK(p)&&p.startsWith("reports/")&&own(reports,p);
+const securityHeaders={"Cache-Control":"private, no-store, max-age=0","Pragma":"no-cache",
+  "Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, nofollow, noarchive",
+  "X-Frame-Options":"DENY","Cross-Origin-Resource-Policy":"same-origin"};
+const common=(res,extra={})=>{
+  const h=new Headers(res.headers);
+  // Conditional or public cache metadata must not turn access checks into cached responses.
+  for(const k of ["etag","last-modified","expires","age","set-cookie","access-control-allow-origin","access-control-allow-credentials"])h.delete(k);
+  for(const [k,v] of Object.entries({...securityHeaders,...extra}))h.set(k,v);
+  return new Response(res.body,{status:res.status,headers:h});
+};
+const text=(message,status=200,headers={})=>common(new Response(message,{status,headers:{"Content-Type":"text/plain; charset=utf-8"}}),headers);
+const redirect=(location,cookie)=>{
+  const h={Location:location};
+  if(cookie)h["Set-Cookie"]=cookie;
+  return common(new Response(null,{status:303}),h);
+};
+const uiCsp=nonce=>"default-src 'none'; style-src 'unsafe-inline'; script-src "+(nonce?"'nonce-"+nonce+"'":"'none'")+"; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+const html=(body,status=200,nonce="")=>common(new Response(body,{status,headers:{"Content-Type":"text/html; charset=utf-8"}}),{"Content-Security-Policy":uiCsp(nonce)});
+const shareCsp=env=>"default-src 'none'; img-src https://"+env.SHARE_HOST+" data:; style-src 'unsafe-inline'; font-src data:; script-src 'none'; object-src 'none'; frame-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
+const invalidShare=env=>common(new Response(page("分享链接已失效","<h1>分享链接已失效</h1><p>请联系分享者获取新的访问链接。</p>"),{status:404,headers:{"Content-Type":"text/html; charset=utf-8"}}),{"Content-Security-Policy":shareCsp(env)});
+const ownerOrigin=env=>"https://"+env.ADMIN_HOST;
+const shareOrigin=env=>"https://"+env.SHARE_HOST;
+
+function nextPath(raw,env){
+  if(typeof raw!=="string"||!raw.startsWith("/")||raw.startsWith("//")||
+     /[\\\x00-\x1f\x7f]/.test(raw)||/%(?:0[0-9a-f]|1[0-9a-f]|7f|5c|2f)/i.test(raw))return "/";
+  try{
+    const u=new URL(raw,ownerOrigin(env));
+    if(u.origin!==ownerOrigin(env)||u.pathname==="/__lp/login"||u.pathname==="/__lp/logout")return "/";
+    return u.pathname+u.search;
+  }catch{return "/";}
+}
+async function readForm(req){
+  if(!req.headers.get("content-type")?.toLowerCase().startsWith("application/x-www-form-urlencoded"))throw new Error("bad form");
+  const reader=req.body?.getReader();
+  if(!reader)throw new Error("empty form");
+  const chunks=[];let size=0;
+  while(true){
+    const {value,done}=await reader.read();
+    if(done)break;
+    size+=value.length;
+    if(size>8192){await reader.cancel();throw new Error("form too large");}
+    chunks.push(value);
+  }
+  const data=new Uint8Array(size);let i=0;for(const chunk of chunks){data.set(chunk,i);i+=chunk.length;}
+  const form=new URLSearchParams(new TextDecoder("utf-8",{fatal:true}).decode(data));
+  const keys=new Set();for(const k of form.keys()){if(keys.has(k))throw new Error("duplicate form field");keys.add(k);}
+  return form;
+}
+async function passwordMatches(env,pw){
+  if(typeof pw!=="string"||pw.length>512)return false;
+  // Compare fixed-length HMAC values using WebCrypto verify.
+  const candidate=await tag(env,"password-check/v1:"+pw);
+  return validTag(env,"password-check/v1:"+env.OWNER_PASSWORD,candidate);
+}
+async function throttle(req,env){
+  const ip=req.headers.get("CF-Connecting-IP")||"unknown";
+  const result=await env.LOGIN_LIMITER.limit({key:"owner-auth:"+ip.slice(0,128)});
+  return result.success===true;
+}
+async function sessionValue(env){
+  const prefix=(Date.now()+SESSION_TTL)+"."+random(16);
+  const fingerprint=await digest(enc.encode(env.OWNER_PASSWORD));
+  return prefix+"."+await tag(env,"owner-session/v1:"+fingerprint+":"+prefix);
+}
+function sessionCookie(value,maxAge){
+  return COOKIE+"="+value+"; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age="+maxAge;
+}
+async function hasSession(req,env){
+  const cookies=(req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).filter(x=>x.startsWith(COOKIE+"="));
+  if(cookies.length!==1)return false;
+  const parts=cookies[0].slice(COOKIE.length+1).split(".");
+  if(parts.length!==3||!/^\d{13}$/.test(parts[0])||!/^[0-9a-f]{32}$/.test(parts[1]))return false;
+  const expires=Number(parts[0]),now=Date.now();
+  if(expires<=now||expires>now+SESSION_TTL)return false;
+  const fingerprint=await digest(enc.encode(env.OWNER_PASSWORD));
+  return validTag(env,"owner-session/v1:"+fingerprint+":"+parts[0]+"."+parts[1],parts[2]);
+}
+function basicPassword(header){
+  try{
+    if(!header?.startsWith("Basic ")||header.length>4096)return null;
+    const bytes=Uint8Array.from(atob(header.slice(6)),x=>x.charCodeAt(0));
+    const value=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+    return value.startsWith("lemon:")?value.slice(6):null;
+  }catch{return null;}
+}
+function assetRequest(env,path,method="GET"){
+  return new Request(ownerOrigin(env)+"/"+path,{method,redirect:"manual",headers:{"Accept-Encoding":"identity"}});
+}
+async function privateAsset(req,env,url,raw=false){
+  if(!["GET","HEAD"].includes(req.method))return text("Method not allowed",405);
+  let p=url.pathname.slice(1);
+  // Do not let alternate encoding or dot segments select an unintended asset.
+  try{p=decodeURIComponent(p);}catch{return text("Not found",404);}
+  if(p.includes("\\")||p.includes("%")||p.includes("\0")||p.split("/").some(s=>s==="."||s===".."))return text("Not found",404);
+  if(p===""||p.endsWith("/"))p+="index.html";
+  else if(configuredReport(p)){
+    if(raw)p+="/index.html";
+    else return redirect("/"+p+"/"+url.search);
+  }
+  // Encode each segment, not the whole path. ASSETS receives no authorization or cookie.
+  const encoded=p.split("/").map(encodeURIComponent).join("/");
+  const res=await env.ASSETS.fetch(assetRequest(env,encoded,req.method));
+  if(res.status!==200)return text("Not found",404);
+  if(raw||req.method==="HEAD")return common(res);
+  if(!/^(text\/html)(;|$)/i.test(res.headers.get("content-type")||""))return common(res);
+  const reportPath=p.endsWith("/index.html")?p.slice(0,-"/index.html".length):"";
+  const toolbar=ownerToolbar(configuredReport(reportPath)?reportPath:null);
+  const transformed=new HTMLRewriter().on("body",{element(e){e.prepend(toolbar,{html:true});}}).transform(res);
+  return common(transformed);
+}
+async function checkedAsset(env,path,file,info){
+  const res=await env.ASSETS.fetch(assetRequest(env,path+"/"+file));
+  if(res.status!==200)throw new Error("snapshot source unavailable");
+  const bytes=await res.arrayBuffer();
+  if(bytes.byteLength!==info.bytes||await digest(bytes)!==info.sha256)throw new Error("snapshot source version mismatch");
+  return bytes;
+}
+function selectedImage(raw,env,path,files){
+  if(!raw)return null;
+  if(/^data:image\/(?:png|jpeg|gif|webp|avif|svg\+xml)[;,]/i.test(raw))return {inline:raw};
+  let u;
+  try{u=new URL(raw,ownerOrigin(env)+"/"+path+"/");}catch{return null;}
+  if(u.origin!==ownerOrigin(env))return null;
+  const prefix="/"+path+"/";
+  if(!u.pathname.startsWith(prefix))throw new Error("image outside selected report");
+  let name;
+  try{name=decodeURIComponent(u.pathname.slice(prefix.length));}catch{throw new Error("invalid image reference");}
+  if(!pathOK(name)||name==="index.html"||!own(files,name)||!files[name].type.startsWith("image/"))throw new Error("image is not in report allowlist");
+  return {name,fragment:u.hash};
+}
+const REMOVE=new Set(["script","iframe","frame","frameset","object","embed","portal","form","input","textarea","select","button","base","link","video","audio","source","track","template","noscript","foreignobject","animate","animatetransform","set"]);
+async function staticSnapshot(env,path,report,source,expiresAt){
+  const selected=new Set();
+  let missing=false;
+  const rewrite=new HTMLRewriter()
+    .on("*",{element(el){
+      const name=el.tagName.toLowerCase();
+      const id=el.getAttribute("id");
+      if(REMOVE.has(name)||id==="to-pages-back-link"||id==="lp-owner-tools"||
+         (name==="meta"&&el.hasAttribute("http-equiv"))){el.remove();return;}
+      for(const [attr] of [...el.attributes]){
+        const key=attr.toLowerCase();
+        if(key.startsWith("on")||["srcset","ping","action","formaction","target","download","poster","srcdoc","background"].includes(key))el.removeAttribute(attr);
+      }
+      for(const attr of ["href","xlink:href","src"]){
+        const raw=el.getAttribute(attr);
+        if(raw===null)continue;
+        if((name==="a"||name==="use")&&raw.startsWith("#"))continue;
+        if((name==="img"&&attr==="src")||(name==="image"&&attr!=="src")){
+          try{
+            const image=selectedImage(raw,env,path,report.files);
+            if(image?.inline){el.setAttribute(attr,image.inline);continue;}
+            if(image?.name){
+              selected.add(image.name);
+              el.setAttribute(attr,image.name+(image.fragment||""));
+              continue;
+            }
+          }catch{missing=true;}
+        }
+        el.removeAttribute(attr);
+      }
+    }})
+    .on("body",{element(el){
+      el.prepend('<div style="font:14px/1.5 system-ui;padding:12px 16px;border-bottom:1px solid #aaa;overflow-wrap:anywhere">Lemon Pages · 临时分享 · 到期 '+esc(new Date(expiresAt).toISOString())+'</div>',{html:true});
+    }});
+  const res=rewrite.transform(new Response(source,{headers:{"Content-Type":"text/html; charset=utf-8"}}));
+  const body=await res.arrayBuffer();
+  if(missing)throw new Error("required local image missing from share allowlist");
+  if(body.byteLength>25*1024*1024||selected.size>100)throw new Error("snapshot size limit");
+  let total=body.byteLength;
+  for(const f of selected)total+=report.files[f].bytes;
+  if(total>64*1024*1024)throw new Error("snapshot size limit");
+  return {body,selected};
+}
+const recordKey=id=>"records/"+id+".json";
+const snapshotKey=(id,name)=>"snapshots/"+id+"/"+name;
+const shareToken=async (env,id)=>id+"."+await tag(env,"share/v1:"+id);
+const shareUrl=async (env,id)=>shareOrigin(env)+"/s/"+await shareToken(env,id)+"/";
+async function getRecord(env,id){
+  if(!shareId(id))return null;
+  const obj=await env.SHARES.get(recordKey(id));
+  if(!obj)return null;
+  const r=await obj.json();
+  if(r.id!==id||!Number.isSafeInteger(r.expiresAt)||!r.files||typeof r.files!=="object")return null;
+  return r;
+}
+const active=r=>r&&!r.revokedAt&&r.expiresAt>Date.now();
+async function createShare(env,path,minutes){
+  const report=reports[path];
+  const id=random(16);
+  const createdAt=Date.now(),expiresAt=createdAt+minutes*60000;
+  const source=await checkedAsset(env,path,"index.html",report.files["index.html"]);
+  const {body,selected}=await staticSnapshot(env,path,report,source,expiresAt);
+  const files={"index.html":{type:"text/html; charset=utf-8",sha256:await digest(body),bytes:body.byteLength}};
+  const written=[];
+  try{
+    await env.SHARES.put(snapshotKey(id,"index.html"),body);written.push(snapshotKey(id,"index.html"));
+    for(const f of [...selected].sort()){
+      const info=report.files[f],bytes=await checkedAsset(env,path,f,info);
+      await env.SHARES.put(snapshotKey(id,f),bytes);written.push(snapshotKey(id,f));
+      files[f]=info;
+    }
+    if(expiresAt<=Date.now())throw new Error("snapshot preparation exceeded TTL");
+    const record={id,path,title:report.title,version:report.version,createdAt,expiresAt,revokedAt:null,
+      sourceSha256:report.files["index.html"].sha256,files};
+    await env.SHARES.put(recordKey(id),JSON.stringify(record));
+    return record;
+  }catch(e){
+    if(written.length)try{await env.SHARES.delete(written);}catch{}
+    throw e;
+  }
+}
+async function receiveShare(req,env,url){
+  if(!["GET","HEAD"].includes(req.method))return invalidShare(env);
+  // Do not resolve arbitrary paths, use an exact per-share manifest.
+  const m=/^\/s\/([0-9a-f]{32})\.([0-9a-f]{64})\/(.*)$/.exec(url.pathname);
+  if(!m||url.search||!await validTag(env,"share/v1:"+m[1],m[2]))return invalidShare(env);
+  const record=await getRecord(env,m[1]);
+  if(!active(record))return invalidShare(env);
+  const name=m[3]||"index.html";
+  if(!pathOK(name)||!own(record.files,name))return invalidShare(env);
+  const info=record.files[name];
+  if(!info||typeof info.type!=="string"||!(name==="index.html"?info.type==="text/html; charset=utf-8":info.type.startsWith("image/")))return invalidShare(env);
+  const object=await env.SHARES.get(snapshotKey(record.id,name));
+  if(!object||object.size!==info.bytes)return invalidShare(env);
+  // Re-read the authorization after fetching bytes; a revocation racing this
+  // request cannot authorize a later request. Already delivered bytes are not recalled.
+  if(!active(await getRecord(env,record.id)))return invalidShare(env);
+  const headers={"Content-Type":info.type,"Content-Security-Policy":shareCsp(env)};
+  if(name!=="index.html")headers["Content-Security-Policy"]="default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; sandbox";
+  return common(new Response(req.method==="HEAD"?null:object.body,{headers}));
+}
+async function admin(req,env,url){
+  const path=url.pathname,method=req.method;
+  if(path==="/__lp/login"){
+    if(method==="GET")return html(loginPage(nextPath(url.searchParams.get("next")||"/",env)));
+    if(method!=="POST")return text("Method not allowed",405);
+    if(req.headers.get("Origin")!==ownerOrigin(env))return text("Forbidden",403);
+    if(!await throttle(req,env))return html(loginPage("/","尝试次数过多，请稍后再试。"),429);
+    let form;try{form=await readForm(req);}catch{return text("Invalid request",400);}
+    const next=nextPath(form.get("next"),env);
+    if(!await passwordMatches(env,form.get("password")))return html(loginPage(next,"密码错误。"),401);
+    return redirect(next,sessionCookie(await sessionValue(env),SESSION_TTL/1000));
+  }
+  // Machine verification accepts the same password but only on read-only static
+  // asset requests. No browser session or share administration is issued.
+  if(req.headers.has("Authorization")){
+    if(path.startsWith("/__lp/")||!["GET","HEAD"].includes(method))return text("Forbidden",403);
+    if(!await passwordMatches(env,basicPassword(req.headers.get("Authorization")))){
+      if(!await throttle(req,env))return text("Too many attempts",429);
+      return text("Unauthorized",401);
+    }
+    return privateAsset(req,env,url,true);
+  }
+  if(!await hasSession(req,env)){
+    if(method==="GET"&&(req.headers.get("Accept")||"").includes("text/html")){
+      return html(loginPage(nextPath(path+url.search,env)),401);
+    }
+    return text("Unauthorized",401);
+  }
+  if(path.startsWith("/__lp/")){
+    if(!["GET","POST"].includes(method))return text("Method not allowed",405);
+    if(method==="POST"&&req.headers.get("Origin")!==ownerOrigin(env))return text("Forbidden",403);
+    if(path==="/__lp/logout"&&method==="POST")return redirect("/",sessionCookie("",0));
+    const nonce=random(16);
+    if(path==="/__lp/share"&&method==="GET"){
+      const p=url.searchParams.get("path");
+      if(!configuredReport(p))return text("Only an individually registered report version may be shared",403);
+      return html(shareForm(p,reports[p],nonce),200,nonce);
+    }
+    if(path==="/__lp/shares"&&method==="POST"){
+      let form;try{form=await readForm(req);}catch{return text("Invalid request",400);}
+      const p=form.get("path");
+      if(!configuredReport(p))return text("Only an individually registered report version may be shared",403);
+      const ttl=form.get("ttl"),raw=ttl==="custom"?form.get("minutes"):ttl;
+      const minutes=/^[0-9]{1,5}$/.test(raw||"")?Number(raw):0;
+      if((ttl!=="custom"&&!["60","1440","10080","43200"].includes(ttl))||minutes<1||minutes>MAX_TTL)
+        return html(shareForm(p,reports[p],nonce,"有效期必须为 1 分钟至 30 天。"),400,nonce);
+      try{
+        const record=await createShare(env,p,minutes);
+        return html(createdPage(record,await shareUrl(env,record.id),nonce),201,nonce);
+      }catch{return html(shareForm(p,reports[p],nonce,"无法生成完整静态快照，请检查报告资源后重试。"),409,nonce);}
+    }
+    if(path==="/__lp/shares"&&method==="GET"){
+      const cursor=url.searchParams.get("cursor")||undefined;
+      if(cursor&&cursor.length>4096)return text("Invalid cursor",400);
+      const rows=await env.SHARES.list({prefix:"records/",limit:20,...(cursor?{cursor}:{})});
+      const items=[];
+      for(const obj of rows.objects){
+        const id=obj.key.slice(8,-5);
+        const record=await getRecord(env,id);
+        if(record)items.push({record,url:active(record)?await shareUrl(env,id):"",status:record.revokedAt?"已撤销":active(record)?"有效":"已过期"});
+      }
+      items.sort((a,b)=>b.record.createdAt-a.record.createdAt);
+      return html(listPage(items,rows.truncated?rows.cursor:"",nonce),200,nonce);
+    }
+    if(path==="/__lp/revoke"&&method==="POST"){
+      let form;try{form=await readForm(req);}catch{return text("Invalid request",400);}
+      const record=await getRecord(env,form.get("id"));
+      if(!record)return text("Not found",404);
+      if(!record.revokedAt){
+        record.revokedAt=Date.now();
+        // Commit authorization denial first; cleanup is not needed for denial.
+        await env.SHARES.put(recordKey(record.id),JSON.stringify(record));
+        try{await env.SHARES.delete(Object.keys(record.files).map(f=>snapshotKey(record.id,f)));}catch{}
+      }
+      return redirect("/__lp/shares");
+    }
+    return text("Not found",404);
+  }
+  return privateAsset(req,env,url);
+}
+export default {
+  async fetch(request,env){
+    try{
+      if(!validConfig(env))return text("Service unavailable",503);
+      const url=new URL(request.url);
+      if(url.protocol!=="https:"||url.port)return text("Not found",404);
+      if(url.hostname===env.SHARE_HOST)return receiveShare(request,env,url);
+      if(url.hostname===env.ADMIN_HOST)return admin(request,env,url);
+      return text("Not found",404);
+    }catch{
+      // Do not emit request URLs, credentials, report content or capability tokens.
+      return text("Service unavailable",503);
+    }
+  }
+};
