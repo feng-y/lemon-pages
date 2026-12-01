@@ -17,6 +17,15 @@
 
 本分支不自动部署。GitHub 当前公开，先设置 Private 并核对 fork、镜像、历史公开副本风险；此前已下载的副本不能撤回。不创建 R2 bucket；SQLite Durable Object 由部署迁移自动创建。管理员配置 OWNER_PASSWORD（至少 16 字符，建议随机）和 AUTH_KEY（64 hex 字符）、绑定两个 custom domain、启用 Worker 部署且禁用旧静态部署与所有备用入口。不要将密码贴到聊天、Git 或日志。配置 Workers Builds 执行 python3 worker/build.py（Wrangler build.command 亦会运行），确认实际账户为 Workers Free、迁移和限速资源正常。生产启用前用无痕窗口及 curl 验证所有 host、报告、资源、索引及旧版本访问均拒绝；通过管理认证后做原文核验，真实创建、撤销链接后复测；iPhone 17 真机完成登录、分享、复制与撤销。未完成这些不能宣称已私有。
 
+## 运行时故障定位
+
+无痕访问管理域名应返回密码登录页（HTTP 401），而不是 503。部署成功不代表 Secret 已配置。若返回 `LP_CONFIG`，响应与 console.error 只列固定的缺失字段/格式错误码，不包含值、请求 URL、密码长度实值或分享 token。按实际错误修复运行时配置再部署：
+
+- `OWNER_PASSWORD_MISSING` / `OWNER_PASSWORD_LENGTH`：设置 Worker Secret，16–512 字符。
+- `AUTH_KEY_MISSING` / `AUTH_KEY_FORMAT`：设置 Worker Secret，64 个小写十六进制字符（`openssl rand -hex 32`），不含空白；已使用的有效密钥不要随意轮换。
+- 其他 `*_MISSING` / `HOST_CONFLICT`：核对 wrangler.toml 和当前部署的绑定/域名配置。
+- `LP_RUNTIME`：配置检查已通过，但执行异常；查看实际请求对应的 Worker 运行日志与平台错误。不要通过公开报告或取消鉴权绕过故障。
+
 ## 验收
 
 合成资料覆盖：未登录/错密码/正确密码/轮换/原始路径/静态绕过/未知 host/Origin/机器核验/禁止分享首页/非登记报告/单页资源白名单/篡改 token/路径编码/多链接/撤销/过期/版本内容绑定；WebKit 覆盖 iPhone 尺寸、登录、分享管理、接收者页面。实际站点只在本地或经过授权的环境验证，不把报告内容、索引或 token 写入公开 CI artifact。
