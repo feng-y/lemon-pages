@@ -1,0 +1,38 @@
+name = "lemon-pages"
+main = "worker/index.mjs"
+compatibility_date = "2026-11-30"
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+html_handling = "none"
+not_found_handling = "none"
+
+[build]
+command = "python3 worker/build.py"
+
+[vars]
+ADMIN_HOST = "pages.lemonyhn.top"
+SHARE_HOST = "share.lemonyhn.top"
+
+[[routes]]
+pattern = "pages.lemonyhn.top"
+custom_domain = true
+previews_enabled = false
+
+[[routes]]
+pattern = "share.lemonyhn.top"
+custom_domain = true
+previews_enabled = false
+
+[[r2_buckets]]
+binding = "SHARES"
+bucket_name = "lemon-pages-private-shares"
+
+[[ratelimits]]
+name = "LOGIN_LIMITER"
+namespace_id = "730021"
+simple = { limit = 10, period = 60 }

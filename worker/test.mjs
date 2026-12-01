@@ -1,0 +1,100 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {Miniflare} from "miniflare";
+import {readFile} from "node:fs/promises";
+
+const OWNER="https://pages.lemonyhn.top",SHARE="https://share.lemonyhn.top";
+const PW="synthetic-owner-password";
+const fixture=await readFile(new URL("./fixtures/public/reports/a/index.html",import.meta.url),"utf8");
+const mf=new Miniflare({modules:true,scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
+  bindings:{OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"pages.lemonyhn.top",SHARE_HOST:"share.lemonyhn.top"},
+  r2Buckets:["SHARES"],modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
+const request=(url,opts={})=>mf.dispatchFetch(url,{redirect:"manual",...opts});
+const post=(path,data,cookie="",origin=OWNER)=>request(OWNER+path,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Origin:origin,Cookie:cookie},body:new URLSearchParams(data)});
+const get=(path,cookie="",headers={})=>request(OWNER+path,{headers:{Cookie:cookie,Accept:"text/html",...headers}});
+let cookie,link,second;
+
+test("all private routes denied before password, wrong password, host fail-closed",async()=>{
+  for(const p of ["/","/reports/a/","/reports/a/index.html","/reports/a/pixel.svg","/index.html","/__lp/shares","/reports/b/"]){
+    const r=await get(p);assert.equal(r.status,401);assert.equal(r.headers.get("referrer-policy"),"same-origin");assert.doesNotMatch(await r.text(),/PRIVATE_A|PRIVATE_B|PRIVATE_INDEX/);
+  }
+  assert.equal((await request("https://unrecognized.example/reports/a/")).status,404);
+  assert.equal((await post("/__lp/login",{password:"wrong",next:"/reports/a/"})).status,401);
+  assert.equal((await post("/__lp/login",{password:PW,next:"/reports/a/"},"",SHARE)).status,403);
+  assert.equal((await post("/__lp/login",{password:PW,next:"/reports/a/"},"","null")).status,403);
+  const r=await post("/__lp/login",{password:PW,next:"/reports/a/?tab=1"});
+  assert.equal(r.status,303);assert.equal(r.headers.get("location"),"/reports/a/?tab=1");
+  const value=r.headers.get("set-cookie");assert.match(value,/Secure; HttpOnly; SameSite=Lax/);assert.doesNotMatch(value,/Domain=/i);
+  cookie=value.split(";")[0];
+  assert.equal((await post("/__lp/login",{password:PW,next:"//evil.example/"})).headers.get("location"),"/");
+});
+test("private original URL, homepage no share, raw machine bytes",async()=>{
+  const home=await(await get("/",cookie)).text();assert.match(home,/PRIVATE_INDEX/);assert.doesNotMatch(home,/__lp\/share\?path=/);
+  const a=await(await get("/reports/a/",cookie)).text();assert.match(a,/PRIVATE_A/);assert.match(a,/__lp\/share\?path=reports%2Fa/);
+  const raw=await get("/reports/a/index.html","",{Authorization:"Basic "+Buffer.from("lemon:"+PW).toString("base64")});
+  assert.equal(raw.status,200);assert.equal(await raw.text(),fixture);
+  assert.equal((await get("/__lp/shares","",{Authorization:"Basic "+Buffer.from("lemon:"+PW).toString("base64")})).status,403);
+  assert.equal((await get("/reports/a/","",{Authorization:"Basic "+Buffer.from("lemon:wrong").toString("base64")})).status,401);
+  assert.equal((await get("/reports/a/",cookie.slice(0,-1)+"z")).status,401);
+});
+test("only registered report can be shared, CSRF, TTL",async()=>{
+  for(const p of ["","index.html","/","reports/unknown","reports/a/index.html","reports/a/../b","reports/a/nested"]){
+    assert.equal((await post("/__lp/shares",{path:p,ttl:"60"},cookie)).status,403);
+  }
+  assert.equal((await post("/__lp/shares",{path:"reports/a",ttl:"60"},cookie,SHARE)).status,403);
+  assert.equal((await post("/__lp/shares",{path:"reports/a",ttl:"custom",minutes:"43201"},cookie)).status,400);
+  assert.equal((await post("/__lp/shares",{path:"reports/a",ttl:"60"})).status,401);
+});
+test("share is independent, sanitized and only actual referenced asset",async()=>{
+  for(let i=0;i<2;i++){
+    const r=await post("/__lp/shares",{path:"reports/a",ttl:"60"},cookie);
+    assert.equal(r.status,201,await r.clone().text());
+    const s=await r.text(),url=s.match(/https:\/\/share\.lemonyhn\.top\/s\/[a-f0-9.]+\//)?.[0];assert.ok(url);
+    if(i===0)link=url;else second=url;
+  }
+  assert.notEqual(link,second);
+  const r=await request(link);assert.equal(r.status,200);
+  assert.match(r.headers.get("cache-control"),/no-store/);
+  assert.equal(r.headers.get("referrer-policy"),"no-referrer");
+  assert.match(r.headers.get("content-security-policy"),/sandbox/);
+  const body=await r.text();assert.match(body,/PRIVATE_A/);assert.doesNotMatch(body,/PRIVATE_B|<script|__lp\/|href="\/reports\/b|https:\/\/external.example|onerror=/);
+  assert.equal(r.headers.get("cross-origin-resource-policy"),"same-origin");
+  const image=await request(link+"pixel.svg");
+  assert.equal(image.status,200);
+  assert.equal(image.headers.get("cross-origin-resource-policy"),"cross-origin");
+  assert.equal(image.headers.get("content-type"),"image/svg+xml");
+  assert.match(image.headers.get("content-security-policy"),/sandbox/);
+  assert.match(image.headers.get("cache-control"),/no-store/);
+  assert.equal(image.headers.get("access-control-allow-origin"),null);
+  assert.equal(await image.text(),await readFile(new URL("./fixtures/public/reports/a/pixel.svg",import.meta.url),"utf8"));
+  const head=await request(link+"pixel.svg",{method:"HEAD"});
+  assert.equal(head.headers.get("cross-origin-resource-policy"),"cross-origin");
+  assert.equal(await head.text(),"");
+  const ownImage=await get("/reports/a/pixel.svg",cookie);
+  assert.equal(ownImage.headers.get("cross-origin-resource-policy"),"same-origin");
+  assert.equal((await request(link+"unreferenced.svg")).headers.get("cross-origin-resource-policy"),"same-origin");
+  for(const p of ["unreferenced.svg","../","../../reports/b/","%2e%2e%2freports/b/","%70ixel.svg","index.html?x=1","nested/index.html","other.html","../../../__lp/shares"]){
+    assert.equal((await request(link+p)).status,404,p);
+  }
+  assert.equal((await request(link.replace(SHARE,OWNER))).status,401);
+  assert.equal((await request(link.replace(/([a-f0-9])\/$/,(m,x)=>(x==="a"?"b":"a")+"/"))).status,404);
+  assert.equal((await request(SHARE+"/")).status,404);
+  assert.equal((await request(SHARE+"/reports/a/")).status,404);
+});
+test("revocation and expiry affect all resources, independent links remain valid",async()=>{
+  const id=new URL(link).pathname.split("/")[2].split(".")[0];
+  assert.equal((await post("/__lp/revoke",{id},cookie)).status,303);
+  assert.equal((await request(link)).status,404);
+  const revokedImage=await request(link+"pixel.svg");
+  assert.equal(revokedImage.status,404);
+  assert.equal(revokedImage.headers.get("cross-origin-resource-policy"),"same-origin");
+  assert.equal((await request(second)).status,200);
+  const bucket=await mf.getR2Bucket("SHARES");const id2=new URL(second).pathname.split("/")[2].split(".")[0];
+  const key="records/"+id2+".json";const record=await(await bucket.get(key)).json();
+  assert.equal(Object.keys(record.files).sort().join(","),"index.html,pixel.svg");
+  record.expiresAt=Date.now()-1;await bucket.put(key,JSON.stringify(record));
+  assert.equal((await request(second)).status,404);assert.equal((await request(second+"pixel.svg")).status,404);
+  assert.match(await(await get("/__lp/shares",cookie)).text(),/已撤销/);
+  assert.match(await(await get("/__lp/shares",cookie)).text(),/已过期/);
+});
+test("dispose",async()=>{await mf.dispose()});

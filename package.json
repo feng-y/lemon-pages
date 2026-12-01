@@ -1,0 +1,15 @@
+{
+  "name": "lemon-pages-private",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:worker": "python3 worker/build.py --root worker/fixtures && node --test worker/test.mjs",
+    "test:mobile": "python3 worker/build.py --root worker/fixtures && node worker/mobile-test.mjs",
+    "build:check": "python3 worker/build.py && npx wrangler deploy --dry-run --outdir /tmp/lemon-worker-build"
+  },
+  "devDependencies": {
+    "miniflare": "^4.20251128.0",
+    "wrangler": "^4.51.0",
+    "@playwright/test": "^1.57.0"
+  }
+}

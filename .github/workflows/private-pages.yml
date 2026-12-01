@@ -1,0 +1,24 @@
+name: Private pages acceptance
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run test:worker
+      - run: npx playwright install --with-deps webkit
+      - name: Configure isolated HTTPS test origins
+        run: |
+          printf '127.0.0.1 owner.lemon-pages.test share.lemon-pages.test\n' | sudo tee -a /etc/hosts >/dev/null
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
+      - run: npm run build:check
+      - run: npm run test:mobile
