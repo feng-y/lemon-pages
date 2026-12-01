@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="从一次真实的 Claude Code 请求看 Todos 大总管的系统提示词、话题输入和结构化提问。">
+  <title>Todos 大总管的 System Prompt 实测</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #f8f7f2;
+      --text: #232921;
+      --muted: #536155;
+      --line: #d8ded2;
+      --soft: #ecf0e6;
+      --accent: #225b43;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #171e1a;
+        --text: #ebeee7;
+        --muted: #bac8bb;
+        --line: #39483d;
+        --soft: #26352b;
+        --accent: #a6d7bc;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--text);
+      font: 16px/1.8 system-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+      overflow-wrap: anywhere;
+    }
+    main { max-width: 850px; margin: auto; padding: 64px 24px 72px; }
+    header { padding-bottom: 26px; border-bottom: 1px solid var(--line); }
+    time { color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+    h1 { margin: 12px 0; font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.2; letter-spacing: -.04em; }
+    h2 { margin: 0 0 10px; font-size: 1.38rem; line-height: 1.45; }
+    p { margin: 0 0 12px; }
+    p:last-child { margin-bottom: 0; }
+    .lead { max-width: 60ch; color: var(--muted); font-size: 1.08rem; }
+    section { margin-top: 34px; }
+    a { color: var(--accent); text-underline-offset: .21em; }
+    code { font: .88em ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--soft); border-radius: 4px; padding: .10em .30em; }
+    dl { margin: 14px 0 0; border-top: 1px solid var(--line); }
+    .row { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 10px 20px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    dt { font-weight: 650; }
+    dd { margin: 0; }
+    ul { margin: 8px 0 0; padding-inline-start: 1.35em; }
+    li + li { margin-top: 8px; }
+    .note { background: var(--soft); border-radius: 10px; padding: 18px 20px; }
+    .note code { background: var(--page); }
+    @media (max-width: 540px) {
+      main { padding: 40px 20px 52px; }
+      .row { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <article>
+      <header>
+        <time datetime="2026-12-01">2026 年 12 月 1 日</time>
+        <h1>Todos 大总管的 System Prompt 实测</h1>
+        <p class="lead">在一个独立的 Todos 话题里运行 Claude Code，并用本地请求日志观察模型输入。主请求的 <code>system</code> 中，Todos 追加的大总管指令共有 <strong>45,098 字符</strong>。</p>
+      </header>
+
+      <section aria-labelledby="request-heading">
+        <h2 id="request-heading">模型收到了什么</h2>
+        <p>主请求共 <strong>97,950 字节</strong>。以下是解析请求 JSON 后看到的字段。</p>
+        <dl>
+          <div class="row">
+            <dt><code>system</code></dt>
+            <dd>三个文本块。Todos 把大总管角色声明、平台规则和章程状态追加在第三块 <code>system[2].text</code> 的末尾。</dd>
+          </div>
+          <div class="row">
+            <dt><code>messages</code></dt>
+            <dd>包含运行时提醒、本轮输入和环境信息。本轮输入带有当前时间、给新话题命名的提示，以及用户消息。</dd>
+          </div>
+          <div class="row">
+            <dt><code>tools</code></dt>
+            <dd>主请求随附 11 个工具定义，包括 <code>ToolSearch</code>。Todos 的 <code>ask_user</code> 在系统指令里以 MCP 工具的方式说明，其完整定义未随这次主请求传入。</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section aria-labelledby="rules-heading">
+        <h2 id="rules-heading">系统指令如何约束大总管</h2>
+        <ul>
+          <li><strong>派单与开工。</strong> 用户明确要求开工时可以启动任务。由大总管主动提出、需要用户决定的动作，先征求同意。可独立交付的工作可以并行派给不同 Agent。</li>
+          <li><strong>结构化提问。</strong> 当缺失的信息会改变派什么任务或如何执行时，通过 <code>ask_user</code> 提出 1–3 个带具体选项的问题。平台将选项渲染为卡片，并把提交的答案关联回该卡片。</li>
+          <li><strong>验证进展。</strong> 工具成功启动任务只能说明这次启动成功。任务完成、评审通过或合并的结论需要相应的状态证据。</li>
+        </ul>
+        <p><a href="https://todos.dev/zh/docs/chief">Todos 大总管文档</a> · <a href="https://todos.dev/zh/docs/mcp">卡片作答与话题接口</a></p>
+      </section>
+
+      <section aria-labelledby="context-heading">
+        <h2 id="context-heading">章程、记忆和话题历史</h2>
+        <p><strong>章程</strong>由用户维护，用来约定分工、优先级和派单规则。<strong>记忆</strong>由 Agent 通过 <code>save_memory</code> 保存，记录可复用的协作经验。采样到的系统指令明确区分 Todos 团队记忆与 Claude Code 本机的 <code>MEMORY.md</code>。</p>
+        <p><strong>话题上下文</strong>随话题推进。按 Todos 文档，后续回合会带上相关历史，较长的历史可以压缩成摘要和近期消息。本次采集使用一个新话题，观测到了命名提示和本轮消息。<a href="https://todos.dev/zh/docs/context">上下文与持久化</a></p>
+      </section>
+
+      <section class="note" aria-labelledby="scope-heading">
+        <h2 id="scope-heading">采样范围</h2>
+        <p>这些数字来自一轮新的 Claude Code 测试。先前展示的 Sonnet 回合没有找到历史请求体。这份公开报告收录实测数据和规则摘要，原始提示词与完整请求体保留在本机。</p>
+        <p><a href="https://todos.dev/zh/docs/runtimes">Todos 如何接入外部运行时</a> · <a href="https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts#see-what-claude-received">Claude Code 如何记录模型请求</a></p>
+      </section>
+    </article>
+  </main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
