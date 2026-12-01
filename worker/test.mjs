@@ -53,8 +53,8 @@ test("all private routes denied before password, wrong password, host fail-close
   cookie=value.split(";")[0];
   assert.equal((await post("/__lp/login",{password:PW,next:"//evil.example/"})).headers.get("location"),"/");
 });
-test("private original URL, homepage no share, raw machine bytes",async()=>{
-  const home=await(await get("/",cookie)).text();assert.match(home,/PRIVATE_INDEX/);assert.doesNotMatch(home,/__lp\/share\?path=/);
+test("private original URL, homepage share control, raw machine bytes",async()=>{
+  const home=await(await get("/",cookie)).text();assert.match(home,/PRIVATE_INDEX/);assert.match(home,/__lp\/share\?path=home/);
   const a=await(await get("/reports/a/",cookie)).text();assert.match(a,/PRIVATE_A/);assert.match(a,/__lp\/share\?path=reports%2Fa/);
   const raw=await get("/reports/a/index.html","",{Authorization:"Basic "+Buffer.from("lemon:"+PW).toString("base64")});
   assert.equal(raw.status,200);assert.equal(await raw.text(),fixture);
@@ -169,5 +169,46 @@ test("publish-only machine share is 24 hours, version bound and readable without
   assert.equal((await request(result.url+"pixel.svg")).status,200);
   assert.equal((await request(result.url+"unreferenced.svg")).status,404);
   assert.equal((await get("/__lp/shares","",{Authorization:auth})).status,403);
+});
+test("live homepage grant exposes metadata only, supports tabs and independent revocation",async()=>{
+  const form=await get("/__lp/share?path=home&view=recent&limit=20",cookie);
+  assert.equal(form.status,200);
+  assert.match(await form.text(),/实时首页/);
+  assert.equal((await post("/__lp/shares",{path:"home",ttl:"60"})).status,401);
+  assert.equal((await post("/__lp/shares",{path:"home",ttl:"60"},cookie,SHARE)).status,403);
+  const auth="Basic "+Buffer.from("lemon:"+PW).toString("base64");
+  assert.equal((await request(OWNER+"/__lp/publish-share",{method:"POST",
+    headers:{"Content-Type":"application/x-www-form-urlencoded","X-To-Pages-Publish":"1",Authorization:auth},
+    body:new URLSearchParams({path:"home",source_sha256:"0".repeat(64)})})).status,403);
+  const created=await post("/__lp/shares",{path:"home",ttl:"60",view:"recent",limit:"20"},cookie);
+  assert.equal(created.status,201);
+  const url=(await created.text()).match(/https:\/\/share\.lemonyhn\.top\/s\/[a-f0-9.]+\//)?.[0];
+  assert.ok(url);
+  const res=await request(url);
+  assert.equal(res.status,200);
+  assert.match(res.headers.get("content-security-policy"),/script-src 'none'/);
+  assert.match(res.headers.get("cache-control"),/no-store/);
+  const body=await res.text();
+  assert.match(body,/Report A/);assert.match(body,/Report B/);
+  assert.match(body,/class="topic"/);
+  assert.doesNotMatch(body,/PRIVATE_A|PRIVATE_B|PRIVATE_INDEX|search-data|__lp\/|<script/);
+  assert.match(await (await request(url+"?view=directory")).text(),/<details>/);
+  assert.match(await (await request(url+"?view=recent&sort=created&limit=all")).text(),/Report A/);
+  for(const p of ["reports/a/","reports/b/index.html","pixel.svg","__lp/shares"])assert.equal((await request(url+p)).status,404,p);
+  assert.equal((await get("/reports/a/")).status,401);
+  const head=await request(url,{method:"HEAD"});assert.equal(head.status,200);assert.equal(await head.text(),"");
+  const id=new URL(url).pathname.split("/")[2].split(".")[0];
+  const ns=await mf.getDurableObjectNamespace("SHARES");
+  const stub=ns.get(ns.idFromName("lemon-pages-share-registry-v1"));
+  const record=await stub.read(id);
+  assert.equal(record.kind,"live-home");assert.deepEqual(record.files,{});
+  assert.equal(record.sourceSha256,undefined);
+  const expired={...record,id:"9".repeat(32),createdAt:Date.now()-120000,expiresAt:Date.now()-60000};
+  await stub.insert(expired);
+  const expiredURL=SHARE+"/s/"+expired.id+"."+createHmac("sha256",Buffer.from("ab".repeat(32),"hex")).update("share/v1:"+expired.id).digest("hex")+"/";
+  assert.equal((await request(expiredURL)).status,404);
+  assert.equal((await post("/__lp/revoke",{id},cookie)).status,303);
+  assert.equal((await request(url)).status,404);
+  assert.equal((await request(second)).status,200);
 });
 test("dispose",async()=>{await mf.dispose()});
