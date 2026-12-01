@@ -38,6 +38,23 @@ export function listPage(items,next,nonce){
   return page("分享管理",body,{nonce});
 }
 
+// The managed homepage already owns its responsive header. Keep the
+// authentication controls inside it, with no new full-width layout row.
+export function homeOwnerMenu(){
+  return '<style id="lp-home-menu-style">'+
+    'header.topbar>.topbar-inner{justify-content:flex-start;flex-wrap:wrap}'+
+    'header.topbar>.topbar-inner>.brand{margin-right:auto;min-width:0}'+
+    '#lp-owner-tools{position:relative;flex:none;z-index:20;font-size:13px;color:var(--ink,#26332e)}'+
+    '#lp-owner-tools>summary{display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px;padding:8px 10px;border:1px solid var(--line,#dfe4dd);border-radius:8px;background:var(--paper,#fff);cursor:pointer;list-style:none;white-space:nowrap}'+
+    '#lp-owner-tools>summary::-webkit-details-marker{display:none}'+
+    '#lp-owner-tools[open]>summary{background:var(--selected,#e9efdf)}'+
+    '#lp-owner-tools .lp-menu-items{position:absolute;top:calc(100% + 8px);right:0;width:140px;padding:6px;border:1px solid var(--line,#dfe4dd);border-radius:8px;background:var(--paper,#fff);box-shadow:0 8px 24px #18251c18}'+
+    '#lp-owner-tools .lp-menu-items a,#lp-owner-tools .lp-menu-items button{display:flex;align-items:center;width:100%;min-height:44px;padding:8px 10px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;text-align:left;text-decoration:none}'+
+    '#lp-owner-tools .lp-menu-items a:hover,#lp-owner-tools .lp-menu-items button:hover{background:var(--surface,#eef1eb)}'+
+    '#lp-owner-tools form{margin:0}'+
+    '@media(max-width:720px){header.topbar>.topbar-inner{gap:8px}#lp-owner-tools>summary{padding:8px;min-height:44px}}'+
+    '</style><details id="lp-owner-tools" aria-label="私人资料操作"><summary>管理</summary><div class="lp-menu-items"><a href="/__lp/shares">分享管理</a><form method="post" action="/__lp/logout"><button type="submit">退出</button></form></div></details>';
+}
 export function ownerToolbar(path){
   const share=path?'<a href="/__lp/share?path='+encodeURIComponent(path)+'">分享</a>':'';
   return '<nav id="lp-owner-tools" aria-label="私人资料操作" style="position:relative;z-index:2;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;align-items:center;box-sizing:border-box;width:100%;min-width:0;grid-column:1/-1;flex:0 0 100%;background:#faf8f4;color:#173a36;padding:4px max(12px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left));border-bottom:1px solid #bacbc1;font:600 14px/1.4 system-ui"><style>#lp-owner-tools a,#lp-owner-tools button{color:#173a36!important;background:transparent!important;border:0;text-decoration:none;padding:10px 6px;min-height:44px;display:inline-flex;align-items:center;font:inherit}#lp-owner-tools form{margin:0;display:inline-flex}</style>'+share+'<a href="/__lp/shares">分享管理</a><form method="post" action="/__lp/logout"><button type="submit">退出</button></form></nav>';

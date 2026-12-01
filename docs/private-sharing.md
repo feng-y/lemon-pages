@@ -10,7 +10,7 @@
 - build.py 从 .to-pages/catalog.json 与 public 中的真实文件生成 Worker 私有 manifest（不在 public）；只接受 reports 下已登记版本，拒绝共享首页、其他 HTML 和跨报告资源；图片候选限版本目录内安全类型，嵌套报告排除。每个文件固定 SHA-256，创建分享时核对同一 Worker 部署版本的字节。
 - 分享时用 HTMLRewriter 移除脚本、表单、嵌入页面、管理返回链接、非片段链接及外部资源；保留正文、内联样式、工程图和已明确引用的本地图片（包括 SVG）。只授权实际引用图片，不复制整个目录、不共享源码或其他 HTML。独立 host + CSP sandbox（无 allow-scripts / allow-same-origin）、无外部网络加载、no-store、no-referrer、noindex、nosniff。依赖脚本、外部样式、视频、srcset-only、CSS 复杂资源的报告以静态阅读为边界；不能保证交互等价，不静默声称完整复刻。缺失的本地必要图片拒绝创建。分享前提醒 owner 此快照是静态版。
 - Workers Free 支持的 SQLite Durable Object（ShareRegistry），通过 Wrangler `new_sqlite_classes` 自动创建，不依赖 R2、D1、KV 或付费升级。随机 128-bit share id + HMAC 签名作为 capability，仅保存授权元数据、原 HTML 与引用图片摘要，不复制报告字节。每次读取验证签名、有效期、撤销、当前 manifest 和所读取资源的 SHA-256；HTML 重新静态化且必须匹配创建时摘要。覆盖报告或其引用图片时旧链接整体失效，其他报告更新不影响；不承诺覆盖后仍保留独立旧快照。SQLite 强一致撤销，已下载的内容无法收回。32 天后 alarm 清理授权元数据。免费额度用尽时失败关闭，不自动升级套餐。
-- 管理端报告工具栏由 Worker 注入，不改旧报告文件；固定 URL 进入响应式分享面板，手机底部样式、桌面居中、原生 navigator.share / clipboard fallback。首页仅分享管理和退出入口，不显示分享按钮。无 JS 的分享表单可提交并查看链接；管理操作要求登录。报告深链登录后返回原 URL。iPhone 17 Safari 作为真机验收；CI 用 WebKit 402×874 近似视口，不等于真机认证。
+- 管理端报告工具栏由 Worker 注入，不改旧报告文件；固定 URL 进入响应式分享面板，手机底部样式、桌面居中、原生 navigator.share / clipboard fallback。受管理首页在原有顶栏内注入折叠的「管理」入口（分享管理、退出），不增加独立工具栏或分享按钮；保留首页项目、搜索与分页脚本。自定义首页缺少顶栏时在正文末尾保留非分享管理入口。无 JS 的分享表单可提交并查看链接；管理操作要求登录。报告深链登录后返回原 URL。iPhone 17 Safari 作为真机验收；CI 用 WebKit 402×874 近似视口，不等于真机认证。
 - 发布核验：to-pages 配置 private_password_env 或 private_password_file（chmod 600），HTTPS Basic Authorization，禁止重定向。Worker 只为正确机器密码的 GET/HEAD 返回未注入的原资产，保持原 byte verification；普通 Cookie 请求显示工具栏。不用密码管理 API，不发送凭据到分享域。现有公共站点配置仍兼容。
 
 ## 部署门槛
