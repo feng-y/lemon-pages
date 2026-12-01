@@ -1,0 +1,66 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>一通告警电话，怎样变成一次调查？</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;color:#1e302f;background:#faf9f4;font:17px/1.77 system-ui,sans-serif}main{max-width:960px;margin:auto;padding:clamp(20px,5vw,64px)}h1,h2,h3{line-height:1.26;text-wrap:balance}h1,h2{font-family:Georgia,"Songti SC","Noto Serif CJK SC",serif}h1{font-size:clamp(38px,6vw,66px);max-width:13em;margin:.3em 0}h2{font-size:clamp(26px,4vw,37px);margin:0 0 .6em}h3{font-size:20px;margin:1.25em 0 .3em}header{border-top:5px solid #187064;padding-top:1.2em}header p{font-size:1.13em;max-width:43em}section{border-top:1px solid #bac8bc;margin-top:2.3em;padding-top:1.65em}nav{display:flex;gap:.5em 1.25em;flex-wrap:wrap}a{color:#125d53;text-underline-offset:4px}p{margin:.5em 0 1em}ol{list-style:none;padding:0}.event{display:grid;grid-template-columns:5em 1fr;gap:1.2em;padding:.8em 0;border-bottom:1px solid #dde2dc}.event time{font:bold 1.15em/1.8 ui-monospace,monospace;color:#125d53}.event p{margin:.2em 0}aside{background:#eaf1e8;padding:.85em 1.2em;border-left:4px solid #45705e}dl{margin:0}dt{font-weight:700;margin-top:1em}dd{margin:.2em 0}table{width:100%;border-collapse:collapse}td,th{text-align:left;vertical-align:top;border-bottom:1px solid #d7ded6;padding:.7em .5em}th:first-child{width:24%}footer{margin:2em 0;color:#46605d;font-size:.9em}@media(max-width:600px){.event{grid-template-columns:3.8em 1fr;gap:.6em}td,th{padding:.6em .25em}body{font-size:16px}}
+</style></head><body><main>
+<header><h1>一通告警电话，怎样变成一次调查？</h1>
+<p>假设你正在值班。09:00，电话提醒你某个服务的错误率越线。09:05，又来了同样的提醒。你关心的是三件事：第一次越线有多严重？第二次有没有新情况？电话停了以后，服务真的恢复了吗？</p>
+<p>Rook 把这三个问题留在同一次告警的会话里。告警平台负责通知值班人，也向 Webhook 投递事件。「告警分析」在首次触发和恢复时分别工作一次。需要有人接手的事情，才进入 Kanban。</p>
+<aside><strong>当前进度</strong>　这条处理链路的代码已经合入，生产「告警分析」智能体已经创建。最近七天的 51 条电话渠道记录完成了本地回放。生产订阅能否自动唤醒它，并把恢复结论送回值班人，仍缺一次端到端验收。</aside></header>
+<nav aria-label="目录"><a href="#episode">跟一次告警</a><a href="#parts">五个构件</a><a href="#task">何时建 Task</a><a href="#coverage">验收到哪一步</a></nav>
+<section id="episode"><h2>跟一次告警，看看智能体何时醒来</h2>
+<p>下面是一组虚构的时间和数值。假设管理员已把订阅接到 Webhook，启用自动分析，并把订阅绑定到「告警分析」。默认的保存模式只记录投递。</p>
+<ol>
+<li class="event"><time>09:00</time><div><strong>首次触发：留下证据，开始调查。</strong><p>平台同时发来告警指纹和规则信息。Rook 在一次数据库事务中保存投递、更新告警状态、登记分析请求。提交成功才确认接收。即使 Worker 随后重启，请求仍留在收件箱里。</p><p>Worker 使用智能体创建者的身份开始执行。「告警分析」先读规则，再核对发生时段的指标。假设规则阈值是 2%，回执给出 250 次请求、15 次失败，它可以写下“该窗口失败率为 6%，已越线”。如果没有分实例数据，哪台实例贡献了错误仍是待查项。</p></div></li>
+<li class="event"><time>09:05</time><div><strong>同一轮持续触发：留下新记录，沿用调查。</strong><p>网络重试可能把同一份投递送两次，Rook 只接收一次。平台也可能发来一份新的持续告警，Rook 会保存这次更新。同一来源、同一指纹、本轮已经发起过首次分析，Worker 就不再为这次提醒启动分析。另一条告警即使标题相同，只要指纹不同，就单独跟踪。</p></div></li>
+<li class="event"><time>09:20</time><div><strong>平台报告恢复：回到原会话，复核一次。</strong><p>「告警分析」能接着第一次调查，核对恢复事件及获准读取的证据。09:20 若只是 Rook 收到消息的时间，而平台没给结束时间，结论应写“平台已报告恢复，实际恢复时间未知”。没有收到恢复事件时，电话停止也不足以判定恢复。</p></div></li>
+<li class="event"><time>10:10</time><div><strong>相同指纹再次出现：先判断是不是新一轮。</strong><p>如果平台给出了晚于上一轮边界的新开始时间，Rook 开启新的调查。旧事件迟到时，Rook 保留投递记录，已经恢复的告警维持原状态。</p></div></li>
+</ol></section>
+<section id="parts"><h2>两次分析之间，谁在记住这件事？</h2>
+<p>参考文章用五个构件解释常驻智能体。放到这个例子里，每个构件都回答一个值班人能观察到的问题。</p>
+<table><thead><tr><th>构件</th><th>在这次告警里起什么作用</th></tr></thead><tbody>
+<tr><th>事件收件箱</th><td>保住 09:00 的分析请求。Webhook 可以先确认接收，Worker 稍后领取。接收回执说明请求已保存；分析结果要看 Worker 的执行回执。</td></tr>
+<tr><th>定时器</th><td>09:05 的提醒来自告警平台，它控制重发节奏。当前告警链路依赖平台投递恢复事件，没有另设定时器主动验证恢复。</td></tr>
+<tr><th>记忆</th><td>Rook 持久保存告警轮次以及首次分析、恢复复核的请求记录。两次执行共用一个 Session，所以恢复时还能接着看先前的调查。</td></tr>
+<tr><th>权限</th><td>Worker 核对智能体绑定和创建者身份。「告警分析」只用获准的只读操作取证。查不到日志时，应留下查询范围和缺失项。生产变更由人决定。</td></tr>
+<tr><th>结果投递</th><td>创建者在智能体卡片查看结果。配置企业微信接收人后，Worker 尝试发送摘要。此处尚无保证补发的发件箱，卡片有结果与值班人收到通知需要分别核验。</td></tr>
+</tbody></table><p><a href="https://lemon-pages.lemonsun224.workers.dev/reports/building-always-on-agents/">Rook 常驻智能体设计解读</a> · <a href="https://claude.com/resources/articles/building-always-on-agents">Anthropic 原文</a></p></section>
+<section id="task"><h2>调查在什么地方变成人的工作？</h2>
+<p>继续前面的例子：告警已经恢复，但 15 次失败集中在哪个实例还没弄清楚。值班人决定追查，就可以创建一个类型为「告警处理」的 Task，附上可共享的时间窗、计数和待查问题。Webhook 不会为每通电话自动建单。</p>
+<p>打开 Task 时，页面预选「告警分析」。值班人确认分工后，可以给它补充证据、定向追问，也可以把另一部分调查交给其他智能体。Task 会话从共享摘要开始；告警会话里的私有材料由值班人决定哪些可以带过来。处理人提交结论，验收人决定通过或退回。只有调查发现需要改代码时，才产生开发工作。</p></section>
+<section id="coverage"><h2>51 条回放，能证明到哪里？</h2>
+<dl><dt>已经逐条核对：告警能否接进来。</dt><dd>七天内筛出的 51 条电话渠道记录全部 POST 到本地 Webhook。每条都核对了接收结果和 Runtime 输入。它们是 51 条平台记录；独立故障数和根因正确率需要另外核实。</dd>
+<dt>已经在本地制造过：重复、迟到和重启。</dt><dd>MySQL 集成测试验证了重复投递、同一轮持续触发、恢复和迟到事件。测试也验证了 Worker 重启后能接着处理，智能体绑定无效时事务回滚。</dd>
+<dt>已经分别试过：智能体和 Task 页面。</dt><dd>生产「告警分析」接受过独立的模型评估。桌面和手机宽度的浏览器测试使用模拟 API，核对了「告警处理」默认选择的智能体及确认指派时提交的 ID。</dd>
+<dt>还差的验收：让同一条受控告警走完生产链路。</dt><dd>依次对齐生产订阅的投递、Webhook 的接收回执、「告警分析」的首次结果和同一会话里的恢复结果。如果启用了企业微信摘要，还要核对接收人实际收到的消息。拿到这些回执，才能回答“下一通电话响起时，系统会不会自己把调查送回来”。</dd></dl></section>
+<footer>截至 2026 年 12 月 1 日。示例数字仅用于说明智能体应怎样组织证据。</footer></main><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body></html>
