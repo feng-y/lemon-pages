@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>反馈分析与 Task 跟进</title><style>html{background:#f7f6f2;color:#202923;font:17px/1.75 system-ui,sans-serif}main{max-width:48em;margin:auto;padding:2em 1em}h1,h2{line-height:1.3}h1{font-size:2.4em}h2{margin:1.6em 0 .45em}li{margin-bottom:.45em}header{border-bottom:2px solid #236443}strong{color:#20553e}footer{border-top:1px solid #aaa;margin-top:2em}</style><main><header><h1>反馈分析与 Task 跟进</h1><p>管理员先在差评详情核查原回答。需要协作时，管理员选择可共享的证据，再交给 Task 中的智能体和处理人。</p></header><h2>从差评到验收</h2><ol><li><strong>交办分析。</strong> 管理员选择已有的「反馈分析」。Worker 使用智能体创建者的身份，读取原问答和已保存的脱敏工具回执。分析结果保存在发起人的反馈详情。</li><li><strong>在 Task 中跟进。</strong> 管理员打开已有 Task 或创建关联 Task，填写可共享的摘要并确认指派。原问答和私有结论保留在反馈详情。</li><li><strong>分别指派与追问。</strong> 一个 Task 可以有多名智能体。每条分工有自己的反馈记录。管理员可以给其中一名智能体补充证据，其他智能体继续自己的分工。</li><li><strong>人工验收。</strong> 处理人提交交付，验收人通过或退回。智能体写回分析时，Task 保留当前状态。</li></ol><h2>分析质量</h2><p>原 Run 的工具回执按页读完并保留顺序。分析把回执中的数值、计算口径、缺失项分开写，再给出更正回答。工具完成事件只能证明记录过这次调用；模型是否看见结果需要独立证据。</p><p>合成案例中，原分析给出了正确比例，但补写了未经证实的重试和分母。加入约束后，复测保留原始分母。另一例在工具返回失败时明确标出比例未知。小样本检验针对这两类错误。</p><h2>告警如何复用这套机制</h2><p>Webhook 先持久化事件。首次触发唤醒告警分析智能体，持续触发追加证据，恢复事件回到同一告警的 Session。需要团队跟进时，Task 分类使用「告警处理」。人工分工、定向追问和验收复用上述流程。</p><footer><p>正式页面已用桌面和手机宽度验证。浏览器验证使用模拟 API，模型复测使用合成材料。部署后的真实差评与生产告警 Webhook 需要各自验收。</p></footer></main><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></html>

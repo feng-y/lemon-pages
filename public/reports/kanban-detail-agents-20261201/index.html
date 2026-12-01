@@ -1,0 +1,137 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>需求详情 · 智能体协作原型</title><style>
+/* ============================================================================
+   report-html baseline
+   整段内联进报告的 <style>。不要 <link>，不要 @import，不要 web font。
+   ========================================================================= */
+
+:root {
+  color-scheme: light;
+
+  /* 纸感暖底 + 墨色文字；不要用纯白底配冷灰，长文阅读会发涩 */
+  --ground: #FAF8F4;
+  --surface: #FFFFFF;
+  --ink: #1B1C1A;
+  --ink-strong: #0E0F0E;
+  --muted: #6B6E6A;
+  --faint: #9A9C97;
+  --line: #E5E1D8;
+  --line-soft: #F0EDE6;
+
+  --accent: #0F6E75;
+  --accent-strong: #0A5257;
+  --accent-tint: #E2EFEF;
+
+  /* 多序列图：每条序列一个色相。
+     不要用同一色相的三档明度——1.8px 的细线上分不出来，等于没区分。 */
+  --series-1: #0F6E75;  /* 青 */
+  --series-2: #4A5BA8;  /* 靛 */
+  --series-3: #4B5563;  /* 中性灰：参考序列走灰；琥珀与 --warn 同族，会被读成告警 */
+  --series-4: #8C4A7A;  /* 紫 */
+
+  --ok: #2E7D4E;      --ok-tint: #E6F1E9;
+  --warn: #A9700F;    --warn-tint: #F8F0DE;
+  --danger: #B03A2E;  --danger-tint: #F9E8E5;
+
+  /* 事件窗高亮带（图内时间范围标记），不是状态色 */
+  --band: #FBF0D8;
+
+  --code-bg: #F1EEE7;
+
+  /* 只用系统字体栈。标题走 sans：中文 serif 回退（SimSun/Songti）在多数
+     环境里会明显掉档，英文 serif 标题搬到中文报告上不成立。
+     serif 只留给大号数字。 */
+  --serif: ui-serif, Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+          "Liberation Mono", monospace;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --border: 1.5px solid var(--line);
+  --measure: 880px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #141614;
+    --surface: #1C1F1D;
+    --ink: #E6E8E4;
+    --ink-strong: #F5F7F3;
+    --muted: #9BA09A;
+    --faint: #767B75;
+    --line: #2B302C;
+    --line-soft: #232823;
+    --accent: #5FC6CC;
+    --accent-strong: #8AD9DE;
+    --accent-tint: #12312F;
+    --ok: #6FCB96;     --ok-tint: #16301F;
+    --warn: #E0AC55;   --warn-tint: #33280F;
+    --danger: #E88A7D; --danger-tint: #3A1D19;
+    --code-bg: #232823;
+    --band: #33280F;
+    --series-1: #5FC6CC; --series-2: #9AA9E8;
+    --series-3: #9BA3AF; --series-4: #D79AC4;
+  }
+}
+*{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.62 var(--sans);padding:0}button,select,input,textarea{font:inherit;color:inherit}button,select,summary{cursor:pointer}button{background:var(--surface);border:1px solid var(--line);padding:7px 13px;border-radius:7px}button:hover,summary:hover{color:var(--accent-strong)}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}h1,h2,h3,p,dl,dt,dd{margin:0}h1,h2,h3{color:var(--ink-strong);letter-spacing:-.025em}h1{font-size:clamp(24px,3vw,39px);line-height:1.23;font-weight:700}h2{font-size:17px}h3{font-size:15px}.controls{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:1370px;margin:auto;padding:16px 4vw}.controls strong{font-size:16px}.choices{display:flex;gap:5px;flex-wrap:wrap}.choices button{background:transparent;border:0;font-weight:600}.choices button[aria-pressed=true]{background:var(--ink-strong);color:var(--surface)}.note{max-width:1370px;padding:0 4vw 12px;margin:auto;color:var(--muted);font-size:13px}.frame{container-type:inline-size;background:var(--surface);margin:auto;min-height:85vh;border-block:1px solid var(--line);max-width:1600px}.frame.phone{max-width:390px;border:1px solid var(--line);border-radius:14px;overflow:hidden}.bar{height:54px;padding:0 4%;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}.brand{background:var(--ink);color:var(--surface);display:grid;place-items:center;width:24px;height:24px;border-radius:6px;font:bold 16px var(--serif)}.bar strong{color:var(--ink)}.bar i{color:var(--faint);font-style:normal}.spacer{flex:1}.demo{font-size:12px}.page{max-width:1200px;margin:auto;padding:32px clamp(20px,4cqw,60px) 56px}.head{padding:8px 0 24px}.head .line{margin-top:12px}.line,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.meta,time,.muted{font-size:13px;color:var(--muted)}.state{display:inline-flex;align-items:center;gap:6px;border-radius:20px;padding:2px 10px;background:var(--warn-tint);color:var(--ink);font-weight:600;font-size:12px}.state:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--warn)}.cols{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:40px;align-items:start}.card{border:1px solid var(--line);border-radius:10px;overflow:hidden}.body{padding:20px 24px;overflow-wrap:anywhere}.body p{margin:6px 0 16px}.body h3{margin-top:18px}.body h3:first-child{margin-top:0}.cardhead{padding:10px 20px;background:var(--ground);border-bottom:1px solid var(--line);font-weight:600;font-size:14px}.scroll{overflow:auto;margin:10px 0}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 12px;border:0;border-bottom:1px solid var(--line)}th{background:var(--ground);color:var(--muted)}.ref{font-family:var(--mono);font-size:12px;color:var(--accent-strong);overflow-wrap:anywhere}.props{padding:0 0 20px}.props h2,.sectiontitle{margin-bottom:12px}.props dl{display:grid;grid-template-columns:5em 1fr;gap:10px;font-size:14px}.props dt{color:var(--muted)}.props dd{font-weight:550}.aside{border-left:1px solid var(--line);padding-left:22px}.primary{background:var(--accent-strong);color:var(--surface);border-color:transparent;font-weight:600}.primary:hover{background:var(--ink-strong);color:var(--surface)}.timeline{margin-top:24px}.event{border-left:1px solid var(--line);margin-left:8px;padding:0 0 18px 20px;position:relative}.event:before{position:absolute;left:-5px;top:9px;content:"";width:9px;height:9px;background:var(--accent);border:2px solid var(--surface);border-radius:50%}.event strong{font-size:14px}.event time{margin-left:10px}.event p{margin-top:2px}.comment,.form{display:grid;gap:10px}.comment{margin-top:14px}.comment button{justify-self:end}label{font-size:13px;font-weight:600;display:grid;gap:5px}textarea,select,input{width:100%;padding:8px 10px;border-radius:6px;background:var(--surface);border:1px solid var(--line)}textarea{min-height:58px;resize:vertical}.form{background:var(--ground);padding:20px;border:1px solid var(--line);border-radius:10px}.form h2{margin-bottom:3px}.form button{justify-self:start}dialog{background:var(--surface);color:var(--ink);padding:0;border:1px solid var(--line);border-radius:12px;width:min(420px,92vw)}dialog::backdrop{background:#1118}.dialoghead{display:flex;padding:10px 16px;align-items:center;justify-content:space-between}.dialoghead button{border:0}dialog .form{border:0;border-radius:0}.b .page{max-width:1420px}.b .head{border-bottom:1px solid var(--line);margin-bottom:22px}.b .cols{grid-template-columns:minmax(0,1.25fr) minmax(270px,.75fr);gap:24px}.b .form{border-top:3px solid var(--accent)}.b .timeline{padding:0 4px}.textbtn{border:0;background:none;color:var(--accent-strong);padding:3px 0;font-weight:600}.c .page{max-width:880px}.c .head{border-bottom:1px solid var(--line)}.c .timeline{margin-top:22px}.c .event{padding-bottom:22px}.c .event p{background:var(--ground);border-radius:0 10px 10px 10px;padding:12px 16px;margin-top:6px}.c details,.b details{border:1px solid var(--line);border-radius:8px;margin:16px 0}.c summary,.b summary{font-weight:600;padding:11px 16px}.c details .body{padding-top:8px}.c .props,.b details .props{padding:8px 16px 18px}.c .head .actions{margin-top:16px}.c .event .body p{background:none;padding:0}.mobileprops{display:none}.msg{font-size:13px;color:var(--accent-strong)}.chatnote{color:var(--muted);font-size:13px}.chatnote b{color:var(--ink)}@container(max-width:720px){.cols,.b .cols{grid-template-columns:minmax(0,1fr);gap:16px}.page{padding:18px 16px 32px}.bar{padding:0 16px}.head h1{font-size:24px}.body{padding:14px}.a .aside{display:none}.mobileprops{display:inline-block}.b .cols{display:flex;flex-direction:column}.b .cols>*{width:100%}.b .form{margin-top:0}.b .head{margin-bottom:10px}.b .body p{margin-bottom:10px}.bar .demo{font-size:11px}.b .form{scroll-margin-top:12px}}@media(max-width:720px){.controls{flex-wrap:wrap;padding:10px 12px}.choices{order:2;width:100%}.choices button{flex:1;font-size:13px}.note{padding:0 12px 10px}.phonebtn{display:none}}
+
+.page{max-width:1300px}.cols{grid-template-columns:minmax(0,1fr) 270px}.sectiontitle{margin-top:20px}.analysis{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:18px 22px;margin-top:22px}.analysis h3{margin-top:14px}.analysis p{margin:3px 0}.analysis .actions{margin-top:18px}.bot{font-weight:650;font-size:13px;color:var(--accent-strong)}.role{padding:12px 0;border-top:1px solid var(--line)}.role p{margin:4px 0}.role button{margin-top:6px}.role small{display:block;color:var(--muted)}.controls{justify-content:flex-start}.controls select{max-width:145px}.controls label{display:flex;align-items:center}.controls button{margin-left:auto}.stage{color:var(--muted);font-size:13px}.delivery{border:1px solid var(--line);padding:16px;border-radius:8px;margin:16px 0}.delivery details{margin:12px 0}.form textarea{min-height:115px}dialog .form{padding:18px}.event{overflow-wrap:anywhere}.analysis .meta{font-size:12px}.page details>summary{font-weight:600}.bar{justify-content:flex-start}.statusline{min-height:1em}.role select{width:100%}@container(max-width:720px){.cols{display:flex;flex-direction:column}.cols>*{width:100%}.aside{display:block;border:0;border-top:1px solid var(--line);padding:16px 0}.analysis{padding:14px}.props{display:none}.controls{padding-inline:12px}.head{padding-bottom:10px}}@media(max-width:720px){.controls strong{width:100%}.controls button{margin-left:0}}
+.picture{display:block;cursor:zoom-in;max-width:100%;padding:3px}.picture img{display:block;width:320px;max-width:100%;height:auto}#photo{width:min(800px,94vw)}#photo img{display:block;width:100%;height:auto}@container(max-width:720px){.aside .props{display:block}}
+</style>
+<div class="controls"><strong>Kanban 需求详情 · 智能体协作原型</strong><label>预览身份<select id="who"><option value="admin">反馈管理员</option><option value="member">组内成员</option></select></label><button id="reset">从收到差评开始演示</button></div>
+<main class="frame"><div class="bar"><b class="brand">R</b><strong>工作</strong><i>/</i>全部任务<i>/</i>RK-104<span class="spacer"></span><small>合成数据 · 本地演示</small></div><div class="page" id="app"></div></main><dialog id="dlg"><form id="handoff" class="form"><h2>交办实现</h2><label>实现智能体<select id="developer"><option>开发 Bot</option><option>报表开发智能体</option></select></label><label>共享任务说明<textarea id="brief" required></textarea></label><p class="meta">所选智能体和组内成员可见这段说明。请核对后交办。</p><div class="actions"><button type="button" id="cancel">取消</button><button class="primary">确认计划并交办</button></div></form></dialog>
+<dialog id="photo"><div class="dialoghead"><strong>反馈图片</strong><form method="dialog"><button>关闭</button></form></div><img alt="周报对照图，原回答 7 条，逐日明细 8 条"></dialog>
+<script>
+const picture='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="180" viewBox="0 0 720 180"><rect width="720" height="180" fill="#f5f7f7"/><g font-family="sans-serif" font-size="19" fill="#203334"><text x="24" y="37">周报记录数</text><text x="24" y="90">原回答</text><text x="24" y="145">逐日明细</text><rect x="142" y="68" width="350" height="26" fill="#94abae"/><rect x="142" y="123" width="400" height="26" fill="#187079"/><text x="506" y="89">7</text><text x="558" y="144">8</text></g></svg>');
+document.querySelector('#photo img').src=picture;
+const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let developer='开发 Bot',analysis='ready', version=0, delivery='idle', task='', events=[], epoch=0;
+const suggestion='修正周报的周起点边界。验收用例覆盖周日 23:59 和周一 00:00，校验周汇总与逐日明细一致。';
+const admin=()=>$('#who').value==='admin';
+function event(by,body){events.push([by,body])}
+function analysisCard(){return '<section class="analysis"><div class="line"><span class="bot">反馈分析</span><span class="meta">智能体回答 · 仅反馈管理员可见</span></div>'+(analysis==='ready'?'<h3>为什么没答好</h3><p>原回答把周一零点的记录算进了上一周。示例明细可以确认归属错误，现有证据还不能定位到具体代码。</p><h3>给用户的更正回答</h3><p>按周一零点开始计算，本周应有 8 条记录。先前回答的 7 条遗漏了周一 00:00 的一条记录。</p><h3>改进建议</h3><p>用周日 23:59 和周一 00:00 两条样例复查边界，再核对汇总与明细。</p>'+(delivery==='idle'?'<div class="actions"><button class="primary" data-do="assign">根据建议交办实现</button></div>':''):'<h3>'+ (analysis==='busy'?'正在分析原问题和原回答':'这条差评待分析')+'</h3>'+(analysis==='idle'?'<button data-do="analyze">交给反馈分析</button>':'<p>完成后在这里显示回答。</p>'))+'</section>'}
+function render(){const feedbackOpen=$('#original')?.open;const status={idle:'待规划',working:'进行中',review:'审核中',done:'已完成'}[delivery];let html='<header class="head"><h1>周报汇总遗漏了周一零点的记录</h1><div class="line"><span class="state">'+status+'</span><span class="meta">来源 · Chat 反馈 #12</span></div></header><div class="cols"><section>';
+if(admin())html+='<details class="card" id="original" '+(feedbackOpen?'open':'')+'><summary class="cardhead">原问题、原回答与差评</summary><div class="body"><h3>原问题</h3><p>本周有多少条记录？</p><h3>原回答</h3><p>7 条。</p><h3>差评</h3><p>周一零点的记录漏掉了。逐日明细共 8 条。</p><h3>逐日明细</h3><div class="scroll" tabindex="0" role="region" aria-label="周报记录对照表"><table><thead><tr><th>记录</th><th>原回答</th><th>复核结果</th></tr></thead><tbody><tr><td>周一零点记录</td><td>遗漏</td><td>计入本周</td></tr><tr><td>本周合计</td><td>7 条</td><td>8 条</td></tr></tbody></table></div><h3>反馈图片</h3><button class="picture" data-do="zoom" aria-label="放大反馈图片"><img src="'+picture+'" alt="周报对照图，原回答 7 条，逐日明细 8 条"></button></div></details>'+analysisCard();
+if(task)html+='<section class="delivery"><span class="bot">'+esc(developer)+' · 共享任务</span><h2>实现与验收</h2><p>'+esc(task)+'</p>'+(delivery==='working'?'<p class="stage">正在实现第 '+version+' 版</p>':'<details open><summary>交付 v'+version+'</summary><p>示例改动按周一零点划分周次，回归测试覆盖周日和周一两条边界记录。'+(version>1?'本版补充了周汇总与逐日明细的一致性检查。':'')+'</p><small>示例 MR !104 · 验证结果随本版交付保留</small></details>')+(delivery==='review'&&admin()?'<div class="actions"><button class="primary" data-do="accept">验收通过</button><button data-do="return">退回补充汇总校验</button></div>':'')+'</section>';
+html+='<section class="timeline"><h2 class="sectiontitle">共享时间线</h2>'+[['Rook','从 Chat 反馈创建了需求。'],...events].slice().reverse().map(([n,x])=>'<div class="event"><strong>'+esc(n)+'</strong><p>'+esc(x)+'</p></div>').join('')+'</section></section><aside class="aside"><div class="props"><h2>属性</h2><dl><dt>来源</dt><dd>Chat 反馈</dd><dt>验收人</dt><dd>示例成员甲</dd></dl></div><h2>参与智能体</h2>';
+if(admin())html+='<div class="role"><b>反馈分析</b><small>只读调查 · 向反馈管理员回答</small><p class="stage">'+({ready:'已回答',idle:'待交办',busy:'分析中'}[analysis])+'</p></div>';
+html+='<div class="role"><b>'+esc(developer)+'</b><small>在授权工作区实现并提交交付</small><p class="stage">'+({idle:'未交办',working:'实现中',review:'已提交，待验收',done:'已验收'}[delivery])+'</p></div>'+(admin()?'<small class="muted">本示例中，反馈管理员同时担任验收人。</small>':'')+'</aside></div>';$('#app').innerHTML=html}
+function later(cb){const n=epoch;setTimeout(()=>{if(n===epoch){cb();render()}},850)}
+function work(){delivery='working';version++;later(()=>{delivery='review';event(developer,'提交交付 v'+version+'，请验收人核对。')})}
+$('#who').onchange=render;$('#reset').onclick=()=>{epoch++;developer='开发 Bot';analysis='idle';delivery='idle';task='';version=0;events=[];$('#who').value='admin';render()};
+$('#app').onclick=e=>{const action=e.target.closest('button')?.dataset.do;if(!action||!admin())return;if(action==='zoom'){$('#photo').showModal();return}if(action==='analyze'&&analysis==='idle'){analysis='busy';later(()=>analysis='ready')}if(action==='assign'&&delivery==='idle'){$('#brief').value=suggestion;$('#dlg').showModal()}if(action==='accept'&&delivery==='review'){delivery='done';event('验收人','验收通过交付 v'+version+'，需求已完成。')}if(action==='return'&&delivery==='review'){event('验收人','退回 v'+version+'，请补充周汇总与逐日明细的一致性检查。');work()}render()};
+$('#cancel').onclick=()=>$('#dlg').close();$('#handoff').onsubmit=e=>{e.preventDefault();if(!admin()||!$('#brief').value.trim()||delivery!=='idle')return;developer=$('#developer').value;task=$('#brief').value.trim();event('反馈管理员','已确认计划，交办给'+developer+'。');$('#dlg').close();work();render()};render();
+</script><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></html>

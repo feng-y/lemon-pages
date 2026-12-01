@@ -1,26 +1,62 @@
 import {Miniflare} from "miniflare";
 import {webkit} from "@playwright/test";
 import assert from "node:assert/strict";
-const OWNER="https://pages.lemonyhn.top",SHARE="https://share.lemonyhn.top";
+import {createServer} from "node:https";
+import {lookup} from "node:dns/promises";
+import {execFileSync} from "node:child_process";
+import {mkdtempSync,readFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+const OWNER="https://owner.lemon-pages.test",SHARE="https://share.lemon-pages.test";
 const PW="synthetic-owner-password";
 const mf=new Miniflare({modules:true,scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
-  bindings:{OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"pages.lemonyhn.top",SHARE_HOST:"share.lemonyhn.top"},
+  bindings:{OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"owner.lemon-pages.test",SHARE_HOST:"share.lemon-pages.test"},
   r2Buckets:["SHARES"],modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
+// Use an actual loopback HTTPS origin, so WebKit itself processes redirects,
+ // secure cookies, Origin headers and CSP. Never contact the production site.
+const origins=new Set([OWNER,SHARE]);
+for(const origin of origins){
+  const addresses=await lookup(new URL(origin).hostname,{all:true});
+  assert.ok(addresses.length&&addresses.every(x=>x.address==="127.0.0.1"),"test host must resolve only to loopback");
+}
+const certDir=mkdtempSync(join(tmpdir(),"lemon-mobile-"));
+const keyPath=join(certDir,"key.pem"),certPath=join(certDir,"cert.pem");
+execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-days","1",
+  "-subj","/CN=owner.lemon-pages.test","-addext","subjectAltName=DNS:owner.lemon-pages.test,DNS:share.lemon-pages.test",
+  "-keyout",keyPath,"-out",certPath],{stdio:"ignore"});
+const server=createServer({key:readFileSync(keyPath),cert:readFileSync(certPath)},async(req,res)=>{
+  try{
+    const origin="https://"+req.headers.host;
+    if(!origins.has(origin)){res.writeHead(400);res.end();return;}
+    const chunks=[];
+    for await(const chunk of req)chunks.push(chunk);
+    const headers=new Headers();
+    for(const [key,value] of Object.entries(req.headers)){
+      if(value!==undefined&&!["connection","transfer-encoding","content-length"].includes(key))
+        headers.set(key,Array.isArray(value)?value.join(", "):value);
+    }
+    // Keep the browser-supplied Origin and Cookie headers unchanged.
+    const result=await mf.dispatchFetch(origin+req.url,{method:req.method,headers,
+      body:chunks.length?Buffer.concat(chunks):undefined,redirect:"manual"});
+    const h=Object.fromEntries(result.headers.entries());
+    delete h["content-encoding"];delete h["content-length"];delete h["transfer-encoding"];
+    if(result.headers.getSetCookie) {
+      const cookies=result.headers.getSetCookie();
+      if(cookies.length)h["set-cookie"]=cookies;
+    }
+    if(req.method==="POST"){
+      console.log("browser form",new URL(origin+req.url).pathname,"origin",headers.get("origin")===OWNER?"owner":"other","status",result.status);
+    }
+    res.writeHead(result.status,h);
+    res.end(Buffer.from(await result.arrayBuffer()));
+  }catch(e){console.error("HTTPS fixture bridge failed:",e.message);res.writeHead(500);res.end();}
+});
+await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(443,"127.0.0.1",resolve);});
 const browser=await webkit.launch();
 async function context(){
-  const ctx=await browser.newContext({viewport:{width:402,height:874},deviceScaleFactor:3,isMobile:true,hasTouch:true});
-  // The browser still sees two distinct HTTPS origins; dispatch into local workerd.
-  await ctx.route("**/*",async route=>{
-    const r=route.request(),u=new URL(r.url());
-    if(![OWNER,SHARE].includes(u.origin)){await route.abort();return;}
-    const headers=await r.allHeaders();
-    const result=await mf.dispatchFetch(r.url(),{method:r.method(),headers,body:r.postDataBuffer()||undefined,redirect:"manual"});
-    if(r.method()==="POST")console.log("browser form",u.origin===OWNER?"owner":"share",u.pathname.startsWith("/__lp/")?u.pathname:"other","origin",headers.origin===OWNER?"owner":headers.origin==="null"?"null":"missing/other","status",result.status);
-    const h=Object.fromEntries(result.headers.entries());
-    // Playwright response fulfillment decodes the body; avoid stale transfer headers.
-    delete h["content-encoding"];delete h["content-length"];delete h["transfer-encoding"];
-    await route.fulfill({status:result.status,headers:h,body:Buffer.from(await result.arrayBuffer())});
-  });
+  const ctx=await browser.newContext({viewport:{width:402,height:874},deviceScaleFactor:3,isMobile:true,hasTouch:true,ignoreHTTPSErrors:true});
+  // Prevent unrelated requests, but do not intercept/fabricate responses.
+  await ctx.route("**/*",route=>origins.has(new URL(route.request().url()).origin)?route.continue():route.abort());
   return ctx;
 }
 async function width(p){assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));}
@@ -34,7 +70,7 @@ try{
  const boxes=await p.evaluate(()=>({bar:document.querySelector("#lp-owner-tools").getBoundingClientRect().bottom,heading:document.querySelector("h1").getBoundingClientRect().top}));assert.ok(boxes.bar<=boxes.heading+1,"toolbar overlaps heading");
  await p.getByRole("link",{name:"分享",exact:true}).click();await p.getByRole("heading",{name:"分享当前页面"}).waitFor();await width(p);
  await p.getByLabel("有效期").selectOption("60");await p.getByRole("button",{name:"生成分享链接"}).click();
- const url=await p.getByLabel("分享链接",{exact:true}).inputValue();assert.match(url,/^https:\/\/share\.lemonyhn\.top\/s\//);
+ const url=await p.getByLabel("分享链接",{exact:true}).inputValue();assert.match(url,/^https:\/\/share\.lemon-pages\.test\/s\//);
  await width(p);
  // Native OS share sheet and clipboard permissions require physical iOS; here
  // assert the control works with an injected Web Share implementation.
@@ -51,4 +87,4 @@ try{
  await v.goto(url);await v.getByRole("heading",{name:"分享链接已失效"}).waitFor();
  console.log("WebKit mobile 402x874: login, original URL, share, copy, image, revoke passed");
  await visitor.close();await owner.close();
-}finally{await browser.close();await mf.dispose();}
+}finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await mf.dispose();rmSync(certDir,{recursive:true,force:true});}
