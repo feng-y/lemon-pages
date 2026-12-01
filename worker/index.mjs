@@ -291,13 +291,30 @@ async function admin(req,env,url){
     if(!await passwordMatches(env,form.get("password")))return html(loginPage(next,"密码错误。"),401);
     return redirect(next,sessionCookie(await sessionValue(env),SESSION_TTL/1000));
   }
-  // Machine verification accepts the same password but only on read-only static
-  // asset requests. No browser session or share administration is issued.
+  // The owner password authorizes raw verification and this one narrowly
+  // scoped publish operation, never a browser session or general share API.
   if(req.headers.has("Authorization")){
-    if(path.startsWith("/__lp/")||!["GET","HEAD"].includes(method))return text("Forbidden",403);
+    const publishShare=path==="/__lp/publish-share"&&method==="POST";
+    if(!publishShare&&(path.startsWith("/__lp/")||!["GET","HEAD"].includes(method)))return text("Forbidden",403);
+    if(publishShare&&(req.headers.has("Origin")||req.headers.has("Cookie")||
+       req.headers.get("X-To-Pages-Publish")!=="1"||url.search))return text("Forbidden",403);
     if(!await passwordMatches(env,basicPassword(req.headers.get("Authorization")))){
       if(!await throttle(req,env))return text("Too many attempts",429);
       return text("Unauthorized",401);
+    }
+    if(publishShare){
+      let form;try{form=await readForm(req);}catch{return text("Invalid request",400);}
+      const p=form.get("path"),expected=form.get("source_sha256");
+      if(!configuredReport(p))return text("Only an individually registered report version may be shared",403);
+      if(!/^[0-9a-f]{64}$/.test(expected||""))return text("Invalid content digest",400);
+      if(reports[p].files["index.html"].sha256!==expected)return text("Published version differs",409);
+      try{
+        const record=await createShare(env,p,1440);
+        const result={url:await shareUrl(env,record.id),expires_at:record.expiresAt,
+          source_sha256:record.sourceSha256,content_sha256:record.files["index.html"].sha256,
+          content_bytes:record.files["index.html"].bytes};
+        return common(new Response(JSON.stringify(result),{status:201,headers:{"Content-Type":"application/json; charset=utf-8"}}));
+      }catch{return text("Cannot create static share",409);}
     }
     return privateAsset(req,env,url,true);
   }
