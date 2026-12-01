@@ -16,11 +16,12 @@ let cookie,link,second;
 
 test("all private routes denied before password, wrong password, host fail-closed",async()=>{
   for(const p of ["/","/reports/a/","/reports/a/index.html","/reports/a/pixel.svg","/index.html","/__lp/shares","/reports/b/"]){
-    const r=await get(p);assert.equal(r.status,401);assert.doesNotMatch(await r.text(),/PRIVATE_A|PRIVATE_B|PRIVATE_INDEX/);
+    const r=await get(p);assert.equal(r.status,401);assert.equal(r.headers.get("referrer-policy"),"same-origin");assert.doesNotMatch(await r.text(),/PRIVATE_A|PRIVATE_B|PRIVATE_INDEX/);
   }
   assert.equal((await request("https://unrecognized.example/reports/a/")).status,404);
   assert.equal((await post("/__lp/login",{password:"wrong",next:"/reports/a/"})).status,401);
   assert.equal((await post("/__lp/login",{password:PW,next:"/reports/a/"},"",SHARE)).status,403);
+  assert.equal((await post("/__lp/login",{password:PW,next:"/reports/a/"},"","null")).status,403);
   const r=await post("/__lp/login",{password:PW,next:"/reports/a/?tab=1"});
   assert.equal(r.status,303);assert.equal(r.headers.get("location"),"/reports/a/?tab=1");
   const value=r.headers.get("set-cookie");assert.match(value,/Secure; HttpOnly; SameSite=Lax/);assert.doesNotMatch(value,/Domain=/i);
@@ -54,6 +55,7 @@ test("share is independent, sanitized and only actual referenced asset",async()=
   assert.notEqual(link,second);
   const r=await request(link);assert.equal(r.status,200);
   assert.match(r.headers.get("cache-control"),/no-store/);
+  assert.equal(r.headers.get("referrer-policy"),"no-referrer");
   assert.match(r.headers.get("content-security-policy"),/sandbox/);
   const body=await r.text();assert.match(body,/PRIVATE_A/);assert.doesNotMatch(body,/PRIVATE_B|<script|__lp\/|href="\/reports\/b|https:\/\/external.example|onerror=/);
   assert.equal((await request(link+"pixel.svg")).status,200);
