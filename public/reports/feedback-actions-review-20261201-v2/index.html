@@ -1,0 +1,36 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>反馈处理 · 合入评审</title><style>*{box-sizing:border-box}body{margin:0;background:#faf9f6;color:#232825;font:16px/1.7 system-ui,sans-serif}main{max-width:850px;margin:auto;padding:7vh 24px}h1{font-size:clamp(2rem,5vw,3rem);letter-spacing:-.04em;margin:0}h2{font-size:1.25rem;margin:0 0 .6em}header{border-bottom:2px solid #33554c;padding-bottom:18px}article{padding:24px 0;border-bottom:1px solid #cdd3cf}p{margin:.5rem 0}strong{color:#345649}footer{padding-top:24px;color:#555}</style><main><header><h1>反馈处理 · 合入复审</h1><p>本地复审覆盖反馈处理、需求详情和自动化运行记录。建议合入分支，发布后单独验收真实账号和智能体执行。</p></header>
+<article><h2>交办实现</h2><p>对于已关联的需求，反馈详情根据当前用户可指派的智能体显示入口。缺少指派权限或所有候选都已参与时，用户仍能查看关联需求。管理员确认交办前需要选择智能体并填写共享任务说明。</p></article>
+<article><h2>反馈与需求详情</h2><p>反馈侧栏显示需求状态、处理人、验收人和智能体回执。浏览器验证了待审核交付、最新回执和返回反馈列表的刷新。需求背景与时间线将图片显示为可点击的链接，表格保留行列。</p></article>
+<article><h2>自动化运行记录</h2><p>摘要保留表格换行。超长运行结果优先在完整行结束处生成摘要，用户可以打开执行详情查看完整结果。</p></article>
+<article><h2>验证范围</h2><p>桌面与移动视口使用合成数据，覆盖指派、重试和返回反馈处理。真实反馈、线上账号权限和智能体交付需要发布后验收。</p></article></main><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></html>
