@@ -1,0 +1,371 @@
+{
+  "projects": [
+    {
+      "name": "Rook",
+      "kind": "engineering",
+      "summary": "企业内部 Agent 工作空间：持续执行、智能体协作、Runtime、交互体验与工程稳定性。",
+      "streams": [
+        {
+          "id": "superagent",
+          "title": "SuperAgent · 持续执行",
+          "summary": "围绕常驻智能体、事件收件箱、发件箱、定时调度与恢复构建执行基础。",
+          "collections": [
+            "自动化任务独立执行",
+            "告警接入与自动排查"
+          ],
+          "topics": [
+            "reports/rook-superagent-plan",
+            "reports/building-always-on-agents",
+            "reports/agent-workflow-design",
+            "agent-kanban-progress"
+          ],
+          "featured": [
+            {
+              "topic": "reports/building-always-on-agents",
+              "role": "思想来源：Anthropic Always-on Agents"
+            },
+            {
+              "topic": "reports/rook-superagent-plan",
+              "role": "设计演进"
+            },
+            {
+              "topic": "reports/scheduled-execution-review",
+              "role": "自动化执行设计"
+            }
+          ]
+        },
+        {
+          "id": "bot",
+          "title": "智能体与 Bot",
+          "summary": "智能体定义、任务交办、Kanban 协作、开发与审查、反馈调查。",
+          "collections": [
+            "Bot 交办与持续执行",
+            "反馈进入 Kanban",
+            "用户准入与权限"
+          ],
+          "topics": [],
+          "featured": [
+            {
+              "topic": "reports/bot-definition",
+              "role": "职责边界"
+            },
+            {
+              "topic": "reports/agent-workflow-design",
+              "role": "协作设计"
+            },
+            {
+              "topic": "agent-kanban-progress",
+              "role": "进展记录"
+            }
+          ]
+        },
+        {
+          "id": "runtime",
+          "title": "Agent Runtime",
+          "summary": "Claude Code、Codex、Pi，模型选择、执行归属、Session 生命周期及中断恢复。",
+          "collections": [
+            "Runtime 与模型选择",
+            "多机执行与会话亲和",
+            "会话恢复与中断处理",
+            "Runtime 准入与启动检查",
+            "会话恢复与执行身份决策"
+          ],
+          "topics": [],
+          "featured": [
+            {
+              "topic": "rook-native-runtime-status",
+              "role": "Runtime 支持进展"
+            },
+            {
+              "topic": "reports/rook-session-handoff-20261128",
+              "role": "恢复与 handoff 设计"
+            },
+            {
+              "topic": "reports/rook-session-recovery-progress-20261129",
+              "role": "恢复进展"
+            },
+            {
+              "topic": "reports/rook-backend-affinity",
+              "role": "执行归属设计"
+            }
+          ]
+        },
+        {
+          "id": "ui",
+          "title": "UI / UX",
+          "summary": "Chat、工作台、任务详情、看板、字号与最终输出呈现。",
+          "collections": [
+            "工作台与任务详情",
+            "Kanban 全高泳道",
+            "界面字号与排版",
+            "Chat 界面与滚动",
+            "预览功能开放"
+          ],
+          "topics": [
+            "reports/rook-review-bot-ui",
+            "reports/automation-execution-ui",
+            "reports/rook-turn-interrupt-recovery-ux-20261129"
+          ],
+          "featured": [
+            {
+              "topic": "rook-workspace",
+              "role": "工作台设计"
+            },
+            {
+              "topic": "reports/rook-chat-final-render",
+              "role": "最终输出设计"
+            },
+            {
+              "topic": "reports/rook-type-scale-20261126",
+              "role": "排版验收"
+            }
+          ]
+        },
+        {
+          "id": "harness",
+          "title": "Harness 与知识能力",
+          "summary": "系统与个人 Skill 的管理和 Runtime 加载。",
+          "collections": [
+            "Skill 安装与管理"
+          ],
+          "topics": [],
+          "featured": [
+            {
+              "topic": "reports/rook-skill-installation",
+              "role": "Skill 安装方案"
+            }
+          ]
+        },
+        {
+          "id": "quality",
+          "title": "Bug Fix 与工程质量",
+          "summary": "跨主线的故障修复、状态机核实和发布验收视图；文档仍保留原工作归属。",
+          "collections": [],
+          "topics": [
+            "reports/rook-claude-empty-success-20261130",
+            "reports/automation-timer-review-20261128",
+            "reports/rook-runtime-admission-review-fix",
+            "reports/rook-mr-merge-assessment-20261128",
+            "reports/rook-session-state-machines-20261129",
+            "reports/rook-session-state-machine-20261129",
+            "reports/rook-mr257-merge-review",
+            "reports/multica-047e0f2-deploy-verify",
+            "reports/multica-runtime-verification-20261126",
+            "reports/rook-release-v028",
+            "reports/multica-v2026-1125-022-verify",
+            "reports/rook-chat-final-render-merge-review",
+            "reports/automation-first-release-merge-assessment",
+            "reports/rook-feedback-analysis-rollout"
+          ],
+          "featured": [
+            {
+              "topic": "reports/rook-claude-empty-success-20261130",
+              "role": "故障修复"
+            },
+            {
+              "topic": "reports/rook-session-state-machines-20261129",
+              "role": "状态机评估"
+            },
+            {
+              "topic": "reports/automation-timer-review-20261128",
+              "role": "Timer 修复"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DaVinci",
+      "kind": "engineering",
+      "summary": "模型服务系统分层及落地演进。",
+      "streams": [
+        {
+          "id": "layering",
+          "title": "系统分层",
+          "summary": "系统职责、边界、分阶段迁移及验收。",
+          "collections": [
+            "系统分层"
+          ],
+          "topics": [],
+          "featured": [
+            {
+              "topic": "reports/davinci-system-layering",
+              "role": "系统分层"
+            },
+            {
+              "topic": "reports/davinci-system-layering-plan",
+              "role": "落地方案"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Magpie",
+      "kind": "engineering",
+      "summary": "模型工程领域 Harness 与端到端 AI-native 能力。",
+      "streams": [
+        {
+          "id": "model-engineering",
+          "title": "模型迭代 AI-native",
+          "summary": "模型迭代端到端工程能力。",
+          "collections": [
+            "模型迭代 AI-native 建设"
+          ],
+          "topics": [],
+          "featured": [
+            {
+              "topic": "reports/model-engineering-ai-native",
+              "role": "建设方案"
+            }
+          ]
+        },
+        {
+          "id": "verification",
+          "title": "部署与验证",
+          "summary": "状态图渲染一致性、部署路径核实。",
+          "collections": [
+            "状态图渲染一致性",
+            "部署路径核实与验收"
+          ],
+          "topics": [],
+          "featured": [
+            {
+              "topic": "reports/magpie-deployment-path-verification",
+              "role": "部署路径验收"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Inference",
+      "kind": "engineering",
+      "summary": "推理系统接入与工程设计。",
+      "streams": [
+        {
+          "id": "ad-caster",
+          "title": "AD Caster 接入",
+          "summary": "AD Caster 接入 Inference 的设计。",
+          "collections": [
+            "AD Caster 接入"
+          ],
+          "topics": [],
+          "featured": [
+            {
+              "topic": "legacy-ff91a472fbfc",
+              "role": "接入设计"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Lemon Pages",
+      "kind": "engineering",
+      "summary": "报告发布、信息组织与导航体验。",
+      "streams": [
+        {
+          "id": "navigation",
+          "title": "首页与信息组织",
+          "summary": "长期资料的导航和发现。",
+          "collections": [
+            "首页导航"
+          ],
+          "topics": [],
+          "featured": [
+            {
+              "topic": "lemon-pages-navigation",
+              "role": "历史交互原型"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "pstack",
+      "kind": "knowledge",
+      "summary": "技能体系、调度与验证方法的研究资料。",
+      "streams": [
+        {
+          "id": "skills",
+          "title": "技能体系",
+          "summary": "技能、原则、playbook、模型路由与验证。",
+          "collections": [
+            "技能体系"
+          ],
+          "topics": [],
+          "featured": [
+            {
+              "topic": "pstack-skills",
+              "role": "技能解读"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Lemon",
+      "kind": "personal",
+      "summary": "作文订正与学习资料。",
+      "streams": [
+        {
+          "id": "essays",
+          "title": "作文",
+          "summary": "保留原稿与订正过程。",
+          "collections": [
+            "Lemon 作文"
+          ],
+          "topics": [],
+          "featured": []
+        }
+      ]
+    }
+  ],
+  "knowledge": [
+    {
+      "id": "agents-harness",
+      "title": "Agent & Harness",
+      "summary": "持续执行原语、Bot 职责、Runtime 恢复和工程方法。",
+      "topics": [
+        "reports/building-always-on-agents",
+        "pstack-skills",
+        "reports/bot-definition",
+        "reports/rook-session-handoff-20261128",
+        "reports/rook-skill-installation",
+        "reports/rook-superagent-plan"
+      ]
+    },
+    {
+      "id": "ai-engineering",
+      "title": "AI Engineering",
+      "summary": "端到端模型迭代、部署验证、状态图及工程验证。",
+      "topics": [
+        "reports/model-engineering-ai-native",
+        "reports/magpie-statechart-parity",
+        "reports/magpie-deployment-path-verification",
+        "pstack-skills"
+      ]
+    },
+    {
+      "id": "model-systems",
+      "title": "模型系统",
+      "summary": "推理接入、模型服务分层及工程演进。",
+      "topics": [
+        "legacy-ff91a472fbfc",
+        "reports/davinci-system-layering",
+        "reports/davinci-system-layering-plan",
+        "reports/model-engineering-ai-native"
+      ]
+    }
+  ],
+  "aliases": {
+    "reports/building-always-on-agents": [
+      "常驻 Agent",
+      "Always-on Agent",
+      "Always on agents",
+      "持续运行智能体",
+      "Anthropic SuperAgent"
+    ]
+  }
+}
