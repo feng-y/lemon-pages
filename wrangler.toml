@@ -28,9 +28,13 @@ pattern = "share.lemonyhn.top"
 custom_domain = true
 previews_enabled = false
 
-[[r2_buckets]]
-binding = "SHARES"
-bucket_name = "lemon-pages-private-shares"
+[[durable_objects.bindings]]
+name = "SHARES"
+class_name = "ShareRegistry"
+
+[[migrations]]
+tag = "share-registry-v1"
+new_sqlite_classes = ["ShareRegistry"]
 
 [[ratelimits]]
 name = "LOGIN_LIMITER"

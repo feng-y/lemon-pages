@@ -11,7 +11,7 @@ const OWNER="https://owner.lemon-pages.test",SHARE="https://share.lemon-pages.te
 const PW="synthetic-owner-password";
 const mf=new Miniflare({modules:true,scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
   bindings:{OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"owner.lemon-pages.test",SHARE_HOST:"share.lemon-pages.test"},
-  r2Buckets:["SHARES"],modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
+  durableObjects:{SHARES:{className:"ShareRegistry",useSQLite:true}},modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
 // Use an actual loopback HTTPS origin, so WebKit itself processes redirects,
  // secure cookies, Origin headers and CSP. Never contact the production site.
 const origins=new Set([OWNER,SHARE]);
