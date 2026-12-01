@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>反馈处理 · 合入评审</title><style>*{box-sizing:border-box}body{margin:0;background:#faf9f6;color:#232825;font:16px/1.7 system-ui,sans-serif}main{max-width:850px;margin:auto;padding:7vh 24px}h1{font-size:clamp(2rem,5vw,3rem);letter-spacing:-.04em;margin:0}h2{font-size:1.25rem;margin:0 0 .6em}header{border-bottom:2px solid #33554c;padding-bottom:18px}article{padding:24px 0;border-bottom:1px solid #cdd3cf}p{margin:.5rem 0}strong{color:#345649}footer{padding-top:24px;color:#555}</style><main><header><h1>反馈处理 · 合入评审</h1><p><strong>建议修复后再合入。</strong> 共发现五项问题。提交反馈前的快照可见性说明应优先修正。浏览器已使用合成数据复现两项侧栏状态错误和一次列表刷新遗漏。</p></header>
+<article><h2>差评弹窗对快照可见性的承诺过强</h2><p>弹窗声称只有指定角色能查看快照。角色限制实际控制谁能在需求中看见链接。其他已经通过系统准入的用户取得有效链接后，也能打开快照。</p><p><strong>验收条件</strong>　提交前的说明应分别写清链接展示范围和持有链接后的访问条件。</p></article>
+<article><h2>待验收需求显示为「进行中」</h2><p>智能体提交交付后，需求详情显示「审核中」，反馈侧栏仍显示「进行中」。侧栏读取了只有列表接口才补充的字段。</p><p><strong>验收条件</strong>　提交交付后，两处都显示「审核中」。退回交付后，两处都显示「进行中」。</p></article>
+<article><h2>追问后仍显示上一轮回执</h2><p>智能体回复首次指派后，管理员又发起追问。即使最新回执是「处理中」，侧栏仍取首次指派的「已回复」。侧栏也只读第一页活动。按接口的分页规则，首次指派落在第 51 条或更晚时，侧栏会回退到「已指派」。</p><p><strong>验收条件</strong>　侧栏显示所选智能体最近一次指派或追问的回执；早期活动占满第一页时也能看到最新状态。</p></article>
+<article><h2>处理反馈时返回列表会丢失刷新</h2><p>从关联需求打开反馈，点击「标记已处理」，在保存结束前点击「返回反馈列表」。筛选器恢复为「待处理」，页面却仍显示刚标记为「已处理」的记录。浏览器记录表明，返回操作没有发出列表查询。</p><p><strong>验收条件</strong>　延迟保存响应并重复上述操作，返回后列表应重新按当前筛选条件加载。</p></article>
+<article><h2>仅含图片的自动化输出变为空白</h2><p>执行详情和试跑结果改用 Markdown 渲染后，图片节点被过滤。若结果只有图片，用户既看不到图片说明，也无法取得原文链接。</p><p><strong>验收条件</strong>　使用只含一张图片的合成输出验证两个入口。界面至少保留可读的说明和可访问的安全链接。</p></article><footer>审查方法：对照详情与列表接口，并在浏览器中运行反馈详情组件。待验收状态、追问回执和保存期间返回均已复现。跨页情况依据接口和读取逻辑确认。此次评审未修改产品代码。</footer></main><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></html>
