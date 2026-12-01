@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rook UI 开发总结</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8f5;color:#202824;font:16px/1.75 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;margin:auto;padding:8vh 28px 12vh}header{border-bottom:2px solid #2e5148;padding-bottom:24px}h1{font-size:clamp(2.2rem,5vw,4rem);line-height:1.15;letter-spacing:-.05em;margin:0 0 14px}h2{font-size:1.35rem;margin:0 0 12px}p{margin:8px 0}article{padding:28px 0;border-bottom:1px solid #d4ddd8}ul{margin:10px 0 0;padding-left:24px}li{margin:7px 0}.meta{color:#587066}.status{display:inline-block;background:#dcebe4;color:#255345;border-radius:999px;padding:2px 10px;font-size:.9rem;margin-right:8px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:16px}.card{background:#fff;border:1px solid #d7dfda;border-radius:14px;padding:18px}.card strong{display:block;color:#315c4e;margin-bottom:4px}footer{padding-top:28px;color:#617069}@media(max-width:650px){main{padding:6vh 18px}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Rook UI 开发总结</h1>
+<p><span class="status">已合入 main</span>反馈处理、Kanban 需求详情和自动化页面的一次集中优化。</p>
+<p class="meta">本页使用合成内容，便于复盘功能范围、验证结果和发布后的验收边界。</p>
+</header>
+<article>
+<h2>完成内容</h2>
+<div class="grid">
+<div class="card"><strong>反馈处理</strong><p>差评进入反馈处理页面后，可以查看反馈分析，并把分析结果转成可执行的实现交办。</p></div>
+<div class="card"><strong>Kanban 需求详情</strong><p>需求详情补齐关联需求、处理人、验收人、智能体分工、回执状态和时间线信息。</p></div>
+<div class="card"><strong>智能体协作</strong><p>反馈分析和实现智能体沿用当前 Task 的权限与回执路径。交办入口会根据可指派智能体动态显示。</p></div>
+<div class="card"><strong>Markdown 展示</strong><p>需求背景、时间线和自动化运行摘要保留表格。图片在安全渲染下显示为可点击链接，纯图片内容不会留白。</p></div>
+</div>
+</article>
+<article>
+<h2>这次修复的交互问题</h2>
+<ul>
+<li>反馈处理侧栏会展示最新智能体回执和任务状态。</li>
+<li>标记处理和返回反馈列表时，页面会等待写入完成再刷新。</li>
+<li>没有需求指派权限时，反馈详情不会显示无法执行的交办入口。</li>
+<li>自动化运行摘要会在完整行结束处截断，执行详情保留完整输出。</li>
+<li>桌面和手机视口都保留需求详情的表格、链接和滚动布局。</li>
+</ul>
+</article>
+<article>
+<h2>验证结果</h2>
+<ul>
+<li>项目检查和生产构建通过。</li>
+<li>全量测试 816 项，其中 785 项通过，31 项按环境条件跳过，0 项失败。</li>
+<li>浏览器验证覆盖桌面视口和手机视口，检查反馈分析、实现交办、失败重试、回执刷新和返回列表。</li>
+<li>复审后同步最新 main，再完成一次构建和浏览器回归。</li>
+</ul>
+</article>
+<article>
+<h2>发布后的验收</h2>
+<p>真实账号权限、真实智能体执行和线上数据迁移需要在发布环境继续验收。当前开发总结记录的是代码合入前后的本地验证结果。</p>
+</article>
+<footer>Rook UI · 开发总结 · 2026-12-01</footer>
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
