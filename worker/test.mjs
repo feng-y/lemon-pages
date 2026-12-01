@@ -84,6 +84,8 @@ test("share is independent, sanitized and only actual referenced asset",async()=
   assert.match(r.headers.get("content-security-policy"),/sandbox/);
   const body=await r.text();assert.match(body,/PRIVATE_A/);assert.doesNotMatch(body,/PRIVATE_B|<script|__lp\/|href="\/reports\/b|https:\/\/external.example|onerror=/);
   assert.equal(r.headers.get("cross-origin-resource-policy"),"same-origin");
+  assert.match(body,/id="lp-original-report" href="https:\/\/pages\.lemonyhn\.top\/reports\/a\/" rel="noreferrer"/);
+  assert.equal((await request(OWNER+"/reports/a/",{headers:{Accept:"text/html"}})).status,401);
   const image=await request(link+"pixel.svg");
   assert.equal(image.status,200);
   assert.equal(image.headers.get("cross-origin-resource-policy"),"cross-origin");
@@ -118,6 +120,7 @@ test("revocation and expiry affect all resources, independent links remain valid
   const stub=ns.get(ns.idFromName("lemon-pages-share-registry-v1"));
   const id2=new URL(second).pathname.split("/")[2].split(".")[0];
   const record=await stub.read(id2);
+  assert.equal(record.renderVersion,2);
   assert.equal(Object.keys(record.files).sort().join(","),"index.html,pixel.svg");
   const makeLink=id=>SHARE+"/s/"+id+"."+createHmac("sha256",Buffer.from("ab".repeat(32),"hex")).update("share/v1:"+id).digest("hex")+"/";
   const expired={...record,id:"c".repeat(32),createdAt:Date.now()-120000,expiresAt:Date.now()-60000};
@@ -162,6 +165,7 @@ test("publish-only machine share is 24 hours, version bound and readable without
   assert.equal(bytes.length,result.content_bytes);
   assert.equal(createHash("sha256").update(bytes).digest("hex"),result.content_sha256);
   assert.match(bytes.toString(),/PRIVATE_A/);assert.doesNotMatch(bytes.toString(),/PRIVATE_B/);
+  assert.match(bytes.toString(),/id="lp-original-report" href="https:\/\/pages\.lemonyhn\.top\/reports\/a\/"/);
   assert.equal((await request(result.url+"pixel.svg")).status,200);
   assert.equal((await request(result.url+"unreferenced.svg")).status,404);
   assert.equal((await get("/__lp/shares","",{Authorization:auth})).status,403);
