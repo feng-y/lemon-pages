@@ -9,8 +9,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 const OWNER="https://owner.lemon-pages.test",SHARE="https://share.lemon-pages.test";
 const PW="synthetic-owner-password";
-const mf=new Miniflare({modules:true,scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
-  bindings:{OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"owner.lemon-pages.test",SHARE_HOST:"share.lemon-pages.test"},
+const mf=new Miniflare({modules:true,modulesRoot:".",scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
+  bindings:{TEST_MANAGED_HOME:true,OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"owner.lemon-pages.test",SHARE_HOST:"share.lemon-pages.test"},
   durableObjects:{SHARES:{className:"ShareRegistry",useSQLite:true}},modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
 // Use an actual loopback HTTPS origin, so WebKit itself processes redirects,
  // secure cookies, Origin headers and CSP. Never contact the production site.
@@ -100,5 +100,66 @@ try{
  await p.getByText("已撤销",{exact:false}).waitFor();await width(p);
  await v.goto(url);await v.getByRole("heading",{name:"分享链接已失效"}).waitFor();
  console.log("WebKit mobile 402x874: login, original URL, share, copy, image, revoke passed");
+ // Exercise the actual generated homepage through the authenticated Worker,
+ // not an isolated fixture with only a heading. Never log report titles, data,
+ // screenshots or the session credential in the CI output.
+ const homeErrors=[];
+ p.on("pageerror",()=>homeErrors.push("page script error"));
+ for(const w of [402,1440]){
+   await p.setViewportSize({width:w,height:874});
+   await p.goto(OWNER+"/");
+   await p.waitForFunction(()=>!document.querySelector(".layout")?.hidden&&document.querySelector("#static-archive")?.hidden===true);
+   assert.equal(homeErrors.length,0,"managed home script failed");
+   await width(p);
+   const layout=await p.evaluate(()=>{
+     const menu=document.querySelector("#lp-owner-tools");
+     const bar=document.querySelector(".topbar-inner");
+     const heading=document.querySelector(".page-heading");
+     const rect=node=>node.getBoundingClientRect();
+     return {menuInHeader:menu?.parentElement===bar,count:document.querySelectorAll("#lp-owner-tools").length,
+       menuClosed:menu?.open===false,menuBelowHeader:rect(menu).bottom>rect(bar).bottom+1,
+       overlapsHeading:rect(menu).bottom>rect(heading).top+1};
+   });
+   assert.deepEqual(layout,{menuInHeader:true,count:1,menuClosed:true,menuBelowHeader:false,overlapsHeading:false});
+   assert.equal(await p.locator('a[href^="/__lp/share?path="]').count(),0,"homepage must not be shareable");
+   assert.equal(await p.locator(".home-directory").evaluate(e=>e.open),false);
+   const recent=await p.locator(".home-recent .archive-row").count();
+   assert.ok(recent>0&&recent<=10,"home must show at most ten latest reports");
+   assert.equal(await p.locator(".home-directory .memory-row").first().isVisible(),false);
+   await p.locator(".home-directory > summary").click();
+   assert.equal(await p.locator(".home-directory .memory-row").first().isVisible(),true);
+   await width(p);
+   await p.locator(".home-directory > summary").click();
+   await p.locator("#sidebar-toggle").click();
+   assert.equal(await p.locator("#sidebar-toggle").getAttribute("aria-expanded"),"true");
+   await p.locator("#sidebar-toggle").click();
+   assert.equal(await p.locator("#sidebar-toggle").getAttribute("aria-expanded"),"false");
+   await p.locator('[data-view="recent"]').click();
+   await p.waitForFunction(()=>document.querySelector("#project-title")?.textContent==="最近更新");
+   const n=await p.locator("#directory-groups .archive-row").count();
+   assert.ok(n>0&&n<=10,"recent view must have at most ten document rows");
+   await p.locator("#brand-home").click();
+   await p.waitForFunction(()=>document.querySelector("#project-title")?.textContent==="项目与知识");
+   // A stable search term derived from actual data without printing its value.
+   const term=await p.evaluate(()=>JSON.parse(document.querySelector("#archive-data").textContent)[0].title);
+   await p.locator("#search").fill(term);
+   await p.waitForFunction(()=>document.querySelector("#project-title")?.textContent==="搜索结果");
+   assert.ok(await p.locator("#directory-groups .archive-row").count()>0,"search did not find the known report");
+   await p.locator("#brand-home").click();
+   await p.locator("#lp-owner-tools > summary").click();
+   assert.equal(await p.locator("#lp-owner-tools").evaluate(e=>e.open),true);
+   await width(p);
+   const visible=await p.locator("#lp-owner-tools .lp-menu-items").evaluate(e=>{
+     const r=e.getBoundingClientRect();return r.left>=0&&r.right<=window.innerWidth+1;
+   });
+   assert.ok(visible,"owner menu overflow");
+   await p.locator("#lp-owner-tools").getByRole("link",{name:"分享管理",exact:true}).click();
+   await p.getByRole("heading",{name:"分享管理",exact:true}).waitFor();
+   console.log("Managed homepage authenticated WebKit navigation passed at "+w+"px");
+ }
+ await p.goto(OWNER+"/");
+ await p.locator("#lp-owner-tools > summary").click();
+ await p.locator("#lp-owner-tools").getByRole("button",{name:"退出",exact:true}).click();
+ await p.getByLabel("访问密码").waitFor();
  await visitor.close();await owner.close();
 }finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await mf.dispose();rmSync(certDir,{recursive:true,force:true});}

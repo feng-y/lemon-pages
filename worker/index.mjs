@@ -1,7 +1,7 @@
 import reports from "./generated.mjs";
 import {configIssues} from "./config.mjs";
 export {ShareRegistry} from "./share-registry.mjs";
-import {esc,page,loginPage,shareForm,createdPage,listPage,ownerToolbar} from "./ui.mjs";
+import {esc,page,loginPage,shareForm,createdPage,listPage,ownerToolbar,homeOwnerMenu} from "./ui.mjs";
 
 const DAY=86400000, SESSION_TTL=30*DAY, MAX_TTL=43200;
 const COOKIE="__Host-lemon_session";
@@ -130,6 +130,20 @@ async function privateAsset(req,env,url,raw=false){
   if(raw||req.method==="HEAD")return common(res);
   if(!/^(text\/html)(;|$)/i.test(res.headers.get("content-type")||""))return common(res);
   const reportPath=p.endsWith("/index.html")?p.slice(0,-"/index.html".length):"";
+  if(p==="index.html"){
+    let mounted=false;
+    // Generated homepage navigation stays intact. Inject only into the
+    // existing header; custom/legacy homepages retain a non-sharing fallback.
+    const transformed=new HTMLRewriter()
+      .on("header.topbar > .topbar-inner",{element(e){
+        if(!mounted){mounted=true;e.append(homeOwnerMenu(),{html:true});}
+      }})
+      .on("body",{element(e){e.onEndTag(end=>{
+        if(!mounted)end.before(ownerToolbar(null),{html:true});
+      });}})
+      .transform(res);
+    return common(transformed);
+  }
   const toolbar=ownerToolbar(configuredReport(reportPath)?reportPath:null);
   const transformed=new HTMLRewriter().on("body",{element(e){e.prepend(toolbar,{html:true});}}).transform(res);
   return common(transformed);

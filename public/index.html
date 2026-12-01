@@ -212,6 +212,25 @@ dialog::backdrop { background: #18251c40; }
 }
 
 /* Project memory is a reading index, not a large card gallery. */
+/* Compact home: directory is a disclosure, recent reports are the reading surface. */
+.home-directory { margin: 4px 0 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.home-directory > summary { display: flex; align-items: center; gap: 10px; padding: 10px 16px; min-height: 48px; cursor: pointer; list-style: none; font-size: 15px; font-weight: 600; }
+.home-directory > summary::-webkit-details-marker { display: none; }
+.home-directory > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); margin-left: auto; flex: none; }
+.home-directory[open] > summary::after { transform: rotate(45deg); }
+.home-directory[open] > summary { border-bottom: 1px solid var(--line); }
+.home-directory-body { padding: 0 16px 12px; }
+.home-directory .memory-section { margin: 16px 0 12px; }
+.home-directory .memory-row { padding: 7px 0; }
+.home-recent { margin-top: 0; }
+.home-recent .archive-row { padding-block: 12px; }
+@media(max-width:720px) {
+  .home-directory { margin-bottom: 18px; }
+  .home-directory > summary { padding-inline: 14px; }
+  .home-directory-body { padding-inline: 14px; }
+  .home-recent .archive-row { padding: 12px 14px; }
+}
+
 .memory-section { margin: 22px 0 28px; }
 .memory-section h2 { font-size: 18px; margin: 0 0 8px; line-height: 1.4; }
 .memory-note { color: var(--muted); font-size: 14px; margin: 0 0 12px; overflow-wrap: anywhere; }
@@ -1105,6 +1124,8 @@ dialog::backdrop { background: #18251c40; }
   }
 
   function homeOverview(rows) {
+    const directory=element("details","home-directory"),directoryBody=element("div","home-directory-body");
+    directory.append(element("summary","","项目与知识目录"),directoryBody);
     for(const [kind,title] of [["engineering","工程项目"],["knowledge","技术知识"],["personal","个人空间"],["other","其他项目与待整理"]]){
       const section=memorySection(title),list=element("div","memory-list");
       for(const p of knowledgeConfig.projects.filter(p=>p.kind===kind)){
@@ -1121,9 +1142,10 @@ dialog::backdrop { background: #18251c40; }
         const count=rows.filter(t=>projectOf(t)===p).length;
         if(count)list.append(memoryRow(p||"待归属","尚未整理为长期工作主线",count,()=>navigateDirectory(p)));
       }
-      if(list.children.length){section.append(list);archive.append(section);}
+      if(list.children.length){section.append(list);directoryBody.append(section);}
     }
-    const recent=memorySection("最近更新","所有项目；按文档更新时间展示，不代表重要性。");
+    if(directoryBody.children.length)archive.append(directory);
+    const recent=memorySection("最近更新","");recent.classList.add("home-recent");
     const list=element("div","archive-list");
     list.append(columns(),...rows.slice(0,PAGE_SIZE).map(t=>reportRow(t,true)));
     recent.append(list,action("查看全部更新","history",()=>changeFilters({view:"recent",project:null,collection:null,topic:null,stream:null,knowledge:null})));

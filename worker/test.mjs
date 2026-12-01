@@ -8,7 +8,7 @@ import {configIssues} from "./config.mjs";
 const OWNER="https://pages.lemonyhn.top",SHARE="https://share.lemonyhn.top";
 const PW="synthetic-owner-password";
 const fixture=await readFile(new URL("./fixtures/public/reports/a/index.html",import.meta.url),"utf8");
-const mf=new Miniflare({modules:true,scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
+const mf=new Miniflare({modules:true,modulesRoot:".",scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
   bindings:{OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"pages.lemonyhn.top",SHARE_HOST:"share.lemonyhn.top"},
   durableObjects:{SHARES:{className:"ShareRegistry",useSQLite:true}},modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
 const request=(url,opts={})=>mf.dispatchFetch(url,{redirect:"manual",...opts});
@@ -28,7 +28,7 @@ test("config diagnostics identify missing bindings and malformed secrets without
 });
 
 test("invalid runtime config fails closed and returns only safe reason codes",async()=>{
-  const broken=new Miniflare({modules:true,scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
+  const broken=new Miniflare({modules:true,modulesRoot:".",scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
     bindings:{OWNER_PASSWORD:"short",ADMIN_HOST:"pages.lemonyhn.top",SHARE_HOST:"share.lemonyhn.top"},
     durableObjects:{SHARES:{className:"ShareRegistry",useSQLite:true}},modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
   try{
@@ -54,7 +54,7 @@ test("all private routes denied before password, wrong password, host fail-close
   assert.equal((await post("/__lp/login",{password:PW,next:"//evil.example/"})).headers.get("location"),"/");
 });
 test("private original URL, homepage no share, raw machine bytes",async()=>{
-  const home=await(await get("/",cookie)).text();assert.match(home,/PRIVATE_INDEX/);assert.doesNotMatch(home,/__lp\/share\?path=/);
+  const home=await(await get("/",cookie)).text();assert.match(home,/PRIVATE_INDEX/);assert.doesNotMatch(home,/__lp\/share\?path=/);assert.match(home,/id="lp-owner-tools"/);
   const a=await(await get("/reports/a/",cookie)).text();assert.match(a,/PRIVATE_A/);assert.match(a,/__lp\/share\?path=reports%2Fa/);
   const raw=await get("/reports/a/index.html","",{Authorization:"Basic "+Buffer.from("lemon:"+PW).toString("base64")});
   assert.equal(raw.status,200);assert.equal(await raw.text(),fixture);
