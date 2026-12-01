@@ -1,0 +1,54 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rook · 分组看板</title><style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 Inter,"PingFang SC","Microsoft YaHei",sans-serif;color:#233044;background:white}button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;border-radius:6px}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #7198ef}body>main{display:grid;grid-template-columns:56px 218px 1fr;min-height:100vh}.rail{background:#f6f8fa;border-right:1px solid #e4e9ef;text-align:center;padding:16px 4px}.logo{font-size:30px;color:#162033}.rail .work{display:block;margin:28px auto;color:#365896;background:#fff;border:1px solid #dfe5ee;padding:7px}aside{padding:18px 12px;background:#f6f8fa;border-right:1px solid #e4e9ef}h1,h2,h3,p{margin:0}aside h2{font-size:19px;color:#606c80;margin:0 10px 28px}aside h3{font-size:12px;color:#68788a;margin:24px 10px 7px;font-weight:550}aside button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;text-align:left;color:#526174;margin:2px 0}aside button:hover,.card:hover{background:#fbfdff}aside button.active{background:#fff;color:#1e3352;font-weight:650;box-shadow:0 1px 4px #253c5918}.dot{width:9px;height:9px;border-radius:3px;display:inline-block;background:var(--accent,#6387d6);flex:none}button small{margin-left:auto;font-size:12px;color:#718097}#pane{min-width:0}header{padding:17px 26px;border-bottom:1px solid #e9edf2;display:flex;align-items:center;gap:10px}header h1{font-size:21px;margin-right:auto}header small{color:#657388}.action{border:1px solid #ccd7e3;background:#fff;padding:5px 10px}.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:24px 20px}.col{min-height:69vh;border-radius:13px;background:#f0f3f7;padding:12px}.col h2{font-size:14px;display:flex;align-items:center;gap:7px;margin:1px 0 15px}.count{font-size:11px;color:#69788b;background:white;border:1px solid #dde4eb;padding:0 5px;border-radius:5px}.col h2 button{margin-left:auto;font-size:19px;color:#77869a}.card{width:100%;text-align:left;background:white;border:1px solid #dfe5ec;box-shadow:0 2px 3px #24354d09;border-radius:10px;padding:13px;margin-bottom:10px}.id,.by{display:flex;align-items:center;gap:6px;color:#617086;font-size:12px}.card strong{display:block;margin:8px 0 14px;font-size:15px;line-height:1.5}.desc{display:block;color:#55657a;font-size:12px;margin:-7px 0 13px}.by b{border-radius:50%;font-size:10px;background:#edf1f7;padding:2px 5px}.empty{text-align:center;font-size:13px;color:#78869b;padding:20px 0}dialog{width:min(490px,93vw);border:1px solid #d9e1eb;border-radius:14px;padding:25px;box-shadow:0 16px 60px #1d365630}dialog::backdrop{background:#1a263548}dialog h2{font-size:21px}dialog label{display:block;margin:16px 0;font-size:13px;color:#59677a}dialog input,dialog select{display:block;width:100%;padding:7px;margin-top:5px;border:1px solid #bac7d6;border-radius:5px}dialog footer{display:flex;justify-content:flex-end;gap:9px;margin-top:18px}.primary{background:#335da2;color:white;border:0;padding:6px 14px}ol{padding-left:20px;color:#4f5d70}li{margin:8px 0}.tiny{font-size:12px;color:#657388;margin-top:12px}#menu{display:none}@media(max-width:1050px){body>main{grid-template-columns:42px 155px 1fr}.board{gap:7px;padding:15px 10px}.col{padding:8px}}@media(max-width:760px){body>main{display:block}.rail{display:none}aside{display:none;position:absolute;top:61px;left:0;z-index:2;min-width:200px;box-shadow:2px 4px 18px #152e462b}aside.open{display:block}#menu{display:block}header{padding:12px}header h1{font-size:18px}.board{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.col{flex:0 0 76vw;scroll-snap-align:center;min-height:72vh}}
+</style></head><body><main><div class="rail" aria-hidden="true"><span class="logo">♜</span><span class="work">▦</span></div><aside id="side"><h2>工作</h2><h3>视图</h3><button id="all">▦　全部任务</button><h3>项目</h3><div id="projects"></div><button id="newGroup">＋　新建项目</button></aside><section id="pane"><header><button id="menu" class="action" aria-label="切换项目" aria-expanded="false">☰</button><h1 id="title"></h1><small>交互原型 · 示例数据</small><button class="action" id="newTask">＋ 建卡</button></header><div class="board" id="board"></div></section></main><dialog id="dialog"><form id="form"><h2 id="dialogTitle"></h2><div id="fields"></div><footer><button type="button" class="action" id="close">取消</button><button class="primary">保存</button></footer></form></dialog><script>
+const $=id=>document.getElementById(id), states=['待办','进行中','审核中','已完成'],colors=['#6487cf','#dd785c','#568b87','#9272b1'],statuses=['◌','◐','⊙','⊞'];let groups=['反馈组','告警组','oncall组','需求组'],active='告警组',serial=108,save;
+const tasks=[
+[101,'告警组','示例 API 错误率越线','规则 #42 · 首次触发','值班人',0,['09:00　首次触发，已提交给告警分析。']],
+[102,'告警组','示例队列积压','规则 #18 · 持续触发','值班人',1,['09:00　首次触发，已提交分析。','09:05　持续触发，更新原卡。','09:20　平台报告恢复，等待核对。']],
+[103,'告警组','核对服务延迟恢复情况','规则 #37 · 已提交交付','验收人',2,['平台报告恢复。','处理人提交复核结果，等待验收。']],
+[104,'告警组','核对批处理超时影响','规则 #09 · 已验收','值班人',3,['平台报告恢复。','验收人确认影响已消除。']],
+[105,'反馈组','反馈调查：核对回答里的统计口径','用户反馈','反馈处理人',0,['已创建反馈调查。']],
+[106,'oncall组','周末值班交接','值班交接','值班人',1,['已开始整理交接记录。']],
+[107,'需求组','为报表增加按天筛选','功能需求','处理人',0,['已创建需求。']]];
+function el(tag,cls,text){const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x}
+function choose(name){active=name;$('side').classList.remove('open');$('menu').setAttribute('aria-expanded','false');render()}
+function render(){const visible=tasks.filter(t=>active==='全部任务'||t[1]===active);$('title').textContent=active;$('all').className=active==='全部任务'?'active':'';$('projects').replaceChildren(...groups.map((g,i)=>{const b=el('button',active===g?'active':'');const dot=el('i','dot');dot.style.setProperty('--accent',colors[i%4]);b.append(dot,el('span','',g),el('small','',tasks.filter(t=>t[1]===g).length));b.onclick=()=>choose(g);return b}));$('board').replaceChildren(...states.map((s,i)=>{const col=el('section','col'),h=el('h2','',statuses[i]+'　'+s),items=visible.filter(t=>t[5]===i),add=el('button','','＋');add.setAttribute('aria-label','在'+s+'建卡');add.onclick=()=>create(i);h.append(el('span','count',items.length),add);col.append(h);for(const t of items){const b=el('button','card'),id=el('span','id');id.append(el('i','dot'),el('span','','RK-'+t[0]));const by=el('span','by');by.append(el('b','',t[4][0]),el('span','',t[4]));b.append(id,el('strong','',t[2]),el('span','desc',t[3]),by);b.onclick=()=>detail(t);col.append(b)}if(!items.length)col.append(el('p','empty','暂无任务'));return col}))}
+function modal(title){$('dialogTitle').textContent=title;$('fields').replaceChildren();$('dialog').showModal()}
+function field(name,x){const l=el('label','',name);l.append(x);$('fields').append(l);return x}
+function options(list,picked){const x=el('select');for(const n of list)x.append(new Option(n,n,false,n===picked));return x}
+function create(state){modal('新建 Task');const title=field('标题',el('input'));title.required=true;const group=field('项目',options(groups,active==='全部任务'?'需求组':active));save=()=>{if(!title.value.trim())return false;tasks.push([serial++,group.value,title.value.trim(),'手动创建','我',state,['手动创建 Task。']]);choose(group.value);return true}}
+function detail(t){modal('RK-'+t[0]+'　'+t[2]);$('fields').append(el('p','tiny',t[1]+' · '+t[3]+' · '+t[4]));const state=field('处理状态',options(states,states[t[5]]));$('fields').append(el('h3','','时间线'));const ol=el('ol');for(const e of t[6])ol.append(el('li','',e));$('fields').append(ol);save=()=>{const next=states.indexOf(state.value);if(t[5]!==next){t[5]=next;t[6].push('示例操作：处理状态改为'+states[next]+'。')}return true}}
+$('newGroup').onclick=()=>{modal('新建项目');const input=field('项目名称',el('input'));input.required=true;save=()=>{const name=input.value.trim();if(!name||name==='全部任务'){input.setCustomValidity('请输入其他项目名称');input.reportValidity();input.oninput=()=>input.setCustomValidity('');return false}if(!groups.includes(name))groups.push(name);choose(name);return true}};
+$('all').onclick=()=>choose('全部任务');$('menu').onclick=()=>$('menu').setAttribute('aria-expanded',String($('side').classList.toggle('open')));$('newTask').onclick=()=>create(0);$('close').onclick=()=>$('dialog').close();$('form').onsubmit=e=>{e.preventDefault();if(save()){$('dialog').close();render()}};render()
+</script><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body></html>
