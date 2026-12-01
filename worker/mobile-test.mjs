@@ -100,5 +100,25 @@ try{
  await p.getByText("已撤销",{exact:false}).waitFor();await width(p);
  await v.goto(url);await v.getByRole("heading",{name:"分享链接已失效"}).waitFor();
  console.log("WebKit mobile 402x874: login, original URL, share, copy, image, revoke passed");
+ await p.goto(OWNER+"/");
+ await p.getByRole("link",{name:"分享",exact:true}).click();
+ await p.getByLabel("默认 Tab").selectOption("recent");
+ await p.getByLabel("展示数量").selectOption("20");
+ await p.getByRole("button",{name:"生成分享链接"}).click();
+ const homeURL=await p.getByLabel("分享链接",{exact:true}).inputValue();
+ // Use a new anonymous context: the original visitor logged into OWNER above.
+ const anonymous=await context(),home=await anonymous.newPage();
+ await home.goto(homeURL);
+ await home.getByText("Report A",{exact:true}).waitFor();
+ assert.equal(await home.getByText("PRIVATE_A",{exact:true}).count(),0);
+ await width(home);
+ await home.getByRole("link",{name:"项目",exact:true}).click();
+ await home.locator("details summary").first.click();
+ await home.getByText("Report A",{exact:true}).waitFor();
+ await width(home);
+ await home.getByRole("link",{name:"原始首页（需要密码）"}).click();
+ await home.getByLabel("访问密码").waitFor();
+ await anonymous.close();
+ console.log("WebKit live homepage share: recent, project expansion, owner gate and mobile width passed");
  await visitor.close();await owner.close();
 }finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await mf.dispose();rmSync(certDir,{recursive:true,force:true});}
