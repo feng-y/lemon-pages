@@ -8,7 +8,7 @@ const PW="synthetic-owner-password";
 const fixture=await readFile(new URL("./fixtures/public/reports/a/index.html",import.meta.url),"utf8");
 const mf=new Miniflare({modules:true,scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
   bindings:{OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"pages.lemonyhn.top",SHARE_HOST:"share.lemonyhn.top"},
-  r2Buckets:["SHARES"],unsafeEvalBinding:"UNUSED"});
+  r2Buckets:["SHARES"],modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
 const request=(url,opts={})=>mf.dispatchFetch(url,{redirect:"manual",...opts});
 const post=(path,data,cookie="",origin=OWNER)=>request(OWNER+path,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Origin:origin,Cookie:cookie},body:new URLSearchParams(data)});
 const get=(path,cookie="",headers={})=>request(OWNER+path,{headers:{Cookie:cookie,Accept:"text/html",...headers}});
