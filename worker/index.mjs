@@ -155,7 +155,7 @@ function selectedImage(raw,env,path,files){
   return {name,fragment:u.hash};
 }
 const REMOVE=new Set(["script","iframe","frame","frameset","object","embed","portal","form","input","textarea","select","button","base","link","video","audio","source","track","template","noscript","foreignobject","animate","animatetransform","set"]);
-async function staticSnapshot(env,path,report,source,expiresAt){
+async function staticSnapshot(env,path,report,source,expiresAt,renderVersion=1){
   const selected=new Set();
   let missing=false;
   const rewrite=new HTMLRewriter()
@@ -187,7 +187,12 @@ async function staticSnapshot(env,path,report,source,expiresAt){
       }
     }})
     .on("body",{element(el){
-      el.prepend('<div style="font:14px/1.5 system-ui;padding:12px 16px;border-bottom:1px solid #aaa;overflow-wrap:anywhere">Lemon Pages · 临时分享 · 到期 '+esc(new Date(expiresAt).toISOString())+'</div>',{html:true});
+      // Only this server-generated link leaves the sandboxed share. The
+      // original URL is still protected by the normal owner authentication.
+      const original=renderVersion===2
+        ?' · <a id="lp-original-report" href="'+esc(ownerOrigin(env)+"/"+path+"/")+'" rel="noreferrer" referrerpolicy="no-referrer" style="color:inherit;text-decoration:underline;display:inline-block;padding:6px 0">原始报告（需要密码）</a>'
+        :"";
+      el.prepend('<div style="font:14px/1.5 system-ui;padding:12px 16px;border-bottom:1px solid #aaa;overflow-wrap:anywhere">Lemon Pages · 临时分享 · 到期 '+esc(new Date(expiresAt).toISOString())+original+'</div>',{html:true});
     }});
   const res=rewrite.transform(new Response(source,{headers:{"Content-Type":"text/html; charset=utf-8"}}));
   const body=await res.arrayBuffer();
@@ -227,7 +232,7 @@ async function createShare(env,path,minutes){
   const id=random(16);
   const createdAt=Date.now(),expiresAt=createdAt+minutes*60000;
   const source=await checkedAsset(env,path,"index.html",report.files["index.html"]);
-  const {body,selected}=await staticSnapshot(env,path,report,source,expiresAt);
+  const {body,selected}=await staticSnapshot(env,path,report,source,expiresAt,2);
   const files={"index.html":{type:"text/html; charset=utf-8",sha256:await digest(body),bytes:body.byteLength}};
   // build.py has verified the exact deployment asset inventory. Each referenced
   // image is checked again by hash before being served. Avoid one subrequest per
@@ -235,7 +240,7 @@ async function createShare(env,path,minutes){
   for(const f of [...selected].sort())files[f]=report.files[f];
   if(expiresAt<=Date.now())throw new Error("share preparation exceeded TTL");
   const record={id,path,title:report.title,version:report.version,createdAt,expiresAt,revokedAt:null,
-    sourceSha256:report.files["index.html"].sha256,files};
+    sourceSha256:report.files["index.html"].sha256,renderVersion:2,files};
   await registry(env).insert(record);
   return record;
 }
@@ -255,7 +260,7 @@ async function receiveShare(req,env,url){
   try{
     if(name==="index.html"){
       const source=await checkedAsset(env,record.path,name,report.files[name]);
-      const result=await staticSnapshot(env,record.path,report,source,record.expiresAt);
+      const result=await staticSnapshot(env,record.path,report,source,record.expiresAt,record.renderVersion??1);
       if(result.selected.size!==Object.keys(record.files).length-1||
          [...result.selected].some(f=>!own(record.files,f)))return invalidShare(env);
       bytes=result.body;

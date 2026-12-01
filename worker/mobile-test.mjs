@@ -87,6 +87,14 @@ try{
  assert.ok(await img.evaluate(image=>image.naturalWidth>=100&&image.naturalHeight>=50));
  console.log("WebKit decoded the authorized shared SVG");
  assert.equal(await v.evaluate(()=>window.untrusted),undefined);
+ // The original link must really navigate out of the share to the password gate.
+ const original=v.getByRole("link",{name:"原始报告（需要密码）",exact:true});
+ assert.equal(await original.getAttribute("href"),OWNER+"/reports/a/");
+ await original.click();
+ await v.getByLabel("访问密码").waitFor();assert.equal(v.url(),OWNER+"/reports/a/");
+ await v.getByLabel("访问密码").fill(PW);await v.getByRole("button",{name:"进入知识空间"}).click();
+ await v.getByRole("heading",{name:"PRIVATE_A"}).waitFor();assert.equal(v.url(),OWNER+"/reports/a/");
+ console.log("Shared report original link: anonymous login gate and authenticated navigation passed");
  await p.getByRole("link",{name:"分享管理",exact:true}).click();
  await p.getByRole("button",{name:"撤销链接"}).click();
  await p.getByText("已撤销",{exact:false}).waitFor();await width(p);
