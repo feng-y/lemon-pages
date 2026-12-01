@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {Miniflare} from "miniflare";
 import {readFile} from "node:fs/promises";
 import {createHmac} from "node:crypto";
+import {configIssues} from "./config.mjs";
 
 const OWNER="https://pages.lemonyhn.top",SHARE="https://share.lemonyhn.top";
 const PW="synthetic-owner-password";
@@ -14,6 +15,29 @@ const request=(url,opts={})=>mf.dispatchFetch(url,{redirect:"manual",...opts});
 const post=(path,data,cookie="",origin=OWNER)=>request(OWNER+path,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Origin:origin,Cookie:cookie},body:new URLSearchParams(data)});
 const get=(path,cookie="",headers={})=>request(OWNER+path,{headers:{Cookie:cookie,Accept:"text/html",...headers}});
 let cookie,link,second;
+
+test("config diagnostics identify missing bindings and malformed secrets without disclosing values",()=>{
+  const valid={OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"owner.example",SHARE_HOST:"share.example",ASSETS:{},SHARES:{},LOGIN_LIMITER:{}};
+  assert.deepEqual(configIssues(valid),[]);
+  for(const key of Object.keys(valid)){
+    const env={...valid};delete env[key];
+    assert.deepEqual(configIssues(env),[key+"_MISSING"]);
+  }
+  assert.deepEqual(configIssues({...valid,OWNER_PASSWORD:"short",AUTH_KEY:"bad-key"}),["OWNER_PASSWORD_LENGTH","AUTH_KEY_FORMAT"]);
+  assert.deepEqual(configIssues({...valid,SHARE_HOST:valid.ADMIN_HOST}),["HOST_CONFLICT"]);
+});
+
+test("invalid runtime config fails closed and returns only safe reason codes",async()=>{
+  const broken=new Miniflare({modules:true,scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
+    bindings:{OWNER_PASSWORD:"short",ADMIN_HOST:"pages.lemonyhn.top",SHARE_HOST:"share.lemonyhn.top"},
+    durableObjects:{SHARES:{className:"ShareRegistry",useSQLite:true}},modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
+  try{
+    const response=await broken.dispatchFetch(OWNER+"/reports/a/",{headers:{Accept:"text/html"}});
+    assert.equal(response.status,503);
+    assert.equal(await response.text(),"Service unavailable\nLP_CONFIG: OWNER_PASSWORD_LENGTH, AUTH_KEY_MISSING");
+    assert.match(response.headers.get("cache-control"),/no-store/);
+  }finally{await broken.dispose();}
+});
 
 test("all private routes denied before password, wrong password, host fail-closed",async()=>{
   for(const p of ["/","/reports/a/","/reports/a/index.html","/reports/a/pixel.svg","/index.html","/__lp/shares","/reports/b/"]){

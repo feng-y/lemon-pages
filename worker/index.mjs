@@ -1,4 +1,5 @@
 import reports from "./generated.mjs";
+import {configIssues} from "./config.mjs";
 export {ShareRegistry} from "./share-registry.mjs";
 import {esc,page,loginPage,shareForm,createdPage,listPage,ownerToolbar} from "./ui.mjs";
 
@@ -19,10 +20,6 @@ const validTag=async (env,value,signature)=>{
   const key=await crypto.subtle.importKey("raw",fromHex(env.AUTH_KEY),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
   return crypto.subtle.verify("HMAC",key,fromHex(signature),enc.encode(value));
 };
-const validConfig=env=>typeof env.OWNER_PASSWORD==="string"&&env.OWNER_PASSWORD.length>=16&&
-  env.OWNER_PASSWORD.length<=512&&/^[0-9a-f]{64}$/.test(env.AUTH_KEY||"")&&
-  !!env.ADMIN_HOST&&!!env.SHARE_HOST&&env.ADMIN_HOST!==env.SHARE_HOST&&
-  !!env.ASSETS&&!!env.SHARES&&!!env.LOGIN_LIMITER;
 const pathOK=p=>typeof p==="string"&&p.length<=1000&&p.split("/").every(s=>/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(s)&&s!=="."&&s!=="..");
 const shareId=id=>typeof id==="string"&&/^[0-9a-f]{32}$/.test(id);
 const configuredReport=p=>pathOK(p)&&p.startsWith("reports/")&&own(reports,p);
@@ -359,7 +356,12 @@ async function admin(req,env,url){
 export default {
   async fetch(request,env){
     try{
-      if(!validConfig(env))return text("Service unavailable",503);
+      const issues=configIssues(env);
+      if(issues.length){
+        // Fixed field labels only; never emit secret values, URLs or exception details.
+        console.error("LP_CONFIG",issues.join(","));
+        return text("Service unavailable\nLP_CONFIG: "+issues.join(", "),503);
+      }
       const url=new URL(request.url);
       if(url.protocol!=="https:"||url.port)return text("Not found",404);
       if(url.hostname===env.SHARE_HOST)return await receiveShare(request,env,url);
@@ -374,7 +376,8 @@ export default {
       return text("Not found",404);
     }catch{
       // Do not emit request URLs, credentials, report content or capability tokens.
-      return text("Service unavailable",503);
+      console.error("LP_RUNTIME");
+      return text("Service unavailable\nLP_RUNTIME",503);
     }
   }
 };
