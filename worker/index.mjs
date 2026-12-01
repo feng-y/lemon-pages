@@ -1,7 +1,7 @@
-import reports from "./generated.mjs";
+import reports,{homeIndex} from "./generated.mjs";
 import {configIssues} from "./config.mjs";
 export {ShareRegistry} from "./share-registry.mjs";
-import {esc,page,loginPage,shareForm,createdPage,listPage,ownerToolbar} from "./ui.mjs";
+import {esc,page,loginPage,shareForm,createdPage,listPage,ownerToolbar,liveHome} from "./ui.mjs";
 
 const DAY=86400000, SESSION_TTL=30*DAY, MAX_TTL=43200;
 const COOKIE="__Host-lemon_session";
@@ -130,7 +130,7 @@ async function privateAsset(req,env,url,raw=false){
   if(raw||req.method==="HEAD")return common(res);
   if(!/^(text\/html)(;|$)/i.test(res.headers.get("content-type")||""))return common(res);
   const reportPath=p.endsWith("/index.html")?p.slice(0,-"/index.html".length):"";
-  const toolbar=ownerToolbar(configuredReport(reportPath)?reportPath:null);
+  const toolbar=ownerToolbar(p==="index.html"?"home":configuredReport(reportPath)?reportPath:null);
   const transformed=new HTMLRewriter().on("body",{element(e){e.prepend(toolbar,{html:true});}}).transform(res);
   return common(transformed);
 }
@@ -226,7 +226,23 @@ function currentReport(record){
   }
   return report;
 }
-const active=r=>r&&!r.revokedAt&&r.expiresAt>Date.now()&&!!currentReport(r);
+const isHome=r=>r?.kind==="live-home"&&r.path==="home";
+const active=r=>r&&!r.revokedAt&&r.expiresAt>Date.now()&&(isHome(r)||!!currentReport(r));
+const browserSharePath=p=>p==="home"||configuredReport(p);
+const shareTarget=p=>p==="home"?{title:"柠檬集 · 首页",version:"实时首页"}:reports[p];
+function homeOptions(params){
+  const view=params.get("view")==="recent"?"recent":"directory";
+  const sort=params.get("sort")==="created"?"created":"updated";
+  const raw=params.get("limit");
+  return {view,sort,limit:["10","20","50","100","all"].includes(raw)?raw:"10"};
+}
+async function createHomeShare(env,minutes,options){
+  const createdAt=Date.now();
+  const record={id:random(16),kind:"live-home",path:"home",title:"柠檬集 · 首页",
+    version:"实时首页",createdAt,expiresAt:createdAt+minutes*60000,revokedAt:null,files:{},options};
+  await registry(env).insert(record);
+  return record;
+}
 async function createShare(env,path,minutes){
   const report=reports[path];
   const id=random(16);
@@ -248,9 +264,18 @@ async function receiveShare(req,env,url){
   if(!["GET","HEAD"].includes(req.method))return invalidShare(env);
   // Do not resolve arbitrary paths, use an exact per-share manifest.
   const m=/^\/s\/([0-9a-f]{32})\.([0-9a-f]{64})\/(.*)$/.exec(url.pathname);
-  if(!m||url.search||!await validTag(env,"share/v1:"+m[1],m[2]))return invalidShare(env);
+  if(!m||!await validTag(env,"share/v1:"+m[1],m[2]))return invalidShare(env);
   const record=await getRecord(env,m[1]);
   if(!active(record))return invalidShare(env);
+  if(isHome(record)){
+    if(m[3]!==""&&m[3]!=="index.html")return invalidShare(env);
+    const options=homeOptions(new URLSearchParams({...record.options,...Object.fromEntries(url.searchParams)}));
+    const body=liveHome(homeIndex,options,ownerOrigin(env),record.expiresAt);
+    if(!active(await getRecord(env,record.id)))return invalidShare(env);
+    return common(new Response(req.method==="HEAD"?null:body,{headers:{"Content-Type":"text/html; charset=utf-8"}}),
+      {"Content-Security-Policy":shareCsp(env)});
+  }
+  if(url.search)return invalidShare(env);
   const name=m[3]||"index.html";
   if(!pathOK(name)||!own(record.files,name))return invalidShare(env);
   const info=record.files[name];
@@ -336,21 +361,21 @@ async function admin(req,env,url){
     const nonce=random(16);
     if(path==="/__lp/share"&&method==="GET"){
       const p=url.searchParams.get("path");
-      if(!configuredReport(p))return text("Only an individually registered report version may be shared",403);
-      return html(shareForm(p,reports[p],nonce),200,nonce);
+      if(!browserSharePath(p))return text("Only the homepage or an individually registered report version may be shared",403);
+      return html(shareForm(p,shareTarget(p),nonce,"",homeOptions(url.searchParams)),200,nonce);
     }
     if(path==="/__lp/shares"&&method==="POST"){
       let form;try{form=await readForm(req);}catch{return text("Invalid request",400);}
       const p=form.get("path");
-      if(!configuredReport(p))return text("Only an individually registered report version may be shared",403);
+      if(!browserSharePath(p))return text("Only the homepage or an individually registered report version may be shared",403);
       const ttl=form.get("ttl"),raw=ttl==="custom"?form.get("minutes"):ttl;
       const minutes=/^[0-9]{1,5}$/.test(raw||"")?Number(raw):0;
       if((ttl!=="custom"&&!["60","1440","10080","43200"].includes(ttl))||minutes<1||minutes>MAX_TTL)
-        return html(shareForm(p,reports[p],nonce,"有效期必须为 1 分钟至 30 天。"),400,nonce);
+        return html(shareForm(p,shareTarget(p),nonce,"有效期必须为 1 分钟至 30 天。",homeOptions(form)),400,nonce);
       try{
-        const record=await createShare(env,p,minutes);
+        const record=p==="home"?await createHomeShare(env,minutes,homeOptions(form)):await createShare(env,p,minutes);
         return html(createdPage(record,await shareUrl(env,record.id),nonce),201,nonce);
-      }catch{return html(shareForm(p,reports[p],nonce,"无法生成完整静态快照，请检查报告资源后重试。"),409,nonce);}
+      }catch{return html(shareForm(p,shareTarget(p),nonce,"无法创建分享，请重试。",homeOptions(form)),409,nonce);}
     }
     if(path==="/__lp/shares"&&method==="GET"){
       const cursor=url.searchParams.get("cursor")||"";

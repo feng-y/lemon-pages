@@ -73,6 +73,24 @@ def build(root):
     return result
 
 
+def home_index(root):
+    """Allowlist only topic title, project, and dates. No report body or index HTML."""
+    catalog=json.loads((root/".to-pages/catalog.json").read_text(encoding="utf-8"))
+    groups={}
+    for topic in catalog["topics"]:
+        project=topic.get("project") or ""
+        collection=topic.get("collection") or ""
+        versions=topic["versions"]
+        key=(project,collection,"" if collection else versions[0]["path"])
+        updated=max((v.get("updated_at") or v.get("published_at") or "" for v in versions),default="")
+        created=min((v["published_at"] for v in versions if v.get("published_at")),default="")
+        item=groups.setdefault(key,{"title":collection or topic["title"],"project":project,"updated":"","created":""})
+        item["updated"]=max(item["updated"],updated)
+        if created:
+            item["created"]=min(item["created"],created) if item["created"] else created
+    return sorted(groups.values(),key=lambda g:(g["project"],g["title"],g["updated"]))
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--root",type=Path,default=ROOT)
@@ -80,7 +98,8 @@ def main():
     args=ap.parse_args()
     data=build(args.root)
     args.out.parent.mkdir(parents=True,exist_ok=True)
-    args.out.write_text("export default "+json.dumps(data,ensure_ascii=True,sort_keys=True,separators=(",",":"))+";\n",encoding="utf-8")
+    projection=home_index(args.root)
+    args.out.write_text("export default "+json.dumps(data,ensure_ascii=True,sort_keys=True,separators=(",",":"))+";\nexport const homeIndex="+json.dumps(projection,ensure_ascii=True,separators=(",",":"))+";\n",encoding="utf-8")
     print("Share allowlist:",len(data),"registered report versions")
 
 
