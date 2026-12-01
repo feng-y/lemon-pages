@@ -113,7 +113,7 @@ try{
  assert.equal(await home.getByText("PRIVATE_A",{exact:true}).count(),0);
  await width(home);
  await home.getByRole("link",{name:"项目",exact:true}).click();
- await home.locator("details summary").first.click();
+ await home.locator("details summary").first().click();
  await home.getByText("Report A",{exact:true}).waitFor();
  await width(home);
  await home.getByRole("link",{name:"原始首页（需要密码）"}).click();
