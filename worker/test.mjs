@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {Miniflare} from "miniflare";
 import {readFile} from "node:fs/promises";
-import {createHmac} from "node:crypto";
+import {createHmac,createHash} from "node:crypto";
 import {configIssues} from "./config.mjs";
 
 const OWNER="https://pages.lemonyhn.top",SHARE="https://share.lemonyhn.top";
@@ -84,6 +84,8 @@ test("share is independent, sanitized and only actual referenced asset",async()=
   assert.match(r.headers.get("content-security-policy"),/sandbox/);
   const body=await r.text();assert.match(body,/PRIVATE_A/);assert.doesNotMatch(body,/PRIVATE_B|<script|__lp\/|href="\/reports\/b|https:\/\/external.example|onerror=/);
   assert.equal(r.headers.get("cross-origin-resource-policy"),"same-origin");
+  assert.match(body,/id="lp-original-report" href="https:\/\/pages\.lemonyhn\.top\/reports\/a\/" rel="noreferrer"/);
+  assert.equal((await request(OWNER+"/reports/a/",{headers:{Accept:"text/html"}})).status,401);
   const image=await request(link+"pixel.svg");
   assert.equal(image.status,200);
   assert.equal(image.headers.get("cross-origin-resource-policy"),"cross-origin");
@@ -118,6 +120,7 @@ test("revocation and expiry affect all resources, independent links remain valid
   const stub=ns.get(ns.idFromName("lemon-pages-share-registry-v1"));
   const id2=new URL(second).pathname.split("/")[2].split(".")[0];
   const record=await stub.read(id2);
+  assert.equal(record.renderVersion,2);
   assert.equal(Object.keys(record.files).sort().join(","),"index.html,pixel.svg");
   const makeLink=id=>SHARE+"/s/"+id+"."+createHmac("sha256",Buffer.from("ab".repeat(32),"hex")).update("share/v1:"+id).digest("hex")+"/";
   const expired={...record,id:"c".repeat(32),createdAt:Date.now()-120000,expiresAt:Date.now()-60000};
@@ -136,5 +139,35 @@ test("revocation and expiry affect all resources, independent links remain valid
   assert.match(await(await get("/__lp/shares",cookie)).text(),/已撤销/);
   assert.match(await(await get("/__lp/shares",cookie)).text(),/已过期/);
   assert.match(await(await get("/__lp/shares",cookie)).text(),/原报告已变更/);
+});
+test("publish-only machine share is 24 hours, version bound and readable without credentials",async()=>{
+  const auth="Basic "+Buffer.from("lemon:"+PW).toString("base64");
+  const hash=createHash("sha256").update(fixture).digest("hex");
+  const machine=(data,headers={})=>request(OWNER+"/__lp/publish-share",{method:"POST",
+    headers:{"Content-Type":"application/x-www-form-urlencoded","X-To-Pages-Publish":"1",Authorization:auth,...headers},
+    body:new URLSearchParams(data)});
+  const data={path:"reports/a",source_sha256:hash};
+  assert.equal((await machine({...data,path:"index.html"})).status,403);
+  assert.equal((await machine({...data,source_sha256:"0".repeat(64)})).status,409);
+  assert.equal((await machine(data,{Origin:OWNER})).status,403);
+  assert.equal((await machine(data,{Cookie:cookie})).status,403);
+  assert.equal((await machine(data,{"X-To-Pages-Publish":""})).status,403);
+  assert.equal((await machine(data,{Authorization:"Basic "+Buffer.from("lemon:wrong").toString("base64")})).status,401);
+  assert.equal((await post("/__lp/publish-share",data,cookie)).status,404);
+  const before=Date.now(),res=await machine(data);
+  assert.equal(res.status,201);assert.equal(res.headers.get("set-cookie"),null);
+  const result=await res.json();
+  assert.ok(result.expires_at>=before+86400000&&result.expires_at<=Date.now()+86400000);
+  assert.equal(result.source_sha256,hash);
+  const shared=await request(result.url);
+  assert.equal(shared.status,200);
+  const bytes=Buffer.from(await shared.arrayBuffer());
+  assert.equal(bytes.length,result.content_bytes);
+  assert.equal(createHash("sha256").update(bytes).digest("hex"),result.content_sha256);
+  assert.match(bytes.toString(),/PRIVATE_A/);assert.doesNotMatch(bytes.toString(),/PRIVATE_B/);
+  assert.match(bytes.toString(),/id="lp-original-report" href="https:\/\/pages\.lemonyhn\.top\/reports\/a\/"/);
+  assert.equal((await request(result.url+"pixel.svg")).status,200);
+  assert.equal((await request(result.url+"unreferenced.svg")).status,404);
+  assert.equal((await get("/__lp/shares","",{Authorization:auth})).status,403);
 });
 test("dispose",async()=>{await mf.dispose()});
