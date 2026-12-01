@@ -43,7 +43,7 @@ const redirect=(location,cookie)=>{
 };
 const uiCsp=nonce=>"default-src 'none'; style-src 'unsafe-inline'; script-src "+(nonce?"'nonce-"+nonce+"'":"'none'")+"; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 const html=(body,status=200,nonce="")=>common(new Response(body,{status,headers:{"Content-Type":"text/html; charset=utf-8"}}),{"Content-Security-Policy":uiCsp(nonce)});
-const shareCsp=env=>"default-src 'none'; img-src https://"+env.SHARE_HOST+" data:; style-src 'unsafe-inline'; font-src data:; script-src 'none'; object-src 'none'; frame-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
+const shareCsp=(env,token="")=>"default-src 'none'; img-src "+(token?"https://"+env.SHARE_HOST+"/s/"+token+"/ ":"")+"data:; style-src 'unsafe-inline'; font-src data:; script-src 'none'; object-src 'none'; frame-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
 const invalidShare=env=>common(new Response(page("分享链接已失效","<h1>分享链接已失效</h1><p>请联系分享者获取新的访问链接。</p>"),{status:404,headers:{"Content-Type":"text/html; charset=utf-8"}}),{"Content-Security-Policy":shareCsp(env)});
 const ownerOrigin=env=>"https://"+env.ADMIN_HOST;
 const shareOrigin=env=>"https://"+env.SHARE_HOST;
@@ -254,7 +254,8 @@ async function receiveShare(req,env,url){
   // Re-read the authorization after fetching bytes; a revocation racing this
   // request cannot authorize a later request. Already delivered bytes are not recalled.
   if(!active(await getRecord(env,record.id)))return invalidShare(env);
-  const headers={"Content-Type":info.type,"Content-Security-Policy":shareCsp(env)};
+  const headers={"Content-Type":info.type,"Content-Security-Policy":shareCsp(env,m[1]+"."+m[2]),
+    "Cross-Origin-Resource-Policy":"cross-origin"};
   if(name!=="index.html")headers["Content-Security-Policy"]="default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; sandbox";
   return common(new Response(req.method==="HEAD"?null:object.body,{headers}));
 }
@@ -344,8 +345,8 @@ export default {
       if(!validConfig(env))return text("Service unavailable",503);
       const url=new URL(request.url);
       if(url.protocol!=="https:"||url.port)return text("Not found",404);
-      if(url.hostname===env.SHARE_HOST)return receiveShare(request,env,url);
-      if(url.hostname===env.ADMIN_HOST)return admin(request,env,url);
+      if(url.hostname===env.SHARE_HOST)return await receiveShare(request,env,url);
+      if(url.hostname===env.ADMIN_HOST)return await admin(request,env,url);
       return text("Not found",404);
     }catch{
       // Do not emit request URLs, credentials, report content or capability tokens.
