@@ -15,6 +15,7 @@ async function context(){
     if(![OWNER,SHARE].includes(u.origin)){await route.abort();return;}
     const headers=await r.allHeaders();
     const result=await mf.dispatchFetch(r.url(),{method:r.method(),headers,body:r.postDataBuffer()||undefined,redirect:"manual"});
+    if(r.method()==="POST")console.log("browser form",u.origin===OWNER?"owner":"share",u.pathname.startsWith("/__lp/")?u.pathname:"other","origin",headers.origin===OWNER?"owner":headers.origin==="null"?"null":"missing/other","status",result.status);
     const h=Object.fromEntries(result.headers.entries());
     // Playwright response fulfillment decodes the body; avoid stale transfer headers.
     delete h["content-encoding"];delete h["content-length"];delete h["transfer-encoding"];
@@ -30,6 +31,7 @@ try{
  await p.getByRole("alert").waitFor();assert.match(await p.getByRole("alert").innerText(),/密码错误/);
  await p.getByLabel("访问密码").fill(PW);await p.getByRole("button",{name:"进入知识空间"}).click();
  await p.getByRole("heading",{name:"PRIVATE_A"}).waitFor();assert.equal(p.url(),OWNER+"/reports/a/");await width(p);
+ const boxes=await p.evaluate(()=>({bar:document.querySelector("#lp-owner-tools").getBoundingClientRect().bottom,heading:document.querySelector("h1").getBoundingClientRect().top}));assert.ok(boxes.bar<=boxes.heading+1,"toolbar overlaps heading");
  await p.getByRole("link",{name:"分享",exact:true}).click();await p.getByRole("heading",{name:"分享当前页面"}).waitFor();await width(p);
  await p.getByLabel("有效期").selectOption("60");await p.getByRole("button",{name:"生成分享链接"}).click();
  const url=await p.getByLabel("分享链接",{exact:true}).inputValue();assert.match(url,/^https:\/\/share\.lemonyhn\.top\/s\//);
@@ -37,7 +39,7 @@ try{
  // Native OS share sheet and clipboard permissions require physical iOS; here
  // assert the control works with an injected Web Share implementation.
  await p.evaluate(()=>{Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>{window.copied=t}}})});
- await p.getByRole("button",{name:"复制链接"}).click();assert.equal(await p.evaluate(()=>window.copied),url);
+ await p.getByRole("button",{name:"复制链接"}).click();await p.waitForFunction(()=>typeof window.copied==="string");assert.equal(await p.evaluate(()=>window.copied),url);
  const visitor=await context(),v=await visitor.newPage();
  await v.goto(url);await v.getByRole("heading",{name:"PRIVATE_A"}).waitFor();
  assert.equal(await v.getByRole("link",{name:"分享",exact:true}).count(),0);await width(v);
