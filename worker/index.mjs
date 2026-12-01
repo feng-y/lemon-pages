@@ -346,7 +346,14 @@ export default {
       const url=new URL(request.url);
       if(url.protocol!=="https:"||url.port)return text("Not found",404);
       if(url.hostname===env.SHARE_HOST)return await receiveShare(request,env,url);
-      if(url.hostname===env.ADMIN_HOST)return await admin(request,env,url);
+      if(url.hostname===env.ADMIN_HOST){
+        // Form POSTs from a no-referrer document may carry Origin: null.
+        // Keep strict same-origin validation, but preserve the origin on owner pages.
+        const response=await admin(request,env,url);
+        const headers=new Headers(response.headers);
+        headers.set("Referrer-Policy","same-origin");
+        return new Response(response.body,{status:response.status,headers});
+      }
       return text("Not found",404);
     }catch{
       // Do not emit request URLs, credentials, report content or capability tokens.
