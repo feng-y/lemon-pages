@@ -58,7 +58,21 @@ test("share is independent, sanitized and only actual referenced asset",async()=
   assert.equal(r.headers.get("referrer-policy"),"no-referrer");
   assert.match(r.headers.get("content-security-policy"),/sandbox/);
   const body=await r.text();assert.match(body,/PRIVATE_A/);assert.doesNotMatch(body,/PRIVATE_B|<script|__lp\/|href="\/reports\/b|https:\/\/external.example|onerror=/);
-  assert.equal((await request(link+"pixel.svg")).status,200);
+  assert.equal(r.headers.get("cross-origin-resource-policy"),"same-origin");
+  const image=await request(link+"pixel.svg");
+  assert.equal(image.status,200);
+  assert.equal(image.headers.get("cross-origin-resource-policy"),"cross-origin");
+  assert.equal(image.headers.get("content-type"),"image/svg+xml");
+  assert.match(image.headers.get("content-security-policy"),/sandbox/);
+  assert.match(image.headers.get("cache-control"),/no-store/);
+  assert.equal(image.headers.get("access-control-allow-origin"),null);
+  assert.equal(await image.text(),await readFile(new URL("./fixtures/public/reports/a/pixel.svg",import.meta.url),"utf8"));
+  const head=await request(link+"pixel.svg",{method:"HEAD"});
+  assert.equal(head.headers.get("cross-origin-resource-policy"),"cross-origin");
+  assert.equal(await head.text(),"");
+  const ownImage=await get("/reports/a/pixel.svg",cookie);
+  assert.equal(ownImage.headers.get("cross-origin-resource-policy"),"same-origin");
+  assert.equal((await request(link+"unreferenced.svg")).headers.get("cross-origin-resource-policy"),"same-origin");
   for(const p of ["unreferenced.svg","../","../../reports/b/","%2e%2e%2freports/b/","%70ixel.svg","index.html?x=1","nested/index.html","other.html","../../../__lp/shares"]){
     assert.equal((await request(link+p)).status,404,p);
   }
@@ -70,7 +84,10 @@ test("share is independent, sanitized and only actual referenced asset",async()=
 test("revocation and expiry affect all resources, independent links remain valid",async()=>{
   const id=new URL(link).pathname.split("/")[2].split(".")[0];
   assert.equal((await post("/__lp/revoke",{id},cookie)).status,303);
-  assert.equal((await request(link)).status,404);assert.equal((await request(link+"pixel.svg")).status,404);
+  assert.equal((await request(link)).status,404);
+  const revokedImage=await request(link+"pixel.svg");
+  assert.equal(revokedImage.status,404);
+  assert.equal(revokedImage.headers.get("cross-origin-resource-policy"),"same-origin");
   assert.equal((await request(second)).status,200);
   const bucket=await mf.getR2Bucket("SHARES");const id2=new URL(second).pathname.split("/")[2].split(".")[0];
   const key="records/"+id2+".json";const record=await(await bucket.get(key)).json();

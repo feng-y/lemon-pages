@@ -254,10 +254,18 @@ async function receiveShare(req,env,url){
   // Re-read the authorization after fetching bytes; a revocation racing this
   // request cannot authorize a later request. Already delivered bytes are not recalled.
   if(!active(await getRecord(env,record.id)))return invalidShare(env);
-  const headers={"Content-Type":info.type,"Content-Security-Policy":shareCsp(env,m[1]+"."+m[2]),
-    "Cross-Origin-Resource-Policy":"cross-origin"};
-  if(name!=="index.html")headers["Content-Security-Policy"]="default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; sandbox";
-  return common(new Response(req.method==="HEAD"?null:object.body,{headers}));
+  // The document is sandboxed and therefore has an opaque origin. Its explicitly
+  // authorized image subresources must be embeddable from that origin. common()
+  // installs owner-safe defaults; pass the narrow exception as an explicit override.
+  // Only after token, lifetime and per-share manifest checks have succeeded.
+  const image=name!=="index.html";
+  const policy=image
+    ?"default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; sandbox"
+    :shareCsp(env,m[1]+"."+m[2]);
+  return common(new Response(req.method==="HEAD"?null:object.body,{headers:{"Content-Type":info.type}}),{
+    "Content-Security-Policy":policy,
+    "Cross-Origin-Resource-Policy":image?"cross-origin":"same-origin"
+  });
 }
 async function admin(req,env,url){
   const path=url.pathname,method=req.method;

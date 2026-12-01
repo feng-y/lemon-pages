@@ -47,6 +47,9 @@ const server=createServer({key:readFileSync(keyPath),cert:readFileSync(certPath)
     if(req.method==="POST"){
       console.log("browser form",new URL(origin+req.url).pathname,"origin",headers.get("origin")===OWNER?"owner":"other","status",result.status);
     }
+    if(origin===SHARE&&new URL(origin+req.url).pathname.endsWith("/pixel.svg")){
+      console.log("shared SVG response",result.status,"CORP",h["cross-origin-resource-policy"],"content-type",h["content-type"]);
+    }
     res.writeHead(result.status,h);
     res.end(Buffer.from(await result.arrayBuffer()));
   }catch(e){console.error("HTTPS fixture bridge failed:",e.message);res.writeHead(500);res.end();}
@@ -79,7 +82,10 @@ try{
  const visitor=await context(),v=await visitor.newPage();
  await v.goto(url);await v.getByRole("heading",{name:"PRIVATE_A"}).waitFor();
  assert.equal(await v.getByRole("link",{name:"分享",exact:true}).count(),0);await width(v);
- await v.locator("img[alt=diagram]").evaluate(async img=>{await img.decode();if(!img.naturalWidth)throw Error("missing shared image")});
+ const img=v.locator("img[alt=diagram]");
+ await img.evaluate(async image=>{await image.decode();if(!image.naturalWidth)throw Error("missing shared image")});
+ assert.ok(await img.evaluate(image=>image.naturalWidth>=100&&image.naturalHeight>=50));
+ console.log("WebKit decoded the authorized shared SVG");
  assert.equal(await v.evaluate(()=>window.untrusted),undefined);
  await p.getByRole("link",{name:"分享管理",exact:true}).click();
  await p.getByRole("button",{name:"撤销链接"}).click();
