@@ -1,0 +1,86 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>一条告警，怎样通过 Webhook 进入 Rook？</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;color:#1e302f;background:#faf9f4;font:17px/1.77 system-ui,sans-serif}main{max-width:960px;margin:auto;padding:clamp(20px,5vw,64px)}h1,h2,h3{line-height:1.26;text-wrap:balance}h1,h2{font-family:Georgia,"Songti SC","Noto Serif CJK SC",serif}h1{font-size:clamp(38px,6vw,66px);max-width:13em;margin:.3em 0}h2{font-size:clamp(26px,4vw,37px);margin:0 0 .6em}h3{font-size:20px;margin:1.25em 0 .3em}header{border-top:5px solid #187064;padding-top:1.2em}header p{font-size:1.13em;max-width:43em}section{border-top:1px solid #bac8bc;margin-top:2.3em;padding-top:1.65em}nav{display:flex;gap:.5em 1.25em;flex-wrap:wrap}a{color:#125d53;text-underline-offset:4px}p{margin:.5em 0 1em}ol{list-style:none;padding:0}.event{display:grid;grid-template-columns:5em 1fr;gap:1.2em;padding:.8em 0;border-bottom:1px solid #dde2dc}.event time{font:bold 1.15em/1.8 ui-monospace,monospace;color:#125d53}.event p{margin:.2em 0}aside{background:#eaf1e8;padding:.85em 1.2em;border-left:4px solid #45705e}dl{margin:0}dt{font-weight:700;margin-top:1em}dd{margin:.2em 0}table{width:100%;border-collapse:collapse}td,th{text-align:left;vertical-align:top;border-bottom:1px solid #d7ded6;padding:.7em .5em}th:first-child{width:24%}footer{margin:2em 0;color:#46605d;font-size:.9em}@media(max-width:600px){.event{grid-template-columns:3.8em 1fr;gap:.6em}td,th{padding:.6em .25em}body{font-size:16px}}
+pre{background:#193330;color:#eff5e9;padding:1em;border-radius:6px;overflow:auto;font:14px/1.55 ui-monospace,monospace}code{overflow-wrap:anywhere}.route{border-left:3px solid #187064;padding-left:1rem;font-weight:650}nav{margin-top:1rem}</style></head><body><main>
+<header><h1>一条告警，怎样通过 Webhook 进入 Rook？</h1>
+<p>09:00，错误率越线，你接到了值班电话。同一条规则还可以有另一个通知目标：Rook。告警平台把事件打包成 JSON，向订阅里填写的地址发出一个 POST。即使没人打开 Rook 页面，这次投递也能进入系统。</p>
+<p class="route">告警平台订阅 → Rook 接收入口 → 数据库事务 → 告警收件箱 → Worker →「告警分析」会话</p>
+<p>这条路径有两个回执。第一个回给告警平台，说明 Rook 已经接收这份投递。第二个留给值班人，在智能体卡片上展示调查结果。两个回执之间，Worker 可以排队、执行，也可能失败。</p>
+</header><nav aria-label="目录"><a href="#before">谁把两端接起来</a><a href="#post">跟一份 POST</a><a href="#receipt">读懂回执</a><a href="#again">第二次响铃</a><a href="#proof">验证到哪一步</a></nav>
+<section id="before"><h2>在第一通电话之前，谁把两端接起来？</h2>
+<table><thead><tr><th>位置</th><th>管理员配置什么</th></tr></thead><tbody>
+<tr><th>告警平台</th><td>在订阅中选定业务和规则，把通知目标指向 Rook 服务地址下的 <code>/webhooks/alarm</code>，发送方式为 POST，正文为 JSON，请求头携带订阅令牌。规则命中后由平台推送。</td></tr>
+<tr><th>Rook 接收入口</th><td>配置 <code>ROOK_ALARM_WEBHOOK_TOKEN</code> 和 <code>ROOK_ALARM_OWNER</code>。入口用令牌验证投递方，使用服务端配置的 owner 归档。平台无需模拟某个用户登录网页。</td></tr>
+<tr><th>Rook 智能体</th><td>默认 <code>store</code> 模式先保存投递。启用 <code>ROOK_ALARM_PROCESSING=agent</code>，并用 <code>ROOK_ALARM_BOT_ID</code> 绑定该 owner 的「告警分析」之后，符合条件的新事件才会进入收件箱。创建了智能体，还要完成这一步绑定。</td></tr>
+</tbody></table></section>
+<section id="post"><h2>跟一份 POST 穿过系统</h2>
+<p>假设订阅选择了示例服务的错误率规则。下面用一条合成报文说明第一次投递；令牌只写占位符。</p>
+<pre aria-label="告警平台投递的示例报文">POST /webhooks/alarm
+Content-Type: application/json
+X-Alarm-Token: &lt;订阅令牌&gt;
+
+{
+  "type": "metric",
+  "alert_md5": "demo-error-rate",
+  "alert_status": "triggered",
+  "subject": "示例服务错误率越线",
+  "rule_id": 42,
+  "start_time": "2026-12-01T09:00:00+08:00"
+}</pre>
+<h3>① HTTP 入口先认投递方，再认告警</h3>
+<p>Rook Backend 将这个路径直接交给 <code>receiveAlarm</code>。它校验请求方法、令牌和内容类型，再读正文。单条告警可以直接放在 JSON 对象里，多条可以放进 <code>alerts</code> 数组。每条都要有指纹，一条缺指纹，整批返回错误。</p>
+<p>例子里的 <code>triggered</code> 会归入触发状态。Rook 同时记录平台给的开始时间和自己收到消息的时间。遇到无法识别的状态，Rook 仍保存原文，让人以后可以追查；这类状态不唤醒智能体。</p>
+<h3>② 数据库同时回答两个问题</h3>
+<p><strong>“这份投递收过吗？”</strong> Rook 在 owner 范围内比较规范化后的整份 JSON。平台因为没收到回执而原样重发，哪怕对象字段顺序变了，也会命中已有投递。</p>
+<p><strong>“这是哪一轮告警？”</strong> 同一个 owner 下，Rook 用来源和指纹查到告警状态。首次触发需要一次分析。启用自动分析时，Rook 用 <code>AgentTasks.submitEvent</code> 把目标智能体、owner、告警轮次和请求 ID 写入告警收件箱。</p>
+<p>原始投递、告警状态以及本次需要的收件箱事件一起提交。设想数据库保存了告警，但绑定的 Bot 无法接单：事务会回滚，平台收到 503，可以稍后重投。这避免了平台以为 Rook 已经接手，Worker 却找不到待办的情况。</p>
+<h3>③ 入口先回执，Worker 再执行</h3>
+<p>事务提交后，入口立即返回 <code>202 {"status":"accepted"}</code>。平台到这里就能结束本次 HTTP 请求。Worker 从持久收件箱领取事件，核对 Bot 绑定及 owner 的执行身份，把材料送进这轮告警的 Session。Worker 重启后仍能从保存的状态接着处理。</p>
+<p>「告警分析」按授权只读核对规则、指标和相关证据。创建者从智能体卡片的「查看处理结果」读取结论或失败原因。配置了接收人时，系统会尝试发送企业微信摘要。需要多人调查时，再由人创建「告警处理」Task。</p></section>
+<section id="receipt"><h2>平台收到了 HTTP 回应，下一步该看哪里？</h2>
+<table><thead><tr><th>回执</th><th>意味着什么</th></tr></thead><tbody>
+<tr><th>202 · accepted</th><td>一份新投递已提交。默认保存模式、持续更新和未知状态也可能得到 202。要判断智能体有没有执行，还要核对模式、告警轮次和 Bot 结果。</td></tr>
+<tr><th>200 · duplicate</th><td>这份投递已经接收过，本次重放不会再次入队。把模式从 store 切换为 agent 后，重放完全相同的旧报文也会得到这个回执。</td></tr>
+<tr><th>4xx</th><td>401 核对令牌；405 核对 POST；415 核对 JSON 内容类型；400 核对 UTF-8、JSON 结构和指纹；413 表示正文超过入口当前的 256 KiB 限制。</td></tr>
+<tr><th>503 · alarm_unavailable</th><td>入口配置尚未就绪，或这次接收未能提交。优先核对服务配置、存储及目标 Bot 的绑定，再重试。</td></tr>
+</tbody></table></section>
+<section id="again"><h2>09:05 又响了一次，哪一步会变？</h2>
+<ol><li class="event"><time>09:05</time><div><strong>同一份报文重发。</strong><p>入口识别出相同投递，直接回 200。若平台发来的是一份新的持续更新，入口回 202 并保存更新。同一轮已经登记过首次分析，Worker 不会因此再做一次首次分析。</p></div></li>
+<li class="event"><time>09:20</time><div><strong>平台发送恢复事件。</strong><p>恢复仍走同一个 POST 入口。轮次匹配后，数据库登记恢复复核，Worker 回到原 Session。「告警分析」能接上首次调查。平台没给结束时间时，实际恢复时间仍记为未知。</p></div></li>
+<li class="event"><time>10:10</time><div><strong>同一指纹再次触发。</strong><p>有明确的新开始时间，且晚于上一轮边界，Rook 才开启下一轮。这样一份迟到的旧报文就不会把已恢复的告警重新打开。</p></div></li></ol></section>
+<section id="proof"><h2>这条路径，已经验证到了哪里？</h2>
+<p><strong>本地 HTTP 和数据库。</strong> HTTP 测试通过真实监听端口 POST 合成数据，核对鉴权、单条和批量解析、错误码以及重复投递的回执。另有独立 MySQL 测试核对事务回滚、告警状态转换和 Worker 重启后的处理。</p>
+<p><strong>历史输入。</strong> 七天内筛出的 51 条电话渠道记录均投递到本地 Webhook，并逐条核对送入 Runtime 的材料。这验证的是历史输入覆盖。每条告警的诊断正确率需要独立的证据。</p>
+<p><strong>生产链路。</strong> 生产「告警分析」已经创建。还需让一条受控告警从真实订阅发出，把投递回执、首次分析结果和同一 Session 的恢复结果对应起来；启用通知时，还要核对实际送达。生产网关可达性、订阅携带请求头和目标 Bot 绑定，都属于这次验收。</p></section>
+<footer>示例使用合成数据。继续阅读 <a href="https://pages.lemonyhn.top/reports/rook-alarm-walkthrough-v2/?v=de7f4e1">一通告警电话，怎样变成一次调查？</a></footer></main><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body></html>
