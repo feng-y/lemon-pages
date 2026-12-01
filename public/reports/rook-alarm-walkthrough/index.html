@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>一个告警来了，Rook 怎么处理？</title>
+<style>
+:root{color-scheme:light;font:17px/1.7 system-ui,sans-serif;color:#202c30;background:#f6f5ef}*{box-sizing:border-box}main{max-width:51rem;margin:auto;padding:clamp(1.2rem,5vw,3.4rem)}h1,h2{line-height:1.23;letter-spacing:-.03em}h1{font-size:clamp(2.2rem,6vw,3.7rem);margin:0 0 1rem}h2{font-size:1.55rem;margin:2.5rem 0 1rem}p{margin:.55rem 0}header{border-bottom:2px solid #195b54;padding-bottom:1.3rem}strong,dt{color:#14544c}ol{padding-left:1.5rem}li{padding-left:.4rem;margin:.85rem 0}dl{margin:0}dt{font-weight:700;margin-top:1rem}dd{margin:.2rem 0 0}aside{border-left:3px solid #c98842;padding:.4rem 1rem;background:#fffaf1}code{overflow-wrap:anywhere;font-size:.89em}footer{border-top:1px solid #9baba7;margin-top:2rem;padding-top:.7rem}
+</style></head>
+<body><main>
+<header><h1>一个告警来了，<br>Rook 怎么处理？</h1>
+<p>告警交给<strong>「告警分析」</strong>。首次触发时它排查一次，持续告警追加记录，恢复时它回到同一会话复核。值班人需要团队跟进时，再创建「告警处理」Task。</p></header>
+<h2>现在完成到哪一步</h2>
+<p>Webhook 接收、告警去重、智能体分析、恢复复核和 Task 默认指派都已合入主分支。生产环境已创建「告警分析」智能体，并单独跑过模型评估。生产订阅到智能体的整条自动链路仍待上线验收。</p>
+<aside><strong>自动处理的前提</strong><p>管理员要把告警订阅接到 Webhook，将处理模式从默认的 <code>store</code> 改为 <code>agent</code>，并绑定「告警分析」的 ID 和创建者。默认模式只保存收到的告警。电话是原告警的通知渠道，Rook 的输入是告警平台投递的事件。</p></aside>
+<h2>以一次错误率告警为例</h2>
+<p>以下时间和告警均为示例。假设管理员已启用自动分析。</p>
+<ol>
+<li><strong>09:00，首次触发。</strong> 告警平台向 Webhook 投递事件。Rook 校验令牌，在同一事务中保存原始投递、更新告警状态，并把分析请求写入收件箱。提交成功后才确认接收。此时分析可能仍在排队。</li>
+<li><strong>Worker 唤醒「告警分析」。</strong> Worker 校验智能体绑定和创建者身份，在本次告警的会话里执行。智能体按授权只读核对时间窗口、指标、影响范围以及相关日志或发布记录。结论应区分已取得的证据、仍未知的原因和下一步。创建者可以在智能体卡片查看结果。配置了通知接收人时，系统还会尝试发送一次摘要。</li>
+<li><strong>09:05，错误率仍高。</strong> 完全相同的投递会被去重。同一来源、同一指纹、本轮仍在触发的更新会留下记录，本轮只发起一次首次分析。另一个实例即使告警标题相同，只要指纹不同，就会单独处理。</li>
+<li><strong>09:20，平台报告恢复。</strong> 系统把恢复事件交给同一个「告警分析」会话，复核并保存结果。如果平台没有给出结束时间，恢复时间记为未知。恢复之后，明确晚于上一轮边界的新开始时间才会开启下一轮；迟到的旧告警不会重开。</li>
+</ol>
+<h2>什么时候需要人？</h2>
+<p>如果值班人还需要查根因、协调修复或安排复盘，可以把可共享的摘要写入 Kanban，创建类型为<strong>「告警处理」</strong>的 Task。Webhook 本身不会自动建单。</p>
+<p>打开这类 Task 时，页面默认选择「告警分析」。值班人填写分工并确认；需要时还可以添加其他智能体，分别追问。处理人提交交付，验收人通过或退回。调查可以只交付结论，需要改代码时才进入开发。「反馈分析」用于 Chat 差评。</p>
+<h2>我们实际验证了什么？</h2>
+<dl>
+<dt>历史告警回放 · 51/51 条</dt><dd>最近一次七天回放中，51 条电话渠道告警记录全部 POST 到本地 Webhook，逐条核对了接收结果和送入 Runtime 的材料。这个数字衡量接入覆盖；每条告警的根因正确率还需要独立复盘。</dd>
+<dt>本地集成 · 去重、恢复和失败回滚</dt><dd>MySQL 测试覆盖重复投递、持续触发、恢复、迟到事件、Worker 重启，以及无效智能体绑定时的事务回滚。</dd>
+<dt>正式 Task 页面 · 桌面和手机</dt><dd>浏览器用模拟 API 验证了「告警处理」默认选择「告警分析」，确认操作提交正确的智能体 ID。候选列表没有该智能体时，页面提示并保留空选项。</dd>
+<dt>生产验收 · 仍缺整条链路的回执</dt><dd>生产智能体已创建。还需要在发布后用一条受控告警串起真实订阅、生产 Webhook、该智能体的分析结果和恢复复核。如果启用通知，还要单独核验实际送达；发送摘要失败时仍可从智能体卡片查结果。</dd>
+</dl>
+<footer>验收口径截至 2026 年 12 月 1 日。页面使用合成告警举例。</footer>
+</main><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body></html>
