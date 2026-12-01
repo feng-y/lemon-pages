@@ -1,4 +1,5 @@
 import app from "./index.mjs";
+export {ShareRegistry} from "./index.mjs";
 import homepage from "./fixtures/public/index.html";
 import a from "./fixtures/public/reports/a/index.html";
 import b from "./fixtures/public/reports/b/index.html";

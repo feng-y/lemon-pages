@@ -2,13 +2,14 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {Miniflare} from "miniflare";
 import {readFile} from "node:fs/promises";
+import {createHmac} from "node:crypto";
 
 const OWNER="https://pages.lemonyhn.top",SHARE="https://share.lemonyhn.top";
 const PW="synthetic-owner-password";
 const fixture=await readFile(new URL("./fixtures/public/reports/a/index.html",import.meta.url),"utf8");
 const mf=new Miniflare({modules:true,scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
   bindings:{OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"pages.lemonyhn.top",SHARE_HOST:"share.lemonyhn.top"},
-  r2Buckets:["SHARES"],modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
+  durableObjects:{SHARES:{className:"ShareRegistry",useSQLite:true}},modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
 const request=(url,opts={})=>mf.dispatchFetch(url,{redirect:"manual",...opts});
 const post=(path,data,cookie="",origin=OWNER)=>request(OWNER+path,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Origin:origin,Cookie:cookie},body:new URLSearchParams(data)});
 const get=(path,cookie="",headers={})=>request(OWNER+path,{headers:{Cookie:cookie,Accept:"text/html",...headers}});
@@ -89,12 +90,27 @@ test("revocation and expiry affect all resources, independent links remain valid
   assert.equal(revokedImage.status,404);
   assert.equal(revokedImage.headers.get("cross-origin-resource-policy"),"same-origin");
   assert.equal((await request(second)).status,200);
-  const bucket=await mf.getR2Bucket("SHARES");const id2=new URL(second).pathname.split("/")[2].split(".")[0];
-  const key="records/"+id2+".json";const record=await(await bucket.get(key)).json();
+  const ns=await mf.getDurableObjectNamespace("SHARES");
+  const stub=ns.get(ns.idFromName("lemon-pages-share-registry-v1"));
+  const id2=new URL(second).pathname.split("/")[2].split(".")[0];
+  const record=await stub.read(id2);
   assert.equal(Object.keys(record.files).sort().join(","),"index.html,pixel.svg");
-  record.expiresAt=Date.now()-1;await bucket.put(key,JSON.stringify(record));
-  assert.equal((await request(second)).status,404);assert.equal((await request(second+"pixel.svg")).status,404);
+  const makeLink=id=>SHARE+"/s/"+id+"."+createHmac("sha256",Buffer.from("ab".repeat(32),"hex")).update("share/v1:"+id).digest("hex")+"/";
+  const expired={...record,id:"c".repeat(32),createdAt:Date.now()-120000,expiresAt:Date.now()-60000};
+  await stub.insert(expired);
+  assert.equal((await request(makeLink(expired.id))).status,404);
+  assert.equal((await request(makeLink(expired.id)+"pixel.svg")).status,404);
+  const altered={...record,id:"d".repeat(32),sourceSha256:"0".repeat(64)};
+  await stub.insert(altered);
+  assert.equal((await request(makeLink(altered.id))).status,404);
+  assert.equal((await request(makeLink(altered.id)+"pixel.svg")).status,404);
+  const changedAsset={...record,id:"e".repeat(32),files:{...record.files,"pixel.svg":{...record.files["pixel.svg"],sha256:"f".repeat(64)}}};
+  await stub.insert(changedAsset);
+  assert.equal((await request(makeLink(changedAsset.id))).status,404);
+  assert.equal((await request(makeLink(changedAsset.id)+"pixel.svg")).status,404);
+  assert.equal((await request(second)).status,200);
   assert.match(await(await get("/__lp/shares",cookie)).text(),/已撤销/);
   assert.match(await(await get("/__lp/shares",cookie)).text(),/已过期/);
+  assert.match(await(await get("/__lp/shares",cookie)).text(),/原报告已变更/);
 });
 test("dispose",async()=>{await mf.dispose()});

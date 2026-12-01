@@ -23,7 +23,7 @@ export function shareForm(path,record,nonce,error=""){
 }
 export function createdPage(record,url,nonce){
   return page("分享链接已生成",'<h1>分享链接已生成</h1><p><strong>'+esc(record.title)+'</strong></p><p class="muted">固定版本 '+esc(record.version)+' · 到期 '+esc(new Date(record.expiresAt).toISOString())+'</p>'+linkBox(url)+
-    '<p class="muted">链接允许查看静态快照；已禁用交互脚本与外部资源。可以提前撤销，但无法收回对方已经保存的内容。</p><a class="back" href="/__lp/share?path='+encodeURIComponent(record.path)+'">再创建一个链接</a> · <a href="/__lp/shares">分享管理</a> · <a href="/'+esc(record.path)+'/">返回报告</a>',{nonce});
+    '<p class="muted">链接允许查看版本绑定静态页面；已禁用交互脚本与外部资源。可以提前撤销，但无法收回对方已经保存的内容。</p><a class="back" href="/__lp/share?path='+encodeURIComponent(record.path)+'">再创建一个链接</a> · <a href="/__lp/shares">分享管理</a> · <a href="/'+esc(record.path)+'/">返回报告</a>',{nonce});
 }
 export function listPage(items,next,nonce){
   let body='<a class="back" href="/">返回资料库</a><h1>分享管理</h1><p class="muted">每个链接独立计时。撤销后后续访问立即失效。</p>';

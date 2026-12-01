@@ -14,6 +14,20 @@ jobs:
         with:
           node-version: "22"
       - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Verify free-plan deployment contract
+        run: |
+          python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml","rb") as f:
+              config = tomllib.load(f)
+          assert not config.get("r2_buckets")
+          assert not config.get("kv_namespaces")
+          assert not config.get("d1_databases")
+          assert config["durable_objects"]["bindings"] == [{"name":"SHARES","class_name":"ShareRegistry"}]
+          assert any("ShareRegistry" in m.get("new_sqlite_classes",[]) for m in config["migrations"])
+          assert not config["workers_dev"] and not config["preview_urls"] and config["assets"]["run_worker_first"]
+          print("Free-plan SQLite namespace migration and protected asset contract checked")
+          PY
       - run: npm run test:worker
       - run: npx playwright install --with-deps webkit
       - name: Configure isolated HTTPS test origins

@@ -1,4 +1,5 @@
 import reports from "./generated.mjs";
+export {ShareRegistry} from "./share-registry.mjs";
 import {esc,page,loginPage,shareForm,createdPage,listPage,ownerToolbar} from "./ui.mjs";
 
 const DAY=86400000, SESSION_TTL=30*DAY, MAX_TTL=43200;
@@ -200,19 +201,30 @@ async function staticSnapshot(env,path,report,source,expiresAt){
   if(total>64*1024*1024)throw new Error("snapshot size limit");
   return {body,selected};
 }
-const recordKey=id=>"records/"+id+".json";
-const snapshotKey=(id,name)=>"snapshots/"+id+"/"+name;
+const registry=env=>env.SHARES.get(env.SHARES.idFromName("lemon-pages-share-registry-v1"));
 const shareToken=async (env,id)=>id+"."+await tag(env,"share/v1:"+id);
 const shareUrl=async (env,id)=>shareOrigin(env)+"/s/"+await shareToken(env,id)+"/";
 async function getRecord(env,id){
   if(!shareId(id))return null;
-  const obj=await env.SHARES.get(recordKey(id));
-  if(!obj)return null;
-  const r=await obj.json();
-  if(r.id!==id||!Number.isSafeInteger(r.expiresAt)||!r.files||typeof r.files!=="object")return null;
+  const r=await registry(env).read(id);
+  if(!r||r.id!==id||!Number.isSafeInteger(r.expiresAt)||!r.files||typeof r.files!=="object")return null;
   return r;
 }
-const active=r=>r&&!r.revokedAt&&r.expiresAt>Date.now();
+// The link binds the original HTML and every referenced image, not a mutable
+// report URL. Replacing any shared content invalidates the whole link.
+// Publishing unrelated reports or changing catalog labels does not affect it.
+function currentReport(record){
+  if(!record||!configuredReport(record.path))return null;
+  const report=reports[record.path];
+  if(report.files["index.html"].sha256!==record.sourceSha256)return null;
+  for(const [name,info] of Object.entries(record.files)){
+    if(name==="index.html")continue;
+    const live=own(report.files,name)?report.files[name]:null;
+    if(!live||live.sha256!==info.sha256||live.bytes!==info.bytes||live.type!==info.type)return null;
+  }
+  return report;
+}
+const active=r=>r&&!r.revokedAt&&r.expiresAt>Date.now()&&!!currentReport(r);
 async function createShare(env,path,minutes){
   const report=reports[path];
   const id=random(16);
@@ -220,23 +232,15 @@ async function createShare(env,path,minutes){
   const source=await checkedAsset(env,path,"index.html",report.files["index.html"]);
   const {body,selected}=await staticSnapshot(env,path,report,source,expiresAt);
   const files={"index.html":{type:"text/html; charset=utf-8",sha256:await digest(body),bytes:body.byteLength}};
-  const written=[];
-  try{
-    await env.SHARES.put(snapshotKey(id,"index.html"),body);written.push(snapshotKey(id,"index.html"));
-    for(const f of [...selected].sort()){
-      const info=report.files[f],bytes=await checkedAsset(env,path,f,info);
-      await env.SHARES.put(snapshotKey(id,f),bytes);written.push(snapshotKey(id,f));
-      files[f]=info;
-    }
-    if(expiresAt<=Date.now())throw new Error("snapshot preparation exceeded TTL");
-    const record={id,path,title:report.title,version:report.version,createdAt,expiresAt,revokedAt:null,
-      sourceSha256:report.files["index.html"].sha256,files};
-    await env.SHARES.put(recordKey(id),JSON.stringify(record));
-    return record;
-  }catch(e){
-    if(written.length)try{await env.SHARES.delete(written);}catch{}
-    throw e;
-  }
+  // build.py has verified the exact deployment asset inventory. Each referenced
+  // image is checked again by hash before being served. Avoid one subrequest per
+  // image at creation, which would exceed Workers Free's request budget.
+  for(const f of [...selected].sort())files[f]=report.files[f];
+  if(expiresAt<=Date.now())throw new Error("share preparation exceeded TTL");
+  const record={id,path,title:report.title,version:report.version,createdAt,expiresAt,revokedAt:null,
+    sourceSha256:report.files["index.html"].sha256,files};
+  await registry(env).insert(record);
+  return record;
 }
 async function receiveShare(req,env,url){
   if(!["GET","HEAD"].includes(req.method))return invalidShare(env);
@@ -249,10 +253,21 @@ async function receiveShare(req,env,url){
   if(!pathOK(name)||!own(record.files,name))return invalidShare(env);
   const info=record.files[name];
   if(!info||typeof info.type!=="string"||!(name==="index.html"?info.type==="text/html; charset=utf-8":info.type.startsWith("image/")))return invalidShare(env);
-  const object=await env.SHARES.get(snapshotKey(record.id,name));
-  if(!object||object.size!==info.bytes)return invalidShare(env);
-  // Re-read the authorization after fetching bytes; a revocation racing this
-  // request cannot authorize a later request. Already delivered bytes are not recalled.
+  const report=currentReport(record);
+  let bytes;
+  try{
+    if(name==="index.html"){
+      const source=await checkedAsset(env,record.path,name,report.files[name]);
+      const result=await staticSnapshot(env,record.path,report,source,record.expiresAt);
+      if(result.selected.size!==Object.keys(record.files).length-1||
+         [...result.selected].some(f=>!own(record.files,f)))return invalidShare(env);
+      bytes=result.body;
+      if(bytes.byteLength!==info.bytes||await digest(bytes)!==info.sha256)return invalidShare(env);
+    }else{
+      bytes=await checkedAsset(env,record.path,name,info);
+    }
+  }catch{return invalidShare(env);}
+  // Read strongly consistent authorization again after fetching bytes.
   if(!active(await getRecord(env,record.id)))return invalidShare(env);
   // The document is sandboxed and therefore has an opaque origin. Its explicitly
   // authorized image subresources must be embeddable from that origin. common()
@@ -262,7 +277,7 @@ async function receiveShare(req,env,url){
   const policy=image
     ?"default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; sandbox"
     :shareCsp(env,m[1]+"."+m[2]);
-  return common(new Response(req.method==="HEAD"?null:object.body,{headers:{"Content-Type":info.type}}),{
+  return common(new Response(req.method==="HEAD"?null:bytes,{headers:{"Content-Type":info.type}}),{
     "Content-Security-Policy":policy,
     "Cross-Origin-Resource-Policy":image?"cross-origin":"same-origin"
   });
@@ -319,28 +334,22 @@ async function admin(req,env,url){
       }catch{return html(shareForm(p,reports[p],nonce,"无法生成完整静态快照，请检查报告资源后重试。"),409,nonce);}
     }
     if(path==="/__lp/shares"&&method==="GET"){
-      const cursor=url.searchParams.get("cursor")||undefined;
-      if(cursor&&cursor.length>4096)return text("Invalid cursor",400);
-      const rows=await env.SHARES.list({prefix:"records/",limit:20,...(cursor?{cursor}:{})});
+      const cursor=url.searchParams.get("cursor")||"";
+      if(cursor&&!shareId(cursor))return text("Invalid cursor",400);
+      const rows=await registry(env).listRecords(cursor);
       const items=[];
-      for(const obj of rows.objects){
-        const id=obj.key.slice(8,-5);
-        const record=await getRecord(env,id);
-        if(record)items.push({record,url:active(record)?await shareUrl(env,id):"",status:record.revokedAt?"已撤销":active(record)?"有效":"已过期"});
+      for(const record of rows.records){
+        const enabled=active(record);
+        items.push({record,url:enabled?await shareUrl(env,record.id):"",
+          status:record.revokedAt?"已撤销":record.expiresAt<=Date.now()?"已过期":enabled?"有效":"原报告已变更"});
       }
       items.sort((a,b)=>b.record.createdAt-a.record.createdAt);
-      return html(listPage(items,rows.truncated?rows.cursor:"",nonce),200,nonce);
+      return html(listPage(items,rows.cursor,nonce),200,nonce);
     }
     if(path==="/__lp/revoke"&&method==="POST"){
       let form;try{form=await readForm(req);}catch{return text("Invalid request",400);}
-      const record=await getRecord(env,form.get("id"));
-      if(!record)return text("Not found",404);
-      if(!record.revokedAt){
-        record.revokedAt=Date.now();
-        // Commit authorization denial first; cleanup is not needed for denial.
-        await env.SHARES.put(recordKey(record.id),JSON.stringify(record));
-        try{await env.SHARES.delete(Object.keys(record.files).map(f=>snapshotKey(record.id,f)));}catch{}
-      }
+      const id=form.get("id");
+      if(!shareId(id)||!await registry(env).revoke(id))return text("Not found",404);
       return redirect("/__lp/shares");
     }
     return text("Not found",404);
