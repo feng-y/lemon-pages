@@ -1,0 +1,491 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rook · 告警处理 Task 原型</title><style>
+/* ============================================================================
+   report-html baseline
+   整段内联进报告的 <style>。不要 <link>，不要 @import，不要 web font。
+   ========================================================================= */
+
+:root {
+  color-scheme: light;
+
+  /* 纸感暖底 + 墨色文字；不要用纯白底配冷灰，长文阅读会发涩 */
+  --ground: #FAF8F4;
+  --surface: #FFFFFF;
+  --ink: #1B1C1A;
+  --ink-strong: #0E0F0E;
+  --muted: #6B6E6A;
+  --faint: #9A9C97;
+  --line: #E5E1D8;
+  --line-soft: #F0EDE6;
+
+  --accent: #0F6E75;
+  --accent-strong: #0A5257;
+  --accent-tint: #E2EFEF;
+
+  /* 多序列图：每条序列一个色相。
+     不要用同一色相的三档明度——1.8px 的细线上分不出来，等于没区分。 */
+  --series-1: #0F6E75;  /* 青 */
+  --series-2: #4A5BA8;  /* 靛 */
+  --series-3: #4B5563;  /* 中性灰：参考序列走灰；琥珀与 --warn 同族，会被读成告警 */
+  --series-4: #8C4A7A;  /* 紫 */
+
+  --ok: #2E7D4E;      --ok-tint: #E6F1E9;
+  --warn: #A9700F;    --warn-tint: #F8F0DE;
+  --danger: #B03A2E;  --danger-tint: #F9E8E5;
+
+  /* 事件窗高亮带（图内时间范围标记），不是状态色 */
+  --band: #FBF0D8;
+
+  --code-bg: #F1EEE7;
+
+  /* 只用系统字体栈。标题走 sans：中文 serif 回退（SimSun/Songti）在多数
+     环境里会明显掉档，英文 serif 标题搬到中文报告上不成立。
+     serif 只留给大号数字。 */
+  --serif: ui-serif, Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+          "Liberation Mono", monospace;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --border: 1.5px solid var(--line);
+  --measure: 880px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #141614;
+    --surface: #1C1F1D;
+    --ink: #E6E8E4;
+    --ink-strong: #F5F7F3;
+    --muted: #9BA09A;
+    --faint: #767B75;
+    --line: #2B302C;
+    --line-soft: #232823;
+    --accent: #5FC6CC;
+    --accent-strong: #8AD9DE;
+    --accent-tint: #12312F;
+    --ok: #6FCB96;     --ok-tint: #16301F;
+    --warn: #E0AC55;   --warn-tint: #33280F;
+    --danger: #E88A7D; --danger-tint: #3A1D19;
+    --code-bg: #232823;
+    --band: #33280F;
+    --series-1: #5FC6CC; --series-2: #9AA9E8;
+    --series-3: #9BA3AF; --series-4: #D79AC4;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #141614;
+  --surface: #1C1F1D;
+  --ink: #E6E8E4;
+  --ink-strong: #F5F7F3;
+  --muted: #9BA09A;
+  --faint: #767B75;
+  --line: #2B302C;
+  --line-soft: #232823;
+  --accent: #5FC6CC;
+  --accent-strong: #8AD9DE;
+  --accent-tint: #12312F;
+  --ok: #6FCB96;     --ok-tint: #16301F;
+  --warn: #E0AC55;   --warn-tint: #33280F;
+  --danger: #E88A7D; --danger-tint: #3A1D19;
+  --code-bg: #232823;
+  --band: #33280F;
+  --series-1: #5FC6CC; --series-2: #9AA9E8;
+  --series-3: #9BA3AF; --series-4: #D79AC4;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 56px 24px 120px;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 15px/1.75 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+main { max-width: var(--measure); margin: 0 auto; }
+
+a { color: var(--accent-strong); text-underline-offset: 3px; }
+
+code, kbd, samp {
+  font-family: var(--mono);
+  font-size: .88em;
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: .12em .38em;
+}
+
+/* ---------- header ---------- */
+header { margin-bottom: 36px; }
+.head-top {
+  display: flex; align-items: baseline; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 8px;
+}
+h1 {
+  margin: 0;
+  font-size: 30px; font-weight: 650;
+  letter-spacing: -.015em; line-height: 1.3;
+  color: var(--ink-strong);
+}
+.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+.subtitle code { font-size: 13px; }
+
+/* 明示读者这不是手写文档；按需改文案或删掉 */
+.pill-auto {
+  flex: none;
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  border: var(--border); border-radius: 999px;
+  padding: 5px 11px; white-space: nowrap;
+}
+
+/* ---------- TL;DR ---------- */
+/* 结论先说完。不要用「本文档介绍…」开头。 */
+.tldr {
+  background: var(--surface);
+  border: var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 18px 22px 16px;
+  margin-bottom: 44px;
+}
+.tldr-label {
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .1em;
+  color: var(--accent); margin-bottom: 8px;
+}
+.tldr p { margin: 0; font-size: 15.5px; color: var(--ink-strong); }
+.tldr p + p { margin-top: 10px; }
+
+/* ---------- sections ---------- */
+section { margin-bottom: 52px; }
+h2 {
+  margin: 0 0 6px;
+  font-size: 21px; font-weight: 650;
+  letter-spacing: -.01em; color: var(--ink-strong);
+}
+hr.rule { border: none; border-top: 1px solid var(--line); margin: 0 0 22px; }
+h3 {
+  margin: 26px 0 8px;
+  font-size: 15px; font-weight: 650; color: var(--ink-strong);
+}
+p { margin: 0 0 12px; }
+.lede { color: var(--muted); font-size: 14px; margin: -2px 0 18px; }
+
+/* ---------- 指标带 ---------- */
+.stats {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.stat {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 18px 20px 16px;
+}
+.stat.mark-warn   { border-left: 4px solid var(--warn);   padding-left: 17px; }
+.stat.mark-danger { border-left: 4px solid var(--danger); padding-left: 17px; }
+.stat.mark-ok     { border-left: 4px solid var(--ok);     padding-left: 17px; }
+.stat-num {
+  font-family: var(--serif); font-size: 38px; font-weight: 500;
+  line-height: 1; color: var(--ink-strong); margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-num .unit { font-size: 18px; margin-left: 3px; color: var(--muted); }
+.stat-label {
+  font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted);
+}
+.stat-note { font-family: var(--mono); font-size: 11.5px; margin-top: 7px; color: var(--muted); }
+.stat-note.up   { color: var(--ok); }
+.stat-note.down { color: var(--danger); }
+
+/* ---------- 要点 ---------- */
+.points { list-style: none; margin: 0; padding: 0; }
+.points li {
+  position: relative; padding: 0 0 14px 26px; color: var(--ink);
+}
+.points li::before {
+  content: ""; position: absolute; left: 6px; top: 9px;
+  width: 7px; height: 7px; border-radius: 2px; background: var(--accent);
+}
+.points li strong { color: var(--ink-strong); font-weight: 650; }
+
+/* ---------- 表格 ---------- */
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+thead th {
+  text-align: left; font-size: 11px; font-weight: 650;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  padding: 11px 16px; border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+tbody td {
+  padding: 12px 16px; font-size: 14px;
+  border-bottom: 1px solid var(--line-soft); vertical-align: top;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--ground); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; }
+
+/* ---------- 时间线 ---------- */
+.timeline { position: relative; margin: 0 0 0 4px; padding-left: 26px; border-left: 1.5px solid var(--line); }
+.tl-entry { position: relative; padding: 0 0 20px; }
+.tl-entry:last-child { padding-bottom: 0; }
+.tl-entry::before {
+  content: ""; position: absolute; left: -32.5px; top: 7px;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--line); border: 2px solid var(--ground);
+}
+.tl-entry.is-impact::before   { background: var(--danger); }
+.tl-entry.is-mitigated::before{ background: var(--ok); }
+.tl-entry.is-decision::before { background: var(--accent); }
+.tl-time {
+  display: block; font-family: var(--mono); font-size: 12px;
+  color: var(--muted); margin-bottom: 3px;
+}
+.tl-body { font-size: 14.5px; }
+
+/* ---------- 风险点 ---------- */
+.risk { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.risk::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.risk.low::before    { background: var(--ok); }
+.risk.medium::before { background: var(--warn); }
+.risk.high::before   { background: var(--danger); }
+
+/* ---------- 状态标签 ---------- */
+.tag {
+  display: inline-block; font-size: 11.5px; font-weight: 600;
+  padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+}
+.tag.ok      { color: var(--ok);     background: var(--ok-tint); }
+.tag.warn    { color: var(--warn);   background: var(--warn-tint); }
+.tag.danger  { color: var(--danger); background: var(--danger-tint); }
+.tag.neutral { color: var(--muted);  background: var(--line-soft); }
+.tag.accent  { color: var(--accent-strong); background: var(--accent-tint); }
+
+/* ---------- 提示块 ---------- */
+.callout {
+  border-radius: var(--radius); padding: 16px 20px;
+  background: var(--line-soft); font-size: 14.5px;
+}
+.callout.warn   { background: var(--warn-tint);   color: var(--ink-strong); }
+.callout.danger { background: var(--danger-tint); color: var(--ink-strong); }
+.callout.ok     { background: var(--ok-tint);     color: var(--ink-strong); }
+.callout p:last-child { margin-bottom: 0; }
+.callout-title { font-weight: 650; color: var(--ink-strong); margin-bottom: 5px; }
+
+/* ---------- 图标 ---------- */
+/* Lucide 的描边参数收在这里，片段只留 viewBox 和图形；颜色跟随父元素文字色 */
+.icon {
+  width: 1em; height: 1em; vertical-align: -0.125em; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- 图 ---------- */
+figure { margin: 0 0 18px; }
+.chart {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 20px 22px 14px;
+}
+.chart svg { display: block; width: 100%; height: auto; }
+/* 宽图（viewBox 横向超过 ~800 单位）：窄屏让它横向滚动，别缩到字看不清 */
+.chart.wide { overflow-x: auto; }
+.chart.wide svg { min-width: 680px; }
+figcaption { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+/* caption 要说出结论，不要写「上图为…」 */
+
+/* ---------- 代码块 ---------- */
+pre {
+  margin: 0 0 16px; padding: 14px 16px;
+  background: var(--code-bg); border-radius: var(--radius-sm);
+  overflow-x: auto; font-size: 13px; line-height: 1.6;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+
+/* ---------- 折叠块 ---------- */
+/* 证据附录、查询明细、原始数据、identity 放这里。
+   读者只读完一百行，摊在正文里的附录等于没有。 */
+.fold {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 14px 18px; margin-bottom: 12px;
+}
+.fold > summary {
+  cursor: pointer; font-weight: 650; font-size: 14px;
+  color: var(--ink-strong);
+}
+.fold > summary:hover { color: var(--accent-strong); }
+.fold[open] > summary { margin-bottom: 10px; }
+.fold .fold-body { font-size: 14px; color: var(--muted); }
+.fold .fold-body > :last-child { margin-bottom: 0; }
+
+/* ---------- 锚点 TOC（可选，长报告才用） ---------- */
+/* 断点要放得下 main(880) + 两侧留白 + TOC(160)。1180px 时 TOC 会压到正文，
+   header 右上角的 pill-auto 首当其冲，所以抬到 1320px。 */
+.toc { display: none; }
+@media (min-width: 1320px) {
+  .toc {
+    display: block; position: fixed; top: 72px;
+    right: max(24px, calc(50vw - var(--measure) / 2 - 190px));
+    width: 160px; font-size: 13px;
+  }
+  .toc-title {
+    font-family: var(--mono); font-size: 10px;
+    text-transform: uppercase; letter-spacing: .1em;
+    color: var(--faint); margin-bottom: 10px;
+  }
+  .toc a {
+    display: block; color: var(--muted); text-decoration: none;
+    padding: 5px 0 5px 12px; border-left: 1.5px solid var(--line);
+    line-height: 1.35;
+  }
+  .toc a:hover { color: var(--ink-strong); border-left-color: var(--accent); }
+}
+
+/* ---------- footer ---------- */
+footer {
+  margin-top: 60px; padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono); font-size: 12px; color: var(--faint);
+  line-height: 1.7;
+}
+
+@media (max-width: 640px) {
+  body { padding: 32px 18px 72px; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 19px; }
+  .stat-num { font-size: 32px; }
+  section { margin-bottom: 40px; }
+}
+*{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.65 var(--sans)}header,main,footer{max-width:1100px;margin:auto;padding:18px 28px}header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}.brand{font-size:20px;font-weight:750;letter-spacing:-.04em}.muted,small{color:var(--muted)}h1{font-size:clamp(26px,4vw,42px);margin:4px 0 10px;line-height:1.3}h2{font-size:18px;margin:0 0 12px}p{margin:8px 0}.layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:20px}.panel,details.rules{padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--surface);margin:15px 0}.rail{align-self:start}.badge{display:inline-block;background:var(--accent-tint);color:var(--accent-strong);padding:2px 10px;border-radius:20px;font-size:13px}.actions{display:flex;gap:8px;flex-wrap:wrap}button,select,input{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:5px 10px}button:enabled{cursor:pointer}button:disabled{opacity:.48}.primary{background:var(--accent);color:var(--surface)}:focus-visible{outline:3px solid var(--accent)}.row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;gap:10px;border-top:1px solid var(--line-soft)}.rows{margin:12px 0}.timeline{padding-left:22px}.timeline li{padding:5px 0}dialog{width:min(420px,94vw);padding:22px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}dialog::backdrop{background:var(--ink);opacity:.3}dialog label{display:block;padding:6px 0}summary{cursor:pointer;font-weight:650}.scroll{overflow:auto}table{border-collapse:collapse;min-width:450px;width:100%}th,td{text-align:left;padding:7px 4px;border-bottom:1px solid var(--line)}a{color:var(--accent)}footer{font-size:13px}.toolbox{display:flex;gap:10px;align-items:center;flex-wrap:wrap}main{width:auto;max-width:1100px}button{min-height:36px}ol{margin:0}@media(max-width:680px){header,main,footer{padding:14px}.layout{display:flex;flex-direction:column;gap:0}.rail{width:100%;order:-1}.panel{padding:14px}.toolbox{margin-top:10px}button{min-height:40px}}
+.agent-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.agent-head h2{margin:0}.agent-thread{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:8px}.agent-thread h3{margin:0;font-size:16px}.agent-note{border-left:3px solid var(--accent);padding-left:10px;overflow-wrap:anywhere;white-space:pre-wrap}.agent-field{display:grid;gap:4px;margin:12px 0}.agent-field select,.agent-field textarea{width:100%;max-width:100%;font:inherit}.agent-field textarea{min-height:80px}</style><header><div><span class="brand">Rook</span>　/　Kanban　/　Task</div><div class="toolbox"><label>模拟身份 <select id="actor"></select></label><button id="reset">重置演示</button></div></header>
+<main><small>交互原型 · 合成案例 · 仅在当前浏览器内演示</small>
+<h1>支付队列积压持续超过阈值</h1><span id="status" class="badge"></span>　<small>RK-42　·　告警处理　·　在线</small>
+<div class="layout"><div>
+<section class="panel"><h2>需求描述</h2><p>测试环境的支付队列连续触发同一条积压告警。值班 RD 已确认需要人工处理，将本次故障交给处理人。</p><p><b>验收标准</b>　积压恢复到阈值以内，并在两个观测窗口内保持稳定。验收人核对监控证据。</p><p class="muted">此 Task 只呈现可共享的影响、行动与证据。新的重复投递仍进入同一次故障的 Bot 会话。</p></section>
+<section class="panel" aria-labelledby="agentHeading"><div class="agent-head"><h2 id="agentHeading">智能体分工与反馈</h2><button class="primary" id="addAgent">添加指定智能体</button></div><div id="agentThreads" aria-live="polite"></div></section>
+<section class="panel"><h2>处理</h2><div id="next" class="actions"></div><p class="muted" id="hint"></p></section>
+<section class="panel"><h2>活动</h2><ol id="log" class="timeline" aria-live="polite"></ol></section></div>
+<aside class="rail"><section class="panel"><h2>任务属性</h2><div class="row">处理人 <strong id="owner"></strong></div><div class="row">验收人 <strong>周舟 · RD</strong></div><div class="row">接单 <strong id="claim"></strong></div><h2 style="margin-top:18px">参与处理</h2><div id="members" class="rows"></div><div class="actions"><button id="assign">指派参与者</button><button id="transfer">移交处理人</button></div><p class="muted">拟议交互。多位 RD 和智能体分别提交证据，处理人汇总交付。</p></section></aside></div>
+<details class="rules" open><summary>状态与权限</summary><p>Rook 现有 Task 保存「待规划、待办、进行中、已完成」。「审核中」对应进行中的 Task 有待验收交付。本例从已分诊的待办开始。</p><div class="scroll"><table><thead><tr><th>起点</th><th>动作与角色</th><th>结果</th></tr></thead><tbody><tr><td>待规划</td><td>有分诊权限的 RD 分诊或关闭需求</td><td>进入后续计划流程，或已完成</td></tr><tr><td>待办</td><td>接单人接单</td><td>进行中，保留一个接单人</td></tr><tr><td>进行中</td><td>接单人提交交付</td><td>审核中，等待本版验收</td></tr><tr><td>审核中</td><td>验收人退回并写明原因</td><td>进行中，重新交付新版本</td></tr><tr><td>审核中</td><td>验收人验收通过</td><td>已完成，结束参与</td></tr></tbody></table></div>
+<p><b>已有行为</b>　Rook 支持单个处理人、接单、提交交付、验收通过和退回。Task 评论可通过 @名称 触发智能体参与。Rook 按智能体 owner 执行，并在写回前重新检查绑定。</p>
+<p><b>拟议行为</b>　处理人可以给同一 Task 指派多个有权限的 RD 和智能体。处理人给每个参与者填写分工。参与者接收分工、更新进度、提交分工交付。处理人汇总全部分工交付后提交验收。原型以模拟身份演示收件与回执；生产智能体应通过 AgentTasks.submitEvent 持久化交办，Worker 按 owner 执行。移除后停止后续投递，保留已发布活动。进行中移交由原处理人发起、新处理人接受。验收人保持独立，移交期间暂停提交交付。审核期间锁定名单并等待验收人决定。生产实现需要事务校验角色、Task 版本及参与绑定。</p></details></main>
+<footer>设计参考　Multica Issue 详情 · <a href="https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/assigning-issues-and-pull-requests-to-other-github-users">GitHub Issues 指派</a> · Rook 状态机。Multica 将属性与活动分区。GitHub Issues 在侧栏选择多人。此原型将两种交互用于 Rook 的处理人与参与者。2026-12-01</footer>
+<dialog id="picker"><form method="dialog" id="form"><h2 id="dialogTitle"></h2><div id="choices"></div><p class="actions"><button value="cancel">取消</button><button id="save" class="primary" value="save">保存</button></p></form></dialog>
+<script>
+const $=id=>document.getElementById(id);
+const people={'指标核对':'智能体','林晓':'RD','周舟':'RD','陈安':'RD','许澄':'RD','告警分析':'智能体','日志核对':'智能体'};
+const labels={todo:'待办',work:'进行中',review:'审核中',done:'已完成'};
+let s,mode,feedbackTarget;
+function start(){s={actor:'林晓',owner:'林晓',claim:null,members:['告警分析'],jobs:{'告警分析':{task:'复核触发条件和影响范围',state:'待办'}},state:'todo',offer:null,version:0,threads:{'告警分析':[{author:'告警分析',text:'示例反馈：已收到告警。请处理人补充第二个观测窗口的队列深度，以便核对恢复条件。'}]},history:['值班 RD 创建了告警处理 Task。']};$('actor').value=s.actor;render()}
+function add(a){s.history.unshift(s.actor+' · '+a);render()}
+function action(label,fn,primary=false){const b=document.createElement('button');b.textContent=label;if(primary)b.className='primary';b.onclick=fn;$('next').append(b)}
+function render(){
+ const owner=s.actor===s.owner,reviewer=s.actor==='周舟',editable=owner&&['todo','work'].includes(s.state)&&!s.offer;
+ $('status').textContent=labels[s.state];$('owner').textContent=s.owner+' · RD';$('claim').textContent=s.claim||'待接单';
+ renderAgentThreads(editable);$('assign').disabled=!editable;$('transfer').disabled=!editable;
+ $('members').replaceChildren(...s.members.map(name=>{const d=document.createElement('div');d.className='row';d.textContent=name+' · '+s.jobs[name].task;const t=document.createElement('small');t.textContent=people[name]+' / '+s.jobs[name].state;d.append(t);return d}));
+ $('next').replaceChildren();let hint='';
+ if(s.offer){hint='待 '+s.offer+' 接受移交。';if(s.actor===s.offer){action('接受移交',()=>{const old=s.owner;s.owner=s.actor;if(s.claim)s.claim=s.actor;s.members=s.members.filter(m=>m!==s.actor);delete s.jobs[s.actor];s.offer=null;add('接受 '+old+' 的移交。')},true);action('拒绝移交',()=>{s.offer=null;add('拒绝移交。')})}if(owner)action('撤回移交',()=>{s.offer=null;add('撤回移交。')})}
+ else if(s.state==='todo'){hint='由处理人接单。';if(owner)action('接单',()=>{s.state='work';s.claim=s.actor;add('接单。')},true)}
+ else if(s.state==='work'){hint='参与者提交可共享证据。接单人汇总后提交验收。';const job=s.jobs[s.actor];if(s.members.includes(s.actor)&&job.state!=='已交付'){hint='你的分工 · '+job.task;if(job.state==='待办')action('接收分工',()=>{job.state='进行中';add('接收分工。'+job.task)},true);else{action('更新进度',()=>openDialog('evidence'));action('提交分工交付',()=>openDialog('part'),true)}}if(s.claim===s.actor){action('补充证据',()=>openDialog('evidence'));if(s.members.every(n=>s.jobs[n].state==='已交付'))action('提交交付',()=>openDialog('deliver'),true);else hint='待所有参与者提交分工交付后，处理人汇总提交。'}}
+ else if(s.state==='review'){hint='第 '+s.version+' 版交付待周舟验收。';if(reviewer){action('验收通过',()=>{s.state='done';add('验收通过，第 '+s.version+' 版交付已关闭。')},true);action('退回',()=>openDialog('return'))}}
+ else hint='验收人已关闭 Task。历史交付和参与记录可查。';
+ $('hint').textContent=hint;$('log').replaceChildren(...s.history.map(h=>{const el=document.createElement('li');el.textContent=h;return el}))
+}
+function renderAgentThreads(editable){
+ const assigned=s.members.filter(name=>people[name]==='智能体');
+ const available=Object.keys(people).filter(name=>people[name]==='智能体'&&!assigned.includes(name));
+ $('addAgent').disabled=!editable||!available.length;
+ const container=$('agentThreads');
+ container.replaceChildren();
+ for(const name of new Set([...assigned,...Object.keys(s.threads)])){
+  const active=assigned.includes(name), card=document.createElement('article');
+  card.className='agent-thread';
+  const heading=document.createElement('h3');heading.textContent=name;card.append(heading);
+  const task=document.createElement('p');task.textContent=(active?s.jobs[name].state:'已移除')+' · '+(s.jobs[name]?.task||'历史分工');card.append(task);
+  for(const entry of s.threads[name]||[]){
+   const row=document.createElement('p');row.className='agent-note';
+   row.textContent=entry.author+' · '+entry.text;card.append(row);
+  }
+  if(active&&['todo','work'].includes(s.state)&&!s.offer&&(editable||s.actor===name)){
+   const button=document.createElement('button');
+   button.textContent=editable?'回复 '+name:'提交反馈';
+   button.onclick=()=>{feedbackTarget=name;openDialog('feedback')};card.append(button);
+  }
+  container.append(card);
+ }
+}
+$('addAgent').onclick=()=>openDialog('agent');
+function openDialog(m){mode=m;const choices=$('choices');choices.replaceChildren();$('dialogTitle').textContent=({agent:'添加指定智能体',feedback:'给 '+feedbackTarget+' 的反馈',assign:'指派参与者',transfer:'移交处理人',return:'退回原因',deliver:'交付说明',evidence:'进度与证据',part:'分工交付说明'})[m];
+ if(m==='agent'){
+  const label=document.createElement('label');label.className='agent-field';label.textContent='选择智能体';
+  const select=document.createElement('select');select.name='agent';
+  for(const [name,kind] of Object.entries(people))if(kind==='智能体'&&!s.members.includes(name))select.add(new Option(name,name));
+  label.append(select);choices.append(label);
+  const job=document.createElement('label');job.className='agent-field';job.textContent='分工说明';
+  const input=document.createElement('textarea');input.name='note';job.append(input);choices.append(job);
+ }else if(m==='assign'||m==='transfer'){Object.entries(people).filter(([n,k])=>n!==s.owner&&n!=='周舟'&&(m==='assign'||k==='RD')).forEach(([n,k])=>{const l=document.createElement('label'),i=document.createElement('input');i.type=m==='assign'?'checkbox':'radio';i.name='member';i.value=n;i.checked=m==='assign'&&s.members.includes(n);l.append(i,' '+n+' · '+k);if(m==='assign'){const desc=document.createElement('input');desc.name='job-'+n;desc.setAttribute('aria-label',n+'的分工');desc.placeholder='填写分工';desc.value=s.jobs[n]?.task||'';desc.style.cssText='display:block;margin:4px 0 5px 22px;width:calc(100% - 22px)';l.append(desc)}choices.append(l)})}
+ else{const i=document.createElement('textarea');i.name='note';i.setAttribute('aria-label',$('dialogTitle').textContent);i.style.cssText='width:100%;min-height:80px;font:inherit';choices.append(i)}
+ $('picker').showModal()
+}
+$('form').onsubmit=e=>{if(e.submitter.value==='cancel')return;const data=new FormData(e.currentTarget),selected=data.getAll('member'),note=String(data.get('note')||'').trim();if(mode==='transfer'&&!selected.length||['return','deliver','evidence','part','agent','feedback'].includes(mode)&&!note){e.preventDefault();const input=$('choices').querySelector('input,textarea');input.setCustomValidity('请完成选择或填写说明');input.reportValidity();input.oninput=()=>input.setCustomValidity('');return}
+ if(mode==='agent'){
+  const name=data.get('agent');if(people[name]!=='智能体'||s.members.includes(name))return;
+  s.members.push(name);s.jobs[name]={task:note,state:'待办'};
+  (s.threads[name]??=[]).push({author:s.actor,text:'指派分工：'+note},{author:name,text:'模拟回执：已收到这项分工。'});
+  add('交办给 '+name+'。'+note);
+ }
+ if(mode==='feedback'){
+  (s.threads[feedbackTarget]??=[]).push({author:s.actor,text:note});
+  add('在 '+feedbackTarget+' 的分工中'+(s.actor===feedbackTarget?'提交反馈':'回复')+'。'+note);
+ }
+ if(mode==='assign'){for(const n of selected){const task=String(data.get('job-'+n)||'').trim();if(!task){e.preventDefault();const el=$('form').elements.namedItem('job-'+n);el.setCustomValidity('请填写分工');el.reportValidity();el.oninput=()=>el.setCustomValidity('');return}}const before=s.members;s.members=selected;for(const n of selected){const task=String(data.get('job-'+n)).trim();if(!before.includes(n)||s.jobs[n]?.task!==task){s.jobs[n]={task,state:'待办'};s.history.unshift(s.actor+' · 交办给 '+n+'。'+task)}}const added=selected.filter(n=>!before.includes(n)),removed=before.filter(n=>!selected.includes(n));if(added.length||removed.length)add([added.length?'指派 '+added.join('、'):'',removed.length?'移除 '+removed.join('、'):''].filter(Boolean).join('、')) ;else render()}
+ if(mode==='transfer'){s.offer=selected[0];add('请求移交给 '+s.offer+'。')}
+ if(mode==='return'){s.state='work';add('退回第 '+s.version+' 版。'+note)}
+ if(mode==='deliver'){s.state='review';s.version++;add('提交第 '+s.version+' 版。'+note)}
+ if(mode==='evidence')add('更新进度。'+note);if(mode==='part'){s.jobs[s.actor].state='已交付';add('提交分工交付。'+s.jobs[s.actor].task+'。'+note)}};
+$('assign').onclick=()=>openDialog('assign');$('transfer').onclick=()=>openDialog('transfer');$('reset').onclick=start;
+Object.keys(people).forEach(n=>$('actor').add(new Option(n+' · '+people[n],n)));$('actor').onchange=e=>{s.actor=e.target.value;render()};start()
+</script><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></html>
