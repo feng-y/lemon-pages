@@ -285,6 +285,8 @@ test("enhanced deployed and commit shares allow only the fixed offline helper",a
     assert.equal((html.match(/<script\b/g)||[]).length,1);
     assert.ok(html.includes(COMPONENTS_V1));
     assert.match(html,/data-tp-variable="n"/);
+    assert.match(html,/data-tp-row=/);
+    assert.match(html,/data-tp-columns=/);
     assert.match(html,/href="https:\/\/example\.com\/evidence"/);
     assert.doesNotMatch(html,/window\.attack|oninput=|href="javascript:|href="https:\/\/example\.com\/other"|<form/);
     const id=new URL(receipt.url).pathname.split("/")[2].split(".")[0];
