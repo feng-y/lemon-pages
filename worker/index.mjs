@@ -1,5 +1,6 @@
 import reports,{homeIndex} from "./generated.mjs";
 import {configIssues} from "./config.mjs";
+import {commitSource} from "./commit-source.mjs";
 export {ShareRegistry} from "./share-registry.mjs";
 import {esc,page,loginPage,shareForm,createdPage,listPage,ownerToolbar,liveHome} from "./ui.mjs";
 
@@ -176,6 +177,7 @@ async function staticSnapshot(env,path,report,source,expiresAt,renderVersion=1){
           try{
             const image=selectedImage(raw,env,path,report.files);
             if(image?.inline){el.setAttribute(attr,image.inline);continue;}
+            if(renderVersion===3&&!image?.inline)missing=true;
             if(image?.name){
               selected.add(image.name);
               el.setAttribute(attr,image.name+(image.fragment||""));
@@ -189,10 +191,10 @@ async function staticSnapshot(env,path,report,source,expiresAt,renderVersion=1){
     .on("body",{element(el){
       // Only this server-generated link leaves the sandboxed share. The
       // original URL is still protected by the normal owner authentication.
-      const original=renderVersion===2
-        ?' · <a id="lp-original-report" href="'+esc(ownerOrigin(env)+"/"+path+"/")+'" rel="noreferrer" referrerpolicy="no-referrer" style="color:inherit;text-decoration:underline;display:inline-block;padding:6px 0">原始报告（需要密码）</a>'
+      const original=renderVersion>=2
+        ?' · <a id="lp-original-report" href="'+esc(ownerOrigin(env)+"/"+path+"/")+'" rel="noreferrer" referrerpolicy="no-referrer" style="color:inherit;text-decoration:underline;display:inline-block;padding:6px 0">'+(renderVersion===3?"原始报告（部署后可访问，需要密码）":"原始报告（需要密码）")+'</a>'
         :"";
-      el.prepend('<div style="font:14px/1.5 system-ui;padding:12px 16px;border-bottom:1px solid #aaa;overflow-wrap:anywhere">Lemon Pages · 临时分享 · 到期 '+esc(new Date(expiresAt).toISOString())+original+'</div>',{html:true});
+      el.prepend('<div style="font:14px/1.5 system-ui;padding:12px 16px;border-bottom:1px solid #aaa;overflow-wrap:anywhere">Lemon Pages · '+(renderVersion===3?"Commit 快照分享":"临时分享")+' · 到期 '+esc(new Date(expiresAt).toISOString())+original+'</div>',{html:true});
     }});
   const res=rewrite.transform(new Response(source,{headers:{"Content-Type":"text/html; charset=utf-8"}}));
   const body=await res.arrayBuffer();
@@ -227,7 +229,8 @@ function currentReport(record){
   return report;
 }
 const isHome=r=>r?.kind==="live-home"&&r.path==="home";
-const active=r=>r&&!r.revokedAt&&r.expiresAt>Date.now()&&(isHome(r)||!!currentReport(r));
+const isCommitSnapshot=r=>r?.kind==="commit-snapshot"&&pathOK(r.path)&&r.path.startsWith("reports/")&&/^[0-9a-f]{40}$/.test(r.commit||"");
+const active=r=>r&&!r.revokedAt&&r.expiresAt>Date.now()&&(isHome(r)||isCommitSnapshot(r)||!!currentReport(r));
 const browserSharePath=p=>p==="home"||configuredReport(p);
 const shareTarget=p=>p==="home"?{title:"柠檬集 · 首页",version:"实时首页"}:reports[p];
 function homeOptions(params){
@@ -260,6 +263,18 @@ async function createShare(env,path,minutes){
   await registry(env).insert(record);
   return record;
 }
+async function prepareCommitShare(env,path,commit,expected,fetcher){
+  // Resolve only a currently registered report on the fixed GitHub main
+  // commit. This operation does not rely on the deployed asset manifest.
+  const source=await commitSource(path,commit,expected,fetcher);
+  const createdAt=Date.now(),expiresAt=createdAt+DAY;
+  const {body,selected}=await staticSnapshot(env,path,source.report,source.bytes,expiresAt,3);
+  if(selected.size||body.byteLength===0||body.byteLength>512*1024)throw new Error("snapshot unsupported");
+  const files={"index.html":{type:"text/html; charset=utf-8",sha256:await digest(body),bytes:body.byteLength}};
+  return {record:{id:random(16),kind:"commit-snapshot",path,commit,title:source.report.title,
+    version:source.report.version+" · Commit "+commit.slice(0,8),createdAt,expiresAt,revokedAt:null,
+    sourceSha256:expected,renderVersion:3,files},body};
+}
 async function receiveShare(req,env,url){
   if(!["GET","HEAD"].includes(req.method))return invalidShare(env);
   // Do not resolve arbitrary paths, use an exact per-share manifest.
@@ -280,6 +295,16 @@ async function receiveShare(req,env,url){
   if(!pathOK(name)||!own(record.files,name))return invalidShare(env);
   const info=record.files[name];
   if(!info||typeof info.type!=="string"||!(name==="index.html"?info.type==="text/html; charset=utf-8":info.type.startsWith("image/")))return invalidShare(env);
+  if(isCommitSnapshot(record)){
+    if(name!=="index.html"||Object.keys(record.files).length!==1)return invalidShare(env);
+    try{
+      const body=await registry(env).readSnapshot(record.id);
+      if(!body||body.byteLength!==info.bytes||await digest(body)!==info.sha256)return invalidShare(env);
+      if(!active(await getRecord(env,record.id)))return invalidShare(env);
+      return common(new Response(req.method==="HEAD"?null:body,{headers:{"Content-Type":info.type}}),
+        {"Content-Security-Policy":shareCsp(env,m[1]+"."+m[2])});
+    }catch{return invalidShare(env);}
+  }
   const report=currentReport(record);
   let bytes;
   try{
@@ -309,7 +334,7 @@ async function receiveShare(req,env,url){
     "Cross-Origin-Resource-Policy":image?"cross-origin":"same-origin"
   });
 }
-async function admin(req,env,url){
+async function admin(req,env,url,fetcher){
   const path=url.pathname,method=req.method;
   if(path==="/__lp/login"){
     if(method==="GET")return html(loginPage(nextPath(url.searchParams.get("next")||"/",env)));
@@ -324,7 +349,8 @@ async function admin(req,env,url){
   // The owner password authorizes raw verification and this one narrowly
   // scoped publish operation, never a browser session or general share API.
   if(req.headers.has("Authorization")){
-    const publishShare=path==="/__lp/publish-share"&&method==="POST";
+    const commitShare=path==="/__lp/publish-commit-share"&&method==="POST";
+    const publishShare=(path==="/__lp/publish-share"&&method==="POST")||commitShare;
     if(!publishShare&&(path.startsWith("/__lp/")||!["GET","HEAD"].includes(method)))return text("Forbidden",403);
     if(publishShare&&(req.headers.has("Origin")||req.headers.has("Cookie")||
        req.headers.get("X-To-Pages-Publish")!=="1"||url.search))return text("Forbidden",403);
@@ -335,8 +361,23 @@ async function admin(req,env,url){
     if(publishShare){
       let form;try{form=await readForm(req);}catch{return text("Invalid request",400);}
       const p=form.get("path"),expected=form.get("source_sha256");
-      if(!configuredReport(p))return text("Only an individually registered report version may be shared",403);
       if(!/^[0-9a-f]{64}$/.test(expected||""))return text("Invalid content digest",400);
+      if(commitShare){
+        const commit=form.get("commit");
+        if(!pathOK(p)||!p.startsWith("reports/")||!(/^[0-9a-f]{40}$/).test(commit||"")||
+           [...form.keys()].length!==3)return text("Invalid commit snapshot request",400);
+        let prepared;
+        try{prepared=await prepareCommitShare(env,p,commit,expected,fetcher);}
+        catch{return text("Commit snapshot unavailable or unsupported",409);}
+        // No fallback/retry is safe once this mutation starts.
+        await registry(env).insertSnapshot(prepared.record,prepared.body);
+        const record=prepared.record;
+        const result={url:await shareUrl(env,record.id),expires_at:record.expiresAt,
+          source_sha256:record.sourceSha256,content_sha256:record.files["index.html"].sha256,
+          content_bytes:record.files["index.html"].bytes,kind:"commit-snapshot",commit};
+        return common(new Response(JSON.stringify(result),{status:201,headers:{"Content-Type":"application/json; charset=utf-8"}}));
+      }
+      if(!configuredReport(p))return text("Only an individually registered report version may be shared",403);
       if(reports[p].files["index.html"].sha256!==expected)return text("Published version differs",409);
       try{
         const record=await createShare(env,p,1440);
@@ -400,7 +441,7 @@ async function admin(req,env,url){
   }
   return privateAsset(req,env,url);
 }
-export default {
+export function createApp(fetcher=fetch){return {
   async fetch(request,env){
     try{
       const issues=configIssues(env);
@@ -415,7 +456,7 @@ export default {
       if(url.hostname===env.ADMIN_HOST){
         // Form POSTs from a no-referrer document may carry Origin: null.
         // Keep strict same-origin validation, but preserve the origin on owner pages.
-        const response=await admin(request,env,url);
+        const response=await admin(request,env,url,fetcher);
         const headers=new Headers(response.headers);
         headers.set("Referrer-Policy","same-origin");
         return new Response(response.body,{status:response.status,headers});
@@ -427,4 +468,5 @@ export default {
       return text("Service unavailable\nLP_RUNTIME",503);
     }
   }
-};
+};}
+export default createApp();
