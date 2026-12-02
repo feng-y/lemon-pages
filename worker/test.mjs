@@ -257,4 +257,42 @@ test("commit snapshot shares a new rich report before deployment with exact dige
   assert.equal((await request(receipt.url)).status,404);
   assert.equal(await stub.readSnapshot(id),null);
 });
+test("enhanced deployed and commit shares allow only the fixed offline helper",async()=>{
+  const {COMPONENTS_V1}=await import("./components-v1.mjs");
+  const source=await readFile(new URL("./fixtures/public/reports/components/index.html",import.meta.url));
+  const auth="Basic "+Buffer.from("lemon:"+PW).toString("base64");
+  const expected=createHash("sha256").update(source).digest("hex");
+  const hash=createHash("sha256").update(COMPONENTS_V1).digest("base64");
+  for(const fast of [false,true]){
+    const form={path:"reports/components",source_sha256:expected};
+    if(fast)form.commit="a".repeat(40);
+    const created=await request(OWNER+(fast?"/__lp/publish-commit-share":"/__lp/publish-share"),{method:"POST",
+      headers:{"Content-Type":"application/x-www-form-urlencoded","X-To-Pages-Publish":"1",Authorization:auth},
+      body:new URLSearchParams(form)});
+    assert.equal(created.status,201);
+    const receipt=await created.json();
+    const res=await request(receipt.url);
+    assert.equal(res.status,200);
+    const policy=res.headers.get("content-security-policy");
+    assert.ok(policy.includes("script-src 'sha256-"+hash+"'"));
+    assert.match(policy,/sandbox allow-scripts$/);
+    assert.match(policy,/connect-src 'none'/);
+    assert.match(policy,/form-action 'none'/);
+    assert.doesNotMatch(policy,/allow-same-origin|allow-popups|unsafe-eval/);
+    assert.equal(res.headers.get("referrer-policy"),"no-referrer");
+    const html=await res.text();
+    assert.equal(createHash("sha256").update(html).digest("hex"),receipt.content_sha256);
+    assert.equal((html.match(/<script\b/g)||[]).length,1);
+    assert.ok(html.includes(COMPONENTS_V1));
+    assert.match(html,/data-tp-variable="n"/);
+    assert.match(html,/href="https:\/\/example\.com\/evidence"/);
+    assert.doesNotMatch(html,/window\.attack|oninput=|href="javascript:|href="https:\/\/example\.com\/other"|<form/);
+    const id=new URL(receipt.url).pathname.split("/")[2].split(".")[0];
+    const ns=await mf.getDurableObjectNamespace("SHARES");
+    const stub=ns.get(ns.idFromName("lemon-pages-share-registry-v1"));
+    assert.equal((await stub.read(id)).renderVersion,fast?5:4);
+    assert.equal((await post("/__lp/revoke",{id},cookie)).status,303);
+    assert.equal((await request(receipt.url)).status,404);
+  }
+});
 test("dispose",async()=>{await mf.dispose()});
