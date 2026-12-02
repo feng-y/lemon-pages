@@ -53,7 +53,7 @@ async function reportShareCsp(env,token,version){
   const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(COMPONENTS_V1)));
   const hash=btoa(String.fromCharCode(...bytes));
   // No same-origin, popups, forms, network, or arbitrary scripts.
-  return policy.replace("script-src 'none'","script-src 'sha256-"+hash+"'").replace(/sandbox$/,"sandbox allow-scripts");
+  return policy.replace("script-src 'none'","script-src 'sha256-"+hash+"'").replace(/sandbox$/,"sandbox allow-scripts allow-downloads");
 }
 function citationURL(raw){
   if(!raw||/[\\\s\x00-\x1f]/.test(raw)||!raw.startsWith("https://"))return false;
