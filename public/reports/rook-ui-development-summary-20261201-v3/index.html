@@ -1,0 +1,319 @@
++<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook 分享页同步与修复细节</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f5f7f6;
+  --panel: #ffffff;
+  --panel-soft: #edf3f0;
+  --text: #17201d;
+  --muted: #596862;
+  --line: #d5dfda;
+  --accent: #137a6b;
+  --accent-soft: #d8eee8;
+  --warn: #a56514;
+  --warn-soft: #fff0d5;
+  --danger: #a43f43;
+  --danger-soft: #f9e1e1;
+  --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --measure: 1120px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101614;
+    --panel: #18211e;
+    --panel-soft: #202c28;
+    --text: #e8f0ec;
+    --muted: #a6b8b0;
+    --line: #33433d;
+    --accent: #62d2bb;
+    --accent-soft: #183d35;
+    --warn: #e8b35d;
+    --warn-soft: #493619;
+    --danger: #f28c91;
+    --danger-soft: #4c2529;
+  }
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--bg);
+  font: 16px/1.7 var(--sans);
+}
+a { color: var(--accent); }
+code, pre { font-family: var(--mono); }
+code {
+  padding: 0.12em 0.32em;
+  border-radius: 0.3em;
+  background: var(--panel-soft);
+  overflow-wrap: anywhere;
+}
+.page {
+  width: min(calc(100% - 32px), var(--measure));
+  margin: 0 auto;
+  padding: 40px 0 64px;
+}
+header {
+  padding: 28px 30px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+}
+.eyebrow {
+  margin: 0 0 10px;
+  color: var(--accent);
+  font: 700 0.8rem/1.2 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+h1, h2, h3 { line-height: 1.25; }
+h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.35rem); letter-spacing: -0.04em; }
+h2 { margin: 44px 0 12px; font-size: clamp(1.35rem, 2.4vw, 1.9rem); }
+h3 { margin: 26px 0 8px; font-size: 1.1rem; }
+.lede { color: var(--muted); font-size: 1.08rem; }
+.tldr {
+  margin: 22px 0 0;
+  padding: 18px 20px;
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 24px 0 0;
+}
+.stat {
+  min-height: 112px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.stat strong { display: block; font-size: 1.55rem; }
+.stat span { color: var(--muted); font-size: 0.9rem; }
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+table { width: 100%; border-collapse: collapse; min-width: 680px; }
+th, td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  text-align: left;
+}
+th { color: var(--muted); font-size: 0.86rem; font-weight: 700; }
+tr:last-child td { border-bottom: 0; }
+.tag {
+  display: inline-block;
+  padding: 0.15em 0.55em;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.ok { color: var(--accent); background: var(--accent-soft); }
+.warn { color: var(--warn); background: var(--warn-soft); }
+.risk { color: var(--danger); background: var(--danger-soft); }
+ul { padding-left: 1.25rem; }
+li + li { margin-top: 8px; }
+.callout {
+  margin: 18px 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.callout.warn { border-color: var(--warn); }
+details {
+  margin: 14px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+summary { cursor: pointer; padding: 13px 16px; font-weight: 700; }
+details > div { padding: 0 16px 16px; }
+pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 14px;
+  border-radius: 10px;
+  background: #18211e;
+  color: #e8f0ec;
+  font-size: 0.88rem;
+}
+footer {
+  margin-top: 46px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+@media (max-width: 720px) {
+  .page { width: min(calc(100% - 22px), var(--measure)); padding-top: 18px; }
+  header { padding: 22px 18px; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  th, td { padding: 10px 11px; }
+}
+@media (max-width: 420px) {
+  .stats { grid-template-columns: 1fr; }
+  body { font-size: 15px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+<header>
+  <p class="eyebrow">Rook / share accessibility / 2026-12-01</p>
+  <h1>分享页同步与修复细节</h1>
+  <p class="lede">这份报告说明本次同步真正要解决的问题、实际改动、验证边界和剩余风险。</p>
+  <div class="tldr">
+    <strong>结论</strong>
+    <p>原始目标是让 Chat 分享快照中的宽表格在手机和键盘操作下仍然可读。当前分支已同步到 <code>origin/main</code> 的 <code>b21e6f1</code>，并完成 3 个提交。实现只改分享快照渲染、分享样式和回归测试。代码检查、定向测试、全量测试和生产构建均通过。MR !312 仍需要服务端 CI 和人工审核。Pages 新报告可以上传到 GitHub，但私有站点缺少 owner password，公网内容与分享链接不能宣称已验证。</p>
+  </div>
+</header>
+
+<div class="stats">
+  <div class="stat"><strong>3</strong><span>相对 <code>origin/main</code> 的提交</span></div>
+  <div class="stat"><strong>3</strong><span>实际改动文件</span></div>
+  <div class="stat"><strong>18 / 1</strong><span>定向测试通过 / 跳过</span></div>
+  <div class="stat"><strong>484 / 242</strong><span>全量测试通过 / 跳过</span></div>
+</div>
+
+<h2>原始目标和同步边界</h2>
+<p>用户最初指出分享页面的表格和图片存在问题。当前工作收窄到已经复现且能在渲染器根治的表格问题。分享快照的内容过滤、加密存储和既有分享数据不在本次改动范围内。</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>问题</th><th>原始表现</th><th>本次目标</th><th>明确不在范围内</th></tr></thead>
+<tbody>
+<tr><td>宽表格</td><td>多列表格在窄屏被压缩，用户看不出还有横向内容。</td><td>只给宽表格增加可聚焦的滚动区域和最小可读宽度。</td><td>不改变普通两列表格的结构和宽度。</td></tr>
+<tr><td>键盘操作</td><td>滚动容器没有焦点入口，也没有区域语义。</td><td>让宽表格容器可用 Tab 聚焦，并提供 <code>role=region</code> 与中文标签。</td><td>不增加脚本，不改变浏览器原生滚动。</td></tr>
+<tr><td>长标识</td><td>单元格中的路径、标识或长文本可能撑开布局。</td><td>分享表格单元格允许在安全位置断行。</td><td><code>code</code> 的现有不换行规则仍保留。</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>同步结果</h2>
+<p>当前分支为 <code>release_fix/share-a11y-20261201</code>。它基于 <code>origin/main b21e6f1</code>，相对远端主分支 ahead 3、behind 0。同步没有产生 rebase，也没有强制推送。</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>提交</th><th>文件</th><th>行为变化</th></tr></thead>
+<tbody>
+<tr><td><code>2c85fd6</code></td><td><code>src/chat/share-style.ts</code><br><code>src/chat/shares.ts</code><br><code>tests/share-render.test.ts</code></td><td>建立分享表格容器的无障碍语义和基础焦点样式。</td></tr>
+<tr><td><code>cc6bfdc</code></td><td><code>src/chat/share-style.ts</code><br><code>tests/share-render.test.ts</code></td><td>补上窄屏下的可读最小宽度和回归断言。</td></tr>
+<tr><td><code>b725f39</code></td><td><code>src/chat/share-style.ts</code><br><code>src/chat/shares.ts</code><br><code>tests/share-render.test.ts</code></td><td>把宽表格判断限定到表头首行至少 3 个单元格，避免两列表格被错误处理。</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>实现细节</h2>
+<h3>渲染器只给宽表格加语义</h3>
+<p><code>src/chat/shares.ts</code> 新增 <code>isWideTable</code>。它读取 Markdown 渲染后的 <code>thead</code> 和首个 <code>tr</code>，当首行单元格数量达到 3 个时返回 true。</p>
+<p>所有表格继续使用 <code>table-wrap share-table-wrap</code>。宽表格额外得到 <code>data-wide=true</code>、<code>tabIndex=0</code>、<code>role=region</code> 和 <code>aria-label=表格，可横向滚动</code>。两列表格不带这些属性，因此保持原有 DOM 语义。</p>
+
+<h3>样式只改变分享快照</h3>
+<ul>
+<li><code>.share-table-wrap</code> 限制容器最大宽度，避免表格把页面撑出视口。</li>
+<li><code>:focus-visible</code> 提供键盘焦点轮廓。触摸用户不会看到无意义的常驻边框。</li>
+<li><code>.share-table-wrap tbody td</code> 允许普通单元格断行。</li>
+<li>在 420px 及以下视口中，只有 <code>data-wide=true</code> 的表格使用 <code>min-width: 420px</code>。横向滚动发生在容器内部。</li>
+</ul>
+
+<h3>回归测试覆盖用户可见行为</h3>
+<p><code>tests/share-render.test.ts</code> 验证两列表格不会得到宽表格属性。另一个用例用三列表格验证 Tab 焦点、区域角色、滚动标签和宽表格标记全部出现。测试还检查焦点样式和窄屏最小宽度存在。</p>
+
+<h2>验证结果</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th>验证项</th><th>结果</th><th>证据和边界</th></tr></thead>
+<tbody>
+<tr><td><code>npm run check</code></td><td><span class="tag ok">通过</span></td><td>lint、RDS schema guard 和 TypeScript 检查通过。</td></tr>
+<tr><td>定向分享测试</td><td><span class="tag ok">18 通过，1 跳过</span></td><td>覆盖分享表格、分享选择、附件路径和使用分析报告表格。</td></tr>
+<tr><td>全量测试</td><td><span class="tag ok">484 通过，242 跳过</span></td><td>0 失败。跳过项来自仓库既有测试条件，不等于真实 Runtime 或线上验收。</td></tr>
+<tr><td><code>npm run build</code></td><td><span class="tag ok">通过</span></td><td>生产构建通过。</td></tr>
+<tr><td>视口检查</td><td><span class="tag ok">已检查</span></td><td>已检查 390px 和 1440px Chrome 快照。没有做真机 Safari 或读屏器验收。</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>缺口和风险</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th>级别</th><th>缺口或风险</th><th>影响</th><th>下一步</th></tr></thead>
+<tbody>
+<tr><td><span class="tag risk">阻塞</span></td><td>MR !312 尚未完成服务端 CI 和人工审核。</td><td>代码已在当前分支通过本地验证，主分支和生产版本还没有因此改变。</td><td>等待 MR 的 CI 和审核结果，再决定合入。</td></tr>
+<tr><td><span class="tag risk">阻塞</span></td><td>Pages 私有站点没有加载 owner password。</td><td>新报告可以推送到 GitHub。公网字节核验和 24 小时分享链接不能完成。</td><td>配置现有 owner password 后，只读核验该报告，再按分享流程创建。</td></tr>
+<tr><td><span class="tag warn">中</span></td><td><code>isWideTable</code> 只看表头首行的直接单元格数量。</td><td>复杂的多行表头、合并单元格或异常 Markdown 结构可能被判断为普通表格。</td><td>出现真实样本后补针对 <code>colspan</code>、<code>rowspan</code> 和多行表头的测试。</td></tr>
+<tr><td><span class="tag warn">中</span></td><td><code>th code</code> 和 <code>td code</code> 继续使用不换行规则。</td><td>很长的代码标识会在宽表格内部产生更大的横向滚动区域。</td><td>先保留可复制的代码完整性。只有真实页面仍不可读时再调整。</td></tr>
+<tr><td><span class="tag warn">中</span></td><td>本次只改分享快照渲染。</td><td>已有 BOSS 分享快照不会自动重渲染。线上旧快照仍可能保留旧样式。</td><td>新生成的快照使用新渲染器。历史快照是否重建需要单独授权和数据核对。</td></tr>
+<tr><td><span class="tag warn">中</span></td><td>测试夹具不能证明真实多用户、真实 Runtime 或线上浏览器行为。</td><td>本次结果证明代码和构建通过，不能替代生产验收。</td><td>合入后按真实登录态和生产入口做一次功能验收。</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>交付判断</h2>
+<div class="callout">
+<p>本次同步已经完成代码层的最小闭环。分享页宽表格获得了明确的键盘入口、区域语义、窄屏可读宽度和长文本断行。两列表格保持原结构。当前可以提交 MR 审核。</p>
+<p>本次报告上传属于 Pages 的新文档版本。上传成功只代表 GitHub 收到提交。私有站点认证失败时，报告地址和分享链接不能标记为已验证。</p>
+</div>
+
+<details>
+<summary>复核清单</summary>
+<div>
+<ul>
+<li>原始目标是否写清。已写出宽表格、键盘入口、窄屏和长标识四个问题。</li>
+<li>改动是否能落到文件。已列出 3 个提交、3 个文件和每个文件的行为。</li>
+<li>验证是否有基线。已列出远端主分支提交、测试计数和视口尺寸。</li>
+<li>缺口是否区分代码、合入和发布。已分成 MR、Pages 认证、复杂表头、历史快照和线上验收。</li>
+<li>是否重复上传旧报告。没有。当前报告使用独立路径。</li>
+</ul>
+</div>
+</details>
+
+<footer>Sources: git history and diff against origin/main, share-render tests, npm run check, npm test, npm run build, and the MR !312 status captured during this work. Generated 2026-12-01 UTC.</footer>
+</div>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
+
