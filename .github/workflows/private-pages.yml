@@ -28,6 +28,21 @@ jobs:
           assert not config["workers_dev"] and not config["preview_urls"] and config["assets"]["run_worker_first"]
           print("Free-plan SQLite namespace migration and protected asset contract checked")
           PY
+      - name: Check fixed runtime against pinned canonical Skill source
+        run: |
+          curl -fsSL --retry 2 "https://raw.githubusercontent.com/feng-y/skill/5608d855f56d161e0e9229ed4e0b5fc98509190b/skills/to-pages/assets/report/components-v1.js" -o "$RUNNER_TEMP/components-v1.js"
+          node --input-type=module - "$RUNNER_TEMP/components-v1.js" <<'JS'
+          import {readFileSync} from "node:fs";
+          import {createHash} from "node:crypto";
+          import assert from "node:assert/strict";
+          import {COMPONENTS_V1} from "./worker/components-v1.mjs";
+          const expected=readFileSync(process.argv[2]);
+          const actual=Buffer.from(COMPONENTS_V1);
+          const digest=b=>createHash("sha256").update(b).digest("hex");
+          assert.equal(digest(actual),digest(expected));
+          assert.deepEqual(actual,expected);
+          console.log("COMPONENTS_RUNTIME_CONTRACT",JSON.stringify({version:"components-v1",sha256:digest(actual),source_commit:"5608d855f56d161e0e9229ed4e0b5fc98509190b"}));
+          JS
       - run: npm run test:worker
       - run: npx playwright install --with-deps webkit
       - name: Configure isolated HTTPS test origins
