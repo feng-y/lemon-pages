@@ -142,11 +142,15 @@ try{
    assert.equal(await report.evaluate(()=>window.attack),undefined);
    await report.locator("input[data-tp-action=filter]").fill("Beta");
    assert.equal(await report.locator("tbody tr:visible").count(),1);
-   // Desktop browsers support a generated download; on WebKit the
-   // selectable CSV remains the fallback even if platform download fails.
+   // Require an actual user-initiated download from the anonymous page.
    await report.getByRole("button",{name:"CSV preview"}).click();
    assert.match(await report.locator(".tp-csv").innerText(),/Beta/);
    assert.doesNotMatch(await report.locator(".tp-csv").innerText(),/Alpha/);
+   const [download]=await Promise.all([report.waitForEvent("download"),report.getByRole("button",{name:"CSV export"}).click()]);
+   assert.equal(download.suggestedFilename(),"report-data.csv");
+   const exported=readFileSync(await download.path());
+   assert.equal(exported.toString("utf8"),'\ufeff"Name","Value"\r\n"Beta",10');
+   console.log("ANONYMOUS_CSV_DOWNLOAD",fast?"commit":"deployed","exact bytes passed");
    // Inline code inserted after loading is also blocked by the same CSP.
    await report.evaluate(()=>{const s=document.createElement("script");s.textContent="window.cspBypass=1";document.body.append(s);});
    assert.equal(await report.evaluate(()=>window.cspBypass),undefined);
