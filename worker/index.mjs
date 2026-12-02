@@ -44,6 +44,18 @@ const redirect=(location,cookie)=>{
 const uiCsp=nonce=>"default-src 'none'; style-src 'unsafe-inline'; script-src "+(nonce?"'nonce-"+nonce+"'":"'none'")+"; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 const html=(body,status=200,nonce="")=>common(new Response(body,{status,headers:{"Content-Type":"text/html; charset=utf-8"}}),{"Content-Security-Policy":uiCsp(nonce)});
 const shareCsp=(env,token="")=>"default-src 'none'; img-src "+(token?"https://"+env.SHARE_HOST+"/s/"+token+"/ ":"")+"data:; style-src 'unsafe-inline'; font-src data:; script-src 'none'; object-src 'none'; frame-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
+const INTERACTIVE_VERSION=6, INTERACTIVE_MAX_BYTES=512*1024;
+const interactiveEligible=report=>!!report&&Object.keys(report.files).length===1&&
+  report.files["index.html"].bytes>0&&report.files["index.html"].bytes<=INTERACTIVE_MAX_BYTES;
+const isInteractive=r=>r?.renderVersion===INTERACTIVE_VERSION;
+// The outer document contains no report code. Its only frame is this grant's
+// checked source endpoint. The iframe has an opaque origin and no privileges
+// for popups, top navigation, forms or downloads. Inline JS/CSS are intentional.
+const interactiveFrameCsp=env=>"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://"+env.SHARE_HOST+"; sandbox allow-scripts";
+const interactiveShellCsp=(env,token)=>"default-src 'none'; style-src 'unsafe-inline'; frame-src https://"+env.SHARE_HOST+"/s/"+token+"/interactive.html; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+function interactiveShell(env,record){
+  return enc.encode('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(record.title)+' · 交互分享</title><style>html,body{margin:0;height:100%;font:14px system-ui,sans-serif;color-scheme:light dark}body{display:flex;flex-direction:column}header{padding:8px 12px;border-bottom:1px solid #aaa;overflow-wrap:anywhere}iframe{border:0;flex:1;width:100%;min-height:0}a{color:inherit}</style></head><body><header>交互分享 · '+esc(record.title)+' · 到期 '+esc(new Date(record.expiresAt).toISOString())+' · <a href="'+esc(ownerOrigin(env)+"/"+record.path+"/")+'">原始报告（需要密码）</a></header><iframe title="交互原型" sandbox="allow-scripts" referrerpolicy="no-referrer" src="interactive.html"></iframe></body></html>').buffer;
+}
 const componentVersion=v=>v===4||v===5;
 const fastVersion=v=>v===3||v===5;
 const chooseRenderVersion=(source,fast)=>new TextDecoder().decode(source).includes('data-to-pages-report-script="components-v1"')?(fast?5:4):(fast?3:2);
@@ -256,7 +268,7 @@ const isHome=r=>r?.kind==="live-home"&&r.path==="home";
 const isCommitSnapshot=r=>r?.kind==="commit-snapshot"&&pathOK(r.path)&&r.path.startsWith("reports/")&&/^[0-9a-f]{40}$/.test(r.commit||"");
 const active=r=>r&&!r.revokedAt&&r.expiresAt>Date.now()&&(isHome(r)||isCommitSnapshot(r)||!!currentReport(r));
 const browserSharePath=p=>p==="home"||configuredReport(p);
-const shareTarget=p=>p==="home"?{title:"柠檬集 · 首页",version:"实时首页"}:reports[p];
+const shareTarget=p=>p==="home"?{title:"柠檬集 · 首页",version:"实时首页"}:{...reports[p],interactive:interactiveEligible(reports[p])};
 function homeOptions(params){
   const view=params.get("view")==="recent"?"recent":"directory";
   const sort=params.get("sort")==="created"?"created":"updated";
@@ -270,13 +282,16 @@ async function createHomeShare(env,minutes,options){
   await registry(env).insert(record);
   return record;
 }
-async function createShare(env,path,minutes){
+async function createShare(env,path,minutes,mode="static"){
   const report=reports[path];
   const id=random(16);
   const createdAt=Date.now(),expiresAt=createdAt+minutes*60000;
   const source=await checkedAsset(env,path,"index.html",report.files["index.html"]);
-  const renderVersion=chooseRenderVersion(source,false);
-  const {body,selected}=await staticSnapshot(env,path,report,source,expiresAt,renderVersion);
+  if(mode==="interactive"&&!interactiveEligible(report))throw new Error("interactive share requires a single HTML file");
+  const renderVersion=mode==="interactive"?INTERACTIVE_VERSION:chooseRenderVersion(source,false);
+  const {body,selected}=mode==="interactive"
+    ?{body:interactiveShell(env,{path,title:report.title,expiresAt}),selected:new Set()}
+    :await staticSnapshot(env,path,report,source,expiresAt,renderVersion);
   const files={"index.html":{type:"text/html; charset=utf-8",sha256:await digest(body),bytes:body.byteLength}};
   // build.py has verified the exact deployment asset inventory. Each referenced
   // image is checked again by hash before being served. Avoid one subrequest per
@@ -318,6 +333,23 @@ async function receiveShare(req,env,url){
   }
   if(url.search)return invalidShare(env);
   const name=m[3]||"index.html";
+  if(isInteractive(record)){
+    if(isCommitSnapshot(record)||!["index.html","interactive.html"].includes(name))return invalidShare(env);
+    try{
+      const report=currentReport(record);
+      if(!interactiveEligible(report))return invalidShare(env);
+      const source=await checkedAsset(env,record.path,"index.html",report.files["index.html"]);
+      const frame=name==="interactive.html";
+      const body=frame?source:interactiveShell(env,record);
+      const info=record.files["index.html"];
+      if(!frame&&(body.byteLength!==info.bytes||await digest(body)!==info.sha256))return invalidShare(env);
+      if(!active(await getRecord(env,record.id)))return invalidShare(env);
+      return common(new Response(req.method==="HEAD"?null:body,{headers:{"Content-Type":"text/html; charset=utf-8"}}),{
+        "Content-Security-Policy":frame?interactiveFrameCsp(env):interactiveShellCsp(env,m[1]+"."+m[2]),
+        "X-Frame-Options":frame?"SAMEORIGIN":"DENY"
+      });
+    }catch{return invalidShare(env);}
+  }
   if(!pathOK(name)||!own(record.files,name))return invalidShare(env);
   const info=record.files[name];
   if(!info||typeof info.type!=="string"||!(name==="index.html"?info.type==="text/html; charset=utf-8":info.type.startsWith("image/")))return invalidShare(env);
@@ -377,7 +409,8 @@ async function admin(req,env,url,fetcher){
   if(req.headers.has("Authorization")){
     const commitShare=path==="/__lp/publish-commit-share"&&method==="POST";
     const shareCapability=path==="/__lp/publish-commit-share"&&method==="GET";
-    const publishShare=(path==="/__lp/publish-share"&&method==="POST")||commitShare;
+    const interactiveShare=path==="/__lp/publish-interactive-share"&&method==="POST";
+    const publishShare=(path==="/__lp/publish-share"&&method==="POST")||commitShare||interactiveShare;
     if(!publishShare&&!shareCapability&&(path.startsWith("/__lp/")||!["GET","HEAD"].includes(method)))return text("Forbidden",403);
     if((publishShare||shareCapability)&&(req.headers.has("Origin")||req.headers.has("Cookie")||
        req.headers.get("X-To-Pages-Publish")!=="1"||url.search))return text("Forbidden",403);
@@ -410,13 +443,15 @@ async function admin(req,env,url,fetcher){
       }
       if(!configuredReport(p))return text("Only an individually registered report version may be shared",403);
       if(reports[p].files["index.html"].sha256!==expected)return text("Published version differs",409);
+      if(interactiveShare&&([...form.keys()].length!==2||!interactiveEligible(reports[p])))
+        return text("Interactive share requires one HTML file at most 512 KiB",400);
       try{
-        const record=await createShare(env,p,1440);
+        const record=await createShare(env,p,1440,interactiveShare?"interactive":"static");
         const result={url:await shareUrl(env,record.id),expires_at:record.expiresAt,
           source_sha256:record.sourceSha256,content_sha256:record.files["index.html"].sha256,
-          content_bytes:record.files["index.html"].bytes};
+          content_bytes:record.files["index.html"].bytes,...(interactiveShare?{mode:"interactive"}:{})};
         return common(new Response(JSON.stringify(result),{status:201,headers:{"Content-Type":"application/json; charset=utf-8"}}));
-      }catch{return text("Cannot create static share",409);}
+      }catch{return text(interactiveShare?"Cannot create interactive share":"Cannot create static share",409);}
     }
     return privateAsset(req,env,url,true);
   }
@@ -440,12 +475,15 @@ async function admin(req,env,url,fetcher){
       let form;try{form=await readForm(req);}catch{return text("Invalid request",400);}
       const p=form.get("path");
       if(!browserSharePath(p))return text("Only the homepage or an individually registered report version may be shared",403);
+      const mode=form.get("mode")??"static";
+      if(!["static","interactive"].includes(mode)||(mode==="interactive"&&(p==="home"||!interactiveEligible(reports[p]))))
+        return html(shareForm(p,shareTarget(p),nonce,"交互分享仅支持单文件 HTML（不超过 512 KiB）。",homeOptions(form)),400,nonce);
       const ttl=form.get("ttl"),raw=ttl==="custom"?form.get("minutes"):ttl;
       const minutes=/^[0-9]{1,5}$/.test(raw||"")?Number(raw):0;
       if((ttl!=="custom"&&!["60","1440","10080","43200"].includes(ttl))||minutes<1||minutes>MAX_TTL)
         return html(shareForm(p,shareTarget(p),nonce,"有效期必须为 1 分钟至 30 天。",homeOptions(form)),400,nonce);
       try{
-        const record=p==="home"?await createHomeShare(env,minutes,homeOptions(form)):await createShare(env,p,minutes);
+        const record=p==="home"?await createHomeShare(env,minutes,homeOptions(form)):await createShare(env,p,minutes,mode);
         return html(createdPage(record,await shareUrl(env,record.id),nonce),201,nonce);
       }catch{return html(shareForm(p,shareTarget(p),nonce,"无法创建分享，请重试。",homeOptions(form)),409,nonce);}
     }

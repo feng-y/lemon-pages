@@ -8,7 +8,7 @@ import {configIssues} from "./config.mjs";
 const OWNER="https://pages.lemonyhn.top",SHARE="https://share.lemonyhn.top";
 const PW="synthetic-owner-password";
 const fixture=await readFile(new URL("./fixtures/public/reports/a/index.html",import.meta.url),"utf8");
-const mf=new Miniflare({modules:true,scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
+const mf=new Miniflare({modules:true,modulesRoot:process.cwd(),scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
   bindings:{OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"pages.lemonyhn.top",SHARE_HOST:"share.lemonyhn.top"},
   durableObjects:{SHARES:{className:"ShareRegistry",useSQLite:true}},modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
 const request=(url,opts={})=>mf.dispatchFetch(url,{redirect:"manual",...opts});
@@ -28,7 +28,7 @@ test("config diagnostics identify missing bindings and malformed secrets without
 });
 
 test("invalid runtime config fails closed and returns only safe reason codes",async()=>{
-  const broken=new Miniflare({modules:true,scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
+  const broken=new Miniflare({modules:true,modulesRoot:process.cwd(),scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
     bindings:{OWNER_PASSWORD:"short",ADMIN_HOST:"pages.lemonyhn.top",SHARE_HOST:"share.lemonyhn.top"},
     durableObjects:{SHARES:{className:"ShareRegistry",useSQLite:true}},modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
   try{
@@ -317,5 +317,37 @@ test("commit-share capability negotiation is authenticated and read-only",async(
   assert.equal((await request(endpoint,{headers:{Authorization:auth}})).status,403);
   assert.equal((await request(endpoint+"?x=1",{headers})).status,403);
   assert.deepEqual(await snapshot(),before);
+});
+test("explicit interactive Rook shares preserve source and revoke both routes",async()=>{
+  const machine=(data,headers={})=>request(OWNER+"/__lp/publish-interactive-share",{method:"POST",
+    headers:{"Content-Type":"application/x-www-form-urlencoded","X-To-Pages-Publish":"1",
+      Authorization:"Basic "+Buffer.from("lemon:"+PW).toString("base64"),...headers},
+    body:new URLSearchParams(data)});
+  for(const version of ["v2","v3"]){
+    const path="reports/rook-kanban-issue-ui-"+version;
+    const source=await readFile(new URL("../public/"+path+"/index.html",import.meta.url));
+    const data={path,source_sha256:createHash("sha256").update(source).digest("hex")};
+    assert.equal((await machine({...data,extra:"1"})).status,400);
+    assert.equal((await machine(data,{Origin:OWNER})).status,403);
+    assert.equal((await machine({...data,source_sha256:"0".repeat(64)})).status,409);
+    const created=await machine(data);assert.equal(created.status,201);
+    const grant=await created.json();assert.equal(grant.mode,"interactive");
+    const shell=await request(grant.url);assert.equal(shell.status,200);
+    assert.match(shell.headers.get("Content-Security-Policy"),/frame-src https:\/\/share\.lemonyhn\.top\/s\//);
+    const body=Buffer.from(await shell.arrayBuffer());
+    assert.equal(createHash("sha256").update(body).digest("hex"),grant.content_sha256);
+    assert.match(body.toString(),/<iframe[^>]*sandbox="allow-scripts"[^>]*src="interactive\.html"/);
+    assert.doesNotMatch(body.toString(),/<script/);
+    const frame=await request(grant.url+"interactive.html");assert.equal(frame.status,200);
+    assert.deepEqual(Buffer.from(await frame.arrayBuffer()),source);
+    const csp=frame.headers.get("Content-Security-Policy");
+    assert.match(csp,/script-src 'unsafe-inline'/);assert.match(csp,/connect-src 'none'/);
+    assert.match(csp,/sandbox allow-scripts$/);assert.doesNotMatch(csp,/allow-same-origin/);
+    assert.equal((await request(grant.url+"other.html")).status,404);
+    const id=new URL(grant.url).pathname.split("/")[2].split(".")[0];
+    assert.equal((await post("/__lp/revoke",{id},cookie)).status,303);
+    assert.equal((await request(grant.url)).status,404);
+    assert.equal((await request(grant.url+"interactive.html")).status,404);
+  }
 });
 test("dispose",async()=>{await mf.dispose()});
