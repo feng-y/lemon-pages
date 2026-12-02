@@ -2,6 +2,7 @@ import {Miniflare} from "miniflare";
 import {webkit} from "@playwright/test";
 import assert from "node:assert/strict";
 import {createServer} from "node:https";
+import {createHash} from "node:crypto";
 import {lookup} from "node:dns/promises";
 import {execFileSync} from "node:child_process";
 import {mkdtempSync,readFileSync,rmSync} from "node:fs";
@@ -120,5 +121,43 @@ try{
  await home.getByLabel("访问密码").waitFor();
  await anonymous.close();
  console.log("WebKit live homepage share: recent, project expansion, owner gate and mobile width passed");
+ // Real WebKit processes the actual Worker CSP in an anonymous context.
+ const source=readFileSync(new URL("./fixtures/public/reports/components/index.html",import.meta.url));
+ const sha=createHash("sha256").update(source).digest("hex");
+ for(const fast of [false,true]){
+   const data={path:"reports/components",source_sha256:sha};
+   if(fast)data.commit="a".repeat(40);
+   const grant=await mf.dispatchFetch(OWNER+(fast?"/__lp/publish-commit-share":"/__lp/publish-share"),{
+     method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","X-To-Pages-Publish":"1",
+       Authorization:"Basic "+Buffer.from("lemon:"+PW).toString("base64")},body:new URLSearchParams(data)});
+   assert.equal(grant.status,201);
+   const receipt=await grant.json(),viewer=await context(),report=await viewer.newPage();
+   const response=await report.goto(receipt.url);
+   assert.equal(response.status(),200);
+   const control=report.locator("input[data-tp-variable=n]");
+   await control.waitFor({state:"visible"});
+   assert.equal(await report.locator("[data-tp-result]").innerText(),"4");
+   await control.evaluate(n=>{n.value="5";n.dispatchEvent(new Event("input"));});
+   assert.equal(await report.locator("[data-tp-result]").innerText(),"10");
+   assert.equal(await report.evaluate(()=>window.attack),undefined);
+   await report.locator("input[data-tp-action=filter]").fill("Beta");
+   assert.equal(await report.locator("tbody tr:visible").count(),1);
+   // Require an actual user-initiated download from the anonymous page.
+   await report.getByRole("button",{name:"CSV preview"}).click();
+   assert.match(await report.locator(".tp-csv").innerText(),/Beta/);
+   assert.doesNotMatch(await report.locator(".tp-csv").innerText(),/Alpha/);
+   const [download]=await Promise.all([report.waitForEvent("download"),report.getByRole("button",{name:"CSV export"}).click()]);
+   assert.equal(download.suggestedFilename(),"report-data.csv");
+   const exported=readFileSync(await download.path());
+   assert.equal(exported.toString("utf8"),'\ufeff"Name","Value"\r\n"Beta",10');
+   console.log("ANONYMOUS_CSV_DOWNLOAD",fast?"commit":"deployed","exact bytes passed");
+   // Inline code inserted after loading is also blocked by the same CSP.
+   await report.evaluate(()=>{const s=document.createElement("script");s.textContent="window.cspBypass=1";document.body.append(s);});
+   assert.equal(await report.evaluate(()=>window.cspBypass),undefined);
+   assert.equal(await report.getByRole("link",{name:"Evidence",exact:true}).getAttribute("href"),"https://example.com/evidence");
+   await width(report);
+   await viewer.close();
+   console.log("WebKit enhanced anonymous share",fast?"commit":"deployed",": fixed runtime active, arbitrary scripts blocked");
+ }
  await visitor.close();await owner.close();
 }finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await mf.dispose();rmSync(certDir,{recursive:true,force:true});}

@@ -1,6 +1,7 @@
 import reports,{homeIndex} from "./generated.mjs";
 import {configIssues} from "./config.mjs";
 import {commitSource} from "./commit-source.mjs";
+import {COMPONENTS_V1} from "./components-v1.mjs";
 export {ShareRegistry} from "./share-registry.mjs";
 import {esc,page,loginPage,shareForm,createdPage,listPage,ownerToolbar,liveHome} from "./ui.mjs";
 
@@ -43,6 +44,21 @@ const redirect=(location,cookie)=>{
 const uiCsp=nonce=>"default-src 'none'; style-src 'unsafe-inline'; script-src "+(nonce?"'nonce-"+nonce+"'":"'none'")+"; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 const html=(body,status=200,nonce="")=>common(new Response(body,{status,headers:{"Content-Type":"text/html; charset=utf-8"}}),{"Content-Security-Policy":uiCsp(nonce)});
 const shareCsp=(env,token="")=>"default-src 'none'; img-src "+(token?"https://"+env.SHARE_HOST+"/s/"+token+"/ ":"")+"data:; style-src 'unsafe-inline'; font-src data:; script-src 'none'; object-src 'none'; frame-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
+const componentVersion=v=>v===4||v===5;
+const fastVersion=v=>v===3||v===5;
+const chooseRenderVersion=(source,fast)=>new TextDecoder().decode(source).includes('data-to-pages-report-script="components-v1"')?(fast?5:4):(fast?3:2);
+async function reportShareCsp(env,token,version){
+  const policy=shareCsp(env,token);
+  if(!componentVersion(version))return policy;
+  const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(COMPONENTS_V1)));
+  const hash=btoa(String.fromCharCode(...bytes));
+  // No same-origin, popups, forms, network, or arbitrary scripts.
+  return policy.replace("script-src 'none'","script-src 'sha256-"+hash+"'").replace(/sandbox$/,"sandbox allow-scripts allow-downloads");
+}
+function citationURL(raw){
+  if(!raw||/[\\\s\x00-\x1f]/.test(raw)||!raw.startsWith("https://"))return false;
+  try{const u=new URL(raw);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!!u.hostname;}catch{return false;}
+}
 const invalidShare=env=>common(new Response(page("分享链接已失效","<h1>分享链接已失效</h1><p>请联系分享者获取新的访问链接。</p>"),{status:404,headers:{"Content-Type":"text/html; charset=utf-8"}}),{"Content-Security-Policy":shareCsp(env)});
 const ownerOrigin=env=>"https://"+env.ADMIN_HOST;
 const shareOrigin=env=>"https://"+env.SHARE_HOST;
@@ -163,21 +179,28 @@ async function staticSnapshot(env,path,report,source,expiresAt,renderVersion=1){
     .on("*",{element(el){
       const name=el.tagName.toLowerCase();
       const id=el.getAttribute("id");
-      if(REMOVE.has(name)||id==="to-pages-back-link"||id==="lp-owner-tools"||
+      const enhanced=componentVersion(renderVersion);
+      const control=enhanced&&el.getAttribute("data-tp-control")==="1"&&(
+        (name==="button"&&el.getAttribute("type")==="button")||
+        (name==="input"&&["range","search","checkbox"].includes(el.getAttribute("type"))));
+      if((REMOVE.has(name)&&!control)||id==="to-pages-back-link"||id==="lp-owner-tools"||
          (name==="meta"&&el.hasAttribute("http-equiv"))){el.remove();return;}
       for(const [attr] of [...el.attributes]){
         const key=attr.toLowerCase();
-        if(key.startsWith("on")||["srcset","ping","action","formaction","target","download","poster","srcdoc","background"].includes(key))el.removeAttribute(attr);
+        if(key.startsWith("on")||["srcset","ping","action","formaction","target","download","poster","srcdoc","background"].includes(key)||(enhanced&&["form","autofocus"].includes(key)))el.removeAttribute(attr);
       }
       for(const attr of ["href","xlink:href","src"]){
         const raw=el.getAttribute(attr);
         if(raw===null)continue;
         if((name==="a"||name==="use")&&raw.startsWith("#"))continue;
+        if(enhanced&&name==="a"&&attr==="href"&&el.getAttribute("data-tp-citation")==="1"&&citationURL(raw)){
+          el.setAttribute("rel","noreferrer noopener");el.setAttribute("referrerpolicy","no-referrer");continue;
+        }
         if((name==="img"&&attr==="src")||(name==="image"&&attr!=="src")){
           try{
             const image=selectedImage(raw,env,path,report.files);
             if(image?.inline){el.setAttribute(attr,image.inline);continue;}
-            if(renderVersion===3&&!image?.inline)missing=true;
+            if(fastVersion(renderVersion)&&!image?.inline)missing=true;
             if(image?.name){
               selected.add(image.name);
               el.setAttribute(attr,image.name+(image.fragment||""));
@@ -192,9 +215,10 @@ async function staticSnapshot(env,path,report,source,expiresAt,renderVersion=1){
       // Only this server-generated link leaves the sandboxed share. The
       // original URL is still protected by the normal owner authentication.
       const original=renderVersion>=2
-        ?' · <a id="lp-original-report" href="'+esc(ownerOrigin(env)+"/"+path+"/")+'" rel="noreferrer" referrerpolicy="no-referrer" style="color:inherit;text-decoration:underline;display:inline-block;padding:6px 0">'+(renderVersion===3?"原始报告（部署后可访问，需要密码）":"原始报告（需要密码）")+'</a>'
+        ?' · <a id="lp-original-report" href="'+esc(ownerOrigin(env)+"/"+path+"/")+'" rel="noreferrer" referrerpolicy="no-referrer" style="color:inherit;text-decoration:underline;display:inline-block;padding:6px 0">'+(fastVersion(renderVersion)?"原始报告（部署后可访问，需要密码）":"原始报告（需要密码）")+'</a>'
         :"";
-      el.prepend('<div style="font:14px/1.5 system-ui;padding:12px 16px;border-bottom:1px solid #aaa;overflow-wrap:anywhere">Lemon Pages · '+(renderVersion===3?"Commit 快照分享":"临时分享")+' · 到期 '+esc(new Date(expiresAt).toISOString())+original+'</div>',{html:true});
+      el.prepend('<div style="font:14px/1.5 system-ui;padding:12px 16px;border-bottom:1px solid #aaa;overflow-wrap:anywhere">Lemon Pages · '+(fastVersion(renderVersion)?"Commit 快照分享":"临时分享")+' · 到期 '+esc(new Date(expiresAt).toISOString())+original+'</div>',{html:true});
+      if(componentVersion(renderVersion))el.append('<script data-to-pages-report-script="components-v1">'+COMPONENTS_V1+'</script>',{html:true});
     }});
   const res=rewrite.transform(new Response(source,{headers:{"Content-Type":"text/html; charset=utf-8"}}));
   const body=await res.arrayBuffer();
@@ -251,7 +275,8 @@ async function createShare(env,path,minutes){
   const id=random(16);
   const createdAt=Date.now(),expiresAt=createdAt+minutes*60000;
   const source=await checkedAsset(env,path,"index.html",report.files["index.html"]);
-  const {body,selected}=await staticSnapshot(env,path,report,source,expiresAt,2);
+  const renderVersion=chooseRenderVersion(source,false);
+  const {body,selected}=await staticSnapshot(env,path,report,source,expiresAt,renderVersion);
   const files={"index.html":{type:"text/html; charset=utf-8",sha256:await digest(body),bytes:body.byteLength}};
   // build.py has verified the exact deployment asset inventory. Each referenced
   // image is checked again by hash before being served. Avoid one subrequest per
@@ -259,7 +284,7 @@ async function createShare(env,path,minutes){
   for(const f of [...selected].sort())files[f]=report.files[f];
   if(expiresAt<=Date.now())throw new Error("share preparation exceeded TTL");
   const record={id,path,title:report.title,version:report.version,createdAt,expiresAt,revokedAt:null,
-    sourceSha256:report.files["index.html"].sha256,renderVersion:2,files};
+    sourceSha256:report.files["index.html"].sha256,renderVersion,files};
   await registry(env).insert(record);
   return record;
 }
@@ -268,12 +293,13 @@ async function prepareCommitShare(env,path,commit,expected,fetcher){
   // commit. This operation does not rely on the deployed asset manifest.
   const source=await commitSource(path,commit,expected,fetcher);
   const createdAt=Date.now(),expiresAt=createdAt+DAY;
-  const {body,selected}=await staticSnapshot(env,path,source.report,source.bytes,expiresAt,3);
+  const renderVersion=chooseRenderVersion(source.bytes,true);
+  const {body,selected}=await staticSnapshot(env,path,source.report,source.bytes,expiresAt,renderVersion);
   if(selected.size||body.byteLength===0||body.byteLength>512*1024)throw new Error("snapshot unsupported");
   const files={"index.html":{type:"text/html; charset=utf-8",sha256:await digest(body),bytes:body.byteLength}};
   return {record:{id:random(16),kind:"commit-snapshot",path,commit,title:source.report.title,
     version:source.report.version+" · Commit "+commit.slice(0,8),createdAt,expiresAt,revokedAt:null,
-    sourceSha256:expected,renderVersion:3,files},body};
+    sourceSha256:expected,renderVersion,files},body};
 }
 async function receiveShare(req,env,url){
   if(!["GET","HEAD"].includes(req.method))return invalidShare(env);
@@ -302,7 +328,7 @@ async function receiveShare(req,env,url){
       if(!body||body.byteLength!==info.bytes||await digest(body)!==info.sha256)return invalidShare(env);
       if(!active(await getRecord(env,record.id)))return invalidShare(env);
       return common(new Response(req.method==="HEAD"?null:body,{headers:{"Content-Type":info.type}}),
-        {"Content-Security-Policy":shareCsp(env,m[1]+"."+m[2])});
+        {"Content-Security-Policy":await reportShareCsp(env,m[1]+"."+m[2],record.renderVersion)});
     }catch{return invalidShare(env);}
   }
   const report=currentReport(record);
@@ -328,7 +354,7 @@ async function receiveShare(req,env,url){
   const image=name!=="index.html";
   const policy=image
     ?"default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; sandbox"
-    :shareCsp(env,m[1]+"."+m[2]);
+    :await reportShareCsp(env,m[1]+"."+m[2],record.renderVersion);
   return common(new Response(req.method==="HEAD"?null:bytes,{headers:{"Content-Type":info.type}}),{
     "Content-Security-Policy":policy,
     "Cross-Origin-Resource-Policy":image?"cross-origin":"same-origin"
