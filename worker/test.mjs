@@ -297,4 +297,21 @@ test("enhanced deployed and commit shares allow only the fixed offline helper",a
     assert.equal((await request(receipt.url)).status,404);
   }
 });
+test("commit-share capability negotiation is authenticated and read-only",async()=>{
+  const endpoint=OWNER+"/__lp/publish-commit-share";
+  const auth="Basic "+Buffer.from("lemon:"+PW).toString("base64");
+  const headers={Authorization:auth,"X-To-Pages-Publish":"1"};
+  const ns=await mf.getDurableObjectNamespace("SHARES");
+  const stub=ns.get(ns.idFromName("lemon-pages-share-registry-v1"));
+  const before=await stub.listRecords("");
+  const supported=await request(endpoint,{headers});
+  assert.equal(supported.status,200);
+  assert.deepEqual(await supported.json(),{protocol:"commit-snapshot-v1",max_source_bytes:524288});
+  assert.equal((await request(endpoint,{headers:{...headers,Authorization:"Basic "+Buffer.from("lemon:wrong").toString("base64")}})).status,401);
+  assert.equal((await request(endpoint,{headers:{...headers,Origin:OWNER}})).status,403);
+  assert.equal((await request(endpoint,{headers:{...headers,Cookie:cookie}})).status,403);
+  assert.equal((await request(endpoint,{headers:{Authorization:auth}})).status,403);
+  assert.equal((await request(endpoint+"?x=1",{headers})).status,403);
+  assert.deepEqual(await stub.listRecords(""),before);
+});
 test("dispose",async()=>{await mf.dispose()});
