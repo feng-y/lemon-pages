@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import time
 
 ROOT=Path(__file__).resolve().parent.parent
 IMAGE_TYPES={".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",
@@ -91,6 +92,35 @@ def home_index(root):
     return sorted(groups.values(),key=lambda g:(g["project"],g["title"],g["updated"]))
 
 
+def publish_claims(root, reports):
+    """Only a hash of the one-time publication capability is deployed."""
+    path=root/".to-pages/publish-claims.json"
+    if path.is_symlink():
+        raise ValueError("Linked publication claims file")
+    if not path.exists():
+        return {}
+    data=json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data,dict) or len(data)>1000:
+        raise ValueError("Invalid publication claims")
+    now=int(time.time()*1000)
+    result={}
+    for key,claim in data.items():
+        if not re.fullmatch(r"[0-9a-f]{64}",key) or not isinstance(claim,dict):
+            raise ValueError("Invalid publication claim")
+        target=claim.get("path")
+        digest=claim.get("source_sha256")
+        expires=claim.get("expires_at")
+        if (not safe_path(target) or not target.startswith("reports/")
+                or not isinstance(digest,str) or not re.fullmatch(r"[0-9a-f]{64}",digest)
+                or type(expires) is not int):
+            raise ValueError("Invalid publication claim fields")
+        if expires<=now or expires>now+2*60*60*1000:
+            continue
+        if target in reports and reports[target]["files"]["index.html"]["sha256"]==digest:
+            result[key]={"path":target,"source_sha256":digest,"expires_at":expires}
+    return result
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--root",type=Path,default=ROOT)
@@ -99,7 +129,8 @@ def main():
     data=build(args.root)
     args.out.parent.mkdir(parents=True,exist_ok=True)
     projection=home_index(args.root)
-    args.out.write_text("export default "+json.dumps(data,ensure_ascii=True,sort_keys=True,separators=(",",":"))+";\nexport const homeIndex="+json.dumps(projection,ensure_ascii=True,separators=(",",":"))+";\n",encoding="utf-8")
+    claims=publish_claims(args.root,data)
+    args.out.write_text("export default "+json.dumps(data,ensure_ascii=True,sort_keys=True,separators=(",",":"))+";\nexport const homeIndex="+json.dumps(projection,ensure_ascii=True,separators=(",",":"))+";\nexport const publishClaims="+json.dumps(claims,ensure_ascii=True,separators=(",",":"))+";\n",encoding="utf-8")
     print("Share allowlist:",len(data),"registered report versions")
 
 
