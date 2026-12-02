@@ -140,6 +140,13 @@ try{
    await control.evaluate(n=>{n.value="5";n.dispatchEvent(new Event("input"));});
    assert.equal(await report.locator("[data-tp-result]").innerText(),"10");
    assert.equal(await report.evaluate(()=>window.attack),undefined);
+   await report.locator("input[data-tp-action=filter]").fill("Beta");
+   assert.equal(await report.locator("tbody tr:visible").count(),1);
+   // Desktop browsers support a generated download; on WebKit the
+   // selectable CSV remains the fallback even if platform download fails.
+   await report.getByRole("button",{name:"CSV preview"}).click();
+   assert.match(await report.locator(".tp-csv").innerText(),/Beta/);
+   assert.doesNotMatch(await report.locator(".tp-csv").innerText(),/Alpha/);
    // Inline code inserted after loading is also blocked by the same CSP.
    await report.evaluate(()=>{const s=document.createElement("script");s.textContent="window.cspBypass=1";document.body.append(s);});
    assert.equal(await report.evaluate(()=>window.cspBypass),undefined);
