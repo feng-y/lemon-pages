@@ -5,6 +5,7 @@ Only source bytes that already belong to the selected report may be copied.
 Never put this generated manifest or a credential inside public/.
 """
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -91,6 +92,37 @@ def home_index(root):
     return sorted(groups.values(),key=lambda g:(g["project"],g["title"],g["updated"]))
 
 
+def archive_index(root):
+    """Small, owner-only live catalog projection for the managed homepage.
+
+    Match to-pages archive-data ordering, including the newest registration
+    when version publication times are equal. Do not read report bodies or
+    regenerate the homepage/search index.
+    """
+    catalog=json.loads((root/".to-pages/catalog.json").read_text(encoding="utf-8"))
+    def stamp(value):
+        return datetime.fromisoformat(value.replace("Z","+00:00")) if value else datetime.min.replace(tzinfo=timezone.utc)
+    topics=[]
+    for topic in catalog["topics"]:
+        versions=topic["versions"]
+        ordered=sorted(reversed(versions),key=lambda v:stamp(v.get("published_at")),reverse=True)
+        updated=max((v.get("updated_at") or v.get("published_at") for v in versions),key=stamp)
+        topics.append({
+            "id":topic.get("id") or versions[0]["path"],
+            "title":topic["title"],
+            "description":topic.get("description",""),
+            "category":topic.get("category","未分类"),
+            "project":topic.get("project",""),
+            "collection":topic.get("collection",""),
+            "updated":updated,
+            "versions":[{"path":v["path"],"href":"./"+v["path"]+"/","label":v["label"],
+                         "date":v.get("published_at"),"summary":v.get("summary","")} for v in ordered],
+        })
+    topics.sort(key=lambda t:(t["id"],t["versions"][0]["path"]))
+    topics.sort(key=lambda t:stamp(t["updated"]),reverse=True)
+    return topics
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--root",type=Path,default=ROOT)
@@ -99,7 +131,7 @@ def main():
     data=build(args.root)
     args.out.parent.mkdir(parents=True,exist_ok=True)
     projection=home_index(args.root)
-    args.out.write_text("export default "+json.dumps(data,ensure_ascii=True,sort_keys=True,separators=(",",":"))+";\nexport const homeIndex="+json.dumps(projection,ensure_ascii=True,separators=(",",":"))+";\n",encoding="utf-8")
+    args.out.write_text("export default "+json.dumps(data,ensure_ascii=True,sort_keys=True,separators=(",",":"))+";\nexport const homeIndex="+json.dumps(projection,ensure_ascii=True,separators=(",",":"))+";\nexport const archiveIndex="+json.dumps(archive_index(args.root),ensure_ascii=True,separators=(",",":"))+";\n",encoding="utf-8")
     print("Share allowlist:",len(data),"registered report versions")
 
 

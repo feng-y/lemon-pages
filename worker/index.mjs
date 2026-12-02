@@ -1,4 +1,4 @@
-import reports,{homeIndex} from "./generated.mjs";
+import reports,{homeIndex,archiveIndex} from "./generated.mjs";
 import {configIssues} from "./config.mjs";
 import {commitSource} from "./commit-source.mjs";
 import {COMPONENTS_V1} from "./components-v1.mjs";
@@ -160,8 +160,15 @@ async function privateAsset(req,env,url,raw=false){
   if(!/^(text\/html)(;|$)/i.test(res.headers.get("content-type")||""))return common(res);
   const reportPath=p.endsWith("/index.html")?p.slice(0,-"/index.html".length):"";
   const toolbar=ownerToolbar(p==="index.html"?"home":configuredReport(reportPath)?reportPath:null);
-  const transformed=new HTMLRewriter().on("body",{element(e){e.prepend(toolbar,{html:true});}}).transform(res);
-  return common(transformed);
+  const rewrite=new HTMLRewriter().on("body",{element(e){e.prepend(toolbar,{html:true});}});
+  // Only the authenticated homepage gets the current lightweight catalog.
+  // The committed managed HTML, static fallback, and full-text index keep
+  // their independent refresh cadence; raw machine verification stays exact.
+  if(p==="index.html"){
+    const live=JSON.stringify(archiveIndex).replace(/</g,"\\u003c");
+    rewrite.on('script#archive-data[type="application/json"]',{element(e){e.setInnerContent(live,{html:true});}});
+  }
+  return common(rewrite.transform(res));
 }
 async function checkedAsset(env,path,file,info){
   const res=await env.ASSETS.fetch(assetRequest(env,path+"/"+file));

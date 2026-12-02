@@ -62,6 +62,20 @@ test("private original URL, homepage share control, raw machine bytes",async()=>
   assert.equal((await get("/reports/a/","",{Authorization:"Basic "+Buffer.from("lemon:wrong").toString("base64")})).status,401);
   assert.equal((await get("/reports/a/",cookie.slice(0,-1)+"z")).status,401);
 });
+test("owner homepage projects latest catalog without rebuilding stored homepage",async()=>{
+  const home=await get("/?view=recent",cookie);assert.equal(home.status,200);
+  const body=await home.text();
+  const topics=JSON.parse(body.match(/<script id="archive-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+  const rook=topics.find(t=>t.id==="rook-kanban-issue-ui");
+  assert.ok(rook);assert.equal(rook.project,"Rook");
+  assert.deepEqual(rook.versions.map(v=>v.label),["v3","v2"]);
+  assert.equal(rook.versions[0].href,"./reports/rook-kanban-issue-ui-v3/");
+  assert.match(body,/"stale":"unchanged"/);
+  const raw=await get("/index.html","",{Authorization:"Basic "+Buffer.from("lemon:"+PW).toString("base64")});
+  assert.match(await raw.text(),/<script id="archive-data" type="application\/json">\[\]<\/script>/);
+  const anonymous=await get("/?view=recent");assert.equal(anonymous.status,401);
+  assert.doesNotMatch(await anonymous.text(),/rook-kanban-issue-ui/);
+});
 test("only registered report can be shared, CSRF, TTL",async()=>{
   for(const p of ["","index.html","/","reports/unknown","reports/a/index.html","reports/a/../b","reports/a/nested"]){
     assert.equal((await post("/__lp/shares",{path:p,ttl:"60"},cookie)).status,403);
