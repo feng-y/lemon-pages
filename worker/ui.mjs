@@ -43,7 +43,19 @@ export function listPage(items,next,nonce){
   return page("分享管理",body,{nonce});
 }
 
-export function ownerToolbar(path){
+export function ownerToolbar(path,inline=false){
+  if(path==="home"&&inline){
+    return '<nav id="lp-owner-tools" class="lp-home-tools" aria-label="私人资料操作"><style>'+
+      '.lp-home-tools{display:flex;flex:none;align-items:center;gap:4px;margin-left:auto;color:var(--ink,#26332e);font:500 14px/1.4 system-ui,sans-serif}'+
+      '.lp-home-tools a,.lp-home-tools button,.lp-home-tools summary{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:44px;padding:0 10px;border:0;border-radius:7px;color:inherit;background:transparent;font:inherit;text-decoration:none;white-space:nowrap;cursor:pointer}'+
+      '.lp-home-tools a:hover,.lp-home-tools button:hover,.lp-home-tools summary:hover{background:var(--surface,#eef1eb)}'+
+      '.lp-home-tools details{position:relative;margin:0}.lp-home-tools summary{list-style:none;min-width:40px;padding:0;font-size:21px;line-height:1}.lp-home-tools summary::-webkit-details-marker{display:none}'+
+      '.lp-home-tools .lp-menu{position:absolute;right:0;top:calc(100% + 5px);z-index:30;min-width:126px;padding:4px;background:var(--paper,#fff);border:1px solid var(--line,#dfe4dd);border-radius:8px;box-shadow:0 6px 18px #26332e18}'+
+      '.lp-home-tools .lp-menu a,.lp-home-tools .lp-menu button{width:100%;justify-content:flex-start;padding:0 10px}.lp-home-tools form{margin:0}'+
+      '@media(max-width:480px){.topbar{padding-inline:12px}.topbar-inner{gap:6px}.topbar .brand-en{display:none}.lp-home-tools{gap:0;font-size:13px}.lp-home-tools>a{padding-inline:6px}.lp-home-tools summary{min-width:32px}.topbar .sidebar-toggle{padding-inline:8px;gap:5px}}'+
+      '@media(max-width:360px){.topbar .brand{gap:6px}.topbar .brand-name{font-size:15px}.topbar .sidebar-toggle span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}'+
+      '</style><a href="/__lp/share?path=home">分享</a><details><summary title="更多操作" aria-label="更多操作">···</summary><div class="lp-menu"><a href="/__lp/shares">分享管理</a><form method="post" action="/__lp/logout"><button type="submit">退出</button></form></div></details></nav>';
+  }
   const share=path?'<a href="/__lp/share?path='+encodeURIComponent(path)+'">分享</a>':'';
   return '<nav id="lp-owner-tools" aria-label="私人资料操作" style="position:relative;z-index:2;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;align-items:center;box-sizing:border-box;width:100%;min-width:0;grid-column:1/-1;flex:0 0 100%;background:#faf8f4;color:#173a36;padding:4px max(12px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left));border-bottom:1px solid #bacbc1;font:600 14px/1.4 system-ui"><style>#lp-owner-tools a,#lp-owner-tools button{color:#173a36!important;background:transparent!important;border:0;text-decoration:none;padding:10px 6px;min-height:44px;display:inline-flex;align-items:center;font:inherit}#lp-owner-tools form{margin:0;display:inline-flex}</style>'+share+'<a href="/__lp/shares">分享管理</a><form method="post" action="/__lp/logout"><button type="submit">退出</button></form></nav>';
 }

@@ -159,8 +159,18 @@ async function privateAsset(req,env,url,raw=false){
   if(raw||req.method==="HEAD")return common(res);
   if(!/^(text\/html)(;|$)/i.test(res.headers.get("content-type")||""))return common(res);
   const reportPath=p.endsWith("/index.html")?p.slice(0,-"/index.html".length):"";
-  const toolbar=ownerToolbar(p==="index.html"?"home":configuredReport(reportPath)?reportPath:null);
-  const rewrite=new HTMLRewriter().on("body",{element(e){e.prepend(toolbar,{html:true});}});
+  const isHome=p==="index.html";
+  const toolbar=ownerToolbar(isHome?"home":configuredReport(reportPath)?reportPath:null);
+  let integrated=false;
+  const rewrite=new HTMLRewriter().on("body",{element(e){
+    if(!isHome)e.prepend(toolbar,{html:true});
+    else e.onEndTag(end=>{if(!integrated)end.before(toolbar,{html:true});});
+  }});
+  // The managed homepage already has a header; keep owner actions in that
+  // header instead of adding a second full-width toolbar.
+  if(isHome)rewrite.on(".topbar-inner #sidebar-toggle",{element(e){
+    if(!integrated){e.before(ownerToolbar("home",true),{html:true});integrated=true;}
+  }});
   // Only the authenticated homepage gets the current lightweight catalog.
   // The committed managed HTML, static fallback, and full-text index keep
   // their independent refresh cadence; raw machine verification stays exact.

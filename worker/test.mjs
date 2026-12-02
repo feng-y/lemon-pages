@@ -55,6 +55,8 @@ test("all private routes denied before password, wrong password, host fail-close
 });
 test("private original URL, homepage share control, raw machine bytes",async()=>{
   const home=await(await get("/",cookie)).text();assert.match(home,/PRIVATE_INDEX/);assert.match(home,/__lp\/share\?path=home/);
+  assert.equal((home.match(/id="lp-owner-tools"/g)||[]).length,1);
+  assert.match(home,/<header class="topbar">[\s\S]*id="lp-owner-tools" class="lp-home-tools"[\s\S]*id="sidebar-toggle"[\s\S]*<\/header>/);
   const a=await(await get("/reports/a/",cookie)).text();assert.match(a,/PRIVATE_A/);assert.match(a,/__lp\/share\?path=reports%2Fa/);
   const raw=await get("/reports/a/index.html","",{Authorization:"Basic "+Buffer.from("lemon:"+PW).toString("base64")});
   assert.equal(raw.status,200);assert.equal(await raw.text(),fixture);
