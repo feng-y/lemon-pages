@@ -275,7 +275,7 @@ test("enhanced deployed and commit shares allow only the fixed offline helper",a
     assert.equal(res.status,200);
     const policy=res.headers.get("content-security-policy");
     assert.ok(policy.includes("script-src 'sha256-"+hash+"'"));
-    assert.match(policy,/sandbox allow-scripts$/);
+    assert.match(policy,/sandbox allow-scripts allow-downloads$/);
     assert.match(policy,/connect-src 'none'/);
     assert.match(policy,/form-action 'none'/);
     assert.doesNotMatch(policy,/allow-same-origin|allow-popups|unsafe-eval/);
