@@ -176,7 +176,7 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
   <header class="doc-head">
     <span class="kicker">ROOK · 需求页 · UI 设计稿</span>
     <h1>邀请智能体：侧栏入口，面板弹出</h1>
-    <p>按这版 UI：侧栏「协作智能体」里点 + 打开邀请面板。面板是浮层，从右侧弹出盖在页面上；页面宽度和位置不变，关闭后回到原处。</p>
+    <p>按这版 UI：侧栏「协作智能体」里点 + 打开邀请面板。面板是浮层，从右侧弹出盖在页面上；页面宽度和位置不变，关闭后回到原处。邀请即触发智能体自动回答。</p>
     <div class="doc-meta">
       <span class="pill">入口 <b>侧栏「协作智能体」+</b></span>
       <span class="pill">面板 <b>浮层弹出</b></span>
@@ -200,6 +200,7 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
       <h2>邀请后显示什么</h2>
       <p><strong>先写入时间线，再回到侧栏卡片：名称、一句话职责、完成标记。</strong>卡片右侧的箭头定位到时间线。</p>
       <ul>
+        <li>邀请即自动回答：时间线先记邀请事件，紧接着出现它的回答。</li>
         <li>卡片描述取创建智能体时填写的职责，不另写任务说明。</li>
         <li>完成状态用绿色对勾；处理中在卡片上换成状态点。</li>
         <li>智能体的职责、指令和工具在创建时已定义，邀请不再填任务说明。</li>
@@ -282,7 +283,7 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
       <header>
         <div class="grow">
           <h2>邀请智能体</h2>
-          <p>邀请一个智能体参与当前任务。</p>
+          <p>邀请后它会自动阅读任务并回答。</p>
         </div>
         <span class="close" role="img" aria-label="关闭">✕</span>
       </header>
@@ -327,7 +328,7 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
   </section>
 
   <h2 class="screen-title">页面 3 · 已邀请 <span>侧栏卡片带名称、职责和完成标记</span></h2>
-  <p class="screen-note">邀请先写入时间线，完成后卡片出现在「协作智能体」里；主栏和时间线不被挤动。邀请后才能在评论里 @ 它。</p>
+  <p class="screen-note">邀请先写入时间线，智能体随即自动回答；卡片同时出现在「协作智能体」里，主栏和时间线不被挤动。之后才能在评论里 @ 它跟进。</p>
   <section class="screen">
     <div class="app-bar"><span class="logo">R</span><span class="crumb"><b>工作</b> / 反馈组 / RK-34</span></div>
     <div class="app-body">
@@ -344,8 +345,9 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
           <h2>时间线</h2>
           <div class="tl-item"><span class="tl-avatar">R</span><div><div class="tl-meta"><strong>Rook</strong><time>23:43</time></div><div class="tl-body">创建了需求。</div></div></div>
           <div class="tl-system"><span>lin 邀请 反馈分析 参与 · 23:43</span></div>
-          <div class="tl-item"><span class="tl-avatar">L</span><div><div class="tl-meta"><strong>lin</strong><time>23:43</time></div><div class="tl-body">@反馈分析 这是合成回归，请核对原问答，指出错处。</div></div></div>
           <div class="tl-item"><span class="tl-avatar agent">反</span><div><div class="tl-meta"><strong>反馈分析</strong><time>23:43</time></div><div class="tl-body">回答 #87：已确认回答把失败率和成功率写反，失败率应为 2%。</div></div></div>
+          <div class="tl-item"><span class="tl-avatar">L</span><div><div class="tl-meta"><strong>lin</strong><time>23:45</time></div><div class="tl-body">@反馈分析 请给出更正后的回答。</div></div></div>
+          <div class="tl-item"><span class="tl-avatar agent">反</span><div><div class="tl-meta"><strong>反馈分析</strong><time>23:45</time></div><div class="tl-body">更正后：1000 次请求失败 20 次，失败率是 2%。</div></div></div>
         </section>
       </article>
       <aside class="props">
@@ -390,7 +392,7 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
       <thead><tr><th>状态</th><th>@ 候选</th><th>@ 行为</th></tr></thead>
       <tbody>
         <tr><td>未邀请</td><td>不出现</td><td>@ 不解析、不触发；只能先从侧栏邀请。</td></tr>
-        <tr><td>已邀请</td><td>出现在候选</td><td>作为跟进，回复写回时间线；邀请事件先于这条评论。</td></tr>
+        <tr><td>已邀请</td><td>出现在候选</td><td>首次回答由邀请自动触发；之后的 @ 作为跟进，回复写回时间线。</td></tr>
         <tr><td>邀请入口</td><td>—</td><td>只在「协作智能体」的 +；@ 不承担邀请。</td></tr>
       </tbody>
     </table>
@@ -405,7 +407,7 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
         <tr><td>我的智能体 / 平台智能体</td><td><code>Agent.visibility</code></td><td>取值为 <code>owner</code> / <code>group</code>；需要加进 <code>assignableAgents</code>。</td></tr>
         <tr><td>候选描述</td><td><code>Agent.description</code></td><td>已有字段，需要加进 <code>assignableAgents</code>。</td></tr>
         <tr><td>多选邀请</td><td><code>assignAgent</code></td><td>现有 action 一次处理一个智能体；多选时逐个调用，不新增批量接口。</td></tr>
-        <tr><td>按钮「邀请」</td><td><code>assignAgent</code> / 新 action</td><td>现有 <code>assignAgent</code> 要求 <code>text</code> 并会触发 Run；只邀请不执行，需要允许空说明并只建立参与，或新增 invite 动作。</td></tr>
+        <tr><td>按钮「邀请」</td><td><code>assignAgent</code></td><td>现有 <code>assignAgent</code> 会触发一次 Run，正好对应自动回答；<code>text</code> 改为可选，缺省时服务端用固定开场说明（“你被邀请参与此需求，请阅读任务并给出分析”）。</td></tr>
         <tr><td>时间线邀请事件</td><td><code>assigned</code> activity</td><td>已有 activity 类型，可直接写入。</td></tr>
         <tr><td>侧栏状态勾</td><td><code>assignments[].state</code></td><td>已有 <code>AgentInputState</code>；绿色对勾对应已回复，处理中换状态点。</td></tr>
         <tr><td>箭头定位到时间线</td><td>activity 锚点</td><td>现有时间线按活动 id 定位，不需要新接口。</td></tr>
