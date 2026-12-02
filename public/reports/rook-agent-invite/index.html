@@ -81,6 +81,7 @@ h1, h2, h3, p { margin-top: 0; }
 .tl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
 .tl-meta time { color: var(--text-3); font-size: 11px; }
 .tl-body { margin-top: 3px; color: var(--text-2); font-size: 12px; line-height: 1.65; }
+.tl-system { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 15px 31px; color: var(--muted); font-size: 11px; }
 
 .props { min-width: 0; border-inline-start: 1px solid var(--border); padding-inline-start: 20px; }
 .props > h2 { margin: 2px 0 12px; padding-bottom: 9px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .04em; }
@@ -99,12 +100,12 @@ h1, h2, h3, p { margin-top: 0; }
 .prop-section .add { display: grid; cursor: pointer; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid #cddbf7; border-radius: 6px; color: #2f4f86; background: #f7faff; font-size: 14px; line-height: 1; }
 .prop-empty { margin: 0; color: var(--text-3); font-size: 11.5px; line-height: 1.6; }
 
-.side-agent { display: flex; align-items: flex-start; gap: 9px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+.side-agent { position: relative; display: flex; align-items: flex-start; gap: 9px; padding: 10px 36px 10px 10px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
 .side-agent .grow { flex: 1; min-width: 0; }
 .side-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .side-line strong { font-size: 12.5px; font-weight: 650; }
-.side-agent p { margin: 4px 0 0; color: var(--text-2); font-size: 11px; line-height: 1.55; }
-.side-right { display: flex; align-items: center; gap: 5px; color: #a4acb9; }
+.side-agent p { margin: 4px 0 0; color: var(--text-2); font-size: 10.5px; line-height: 1.55; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-right { position: absolute; top: 10px; right: 10px; display: flex; align-items: center; gap: 5px; color: #a4acb9; }
 .done-check { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--success); color: #fff; font-size: 9px; }
 .chev { color: #a4acb9; font-size: 15px; line-height: 1; }
 .tag { padding: 1px 6px; border-radius: 4px; background: #f2f5fa; color: #435672; font-size: 10px; font-weight: 550; }
@@ -202,11 +203,12 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
     <article class="answer">
       <span class="q">问题 2</span>
       <h2>邀请后显示什么</h2>
-      <p><strong>回到侧栏卡片：名称、类型标签、一句话职责、完成标记。</strong>卡片右侧的箭头进入智能体对话。</p>
+      <p><strong>先写入时间线，再回到侧栏卡片：名称、类型标签、一句话职责、完成标记。</strong>卡片右侧的箭头定位到时间线。</p>
       <ul>
         <li>卡片描述取创建智能体时填写的职责，不另写任务说明。</li>
         <li>完成状态用绿色对勾；处理中在卡片上换成状态点。</li>
         <li>邀请时填的任务说明只进本轮执行，不在侧栏展开。</li>
+        <li>邀请前不能 @ 智能体；邀请后它才进入提及候选，@ 只作跟进。</li>
       </ul>
     </article>
   </section>
@@ -336,7 +338,7 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
   </section>
 
   <h2 class="screen-title">页面 3 · 已邀请 <span>侧栏卡片带名称、类型、职责和完成标记</span></h2>
-  <p class="screen-note">邀请完成后回到页面，卡片出现在「协作智能体」里；主栏和时间线不被挤动。箭头进入该智能体的对话。</p>
+  <p class="screen-note">邀请先写入时间线，完成后卡片出现在「协作智能体」里；主栏和时间线不被挤动。邀请后才能在评论里 @ 它。</p>
   <section class="screen">
     <div class="app-bar"><span class="logo">R</span><span class="crumb"><b>工作</b> / 反馈组 / RK-34</span></div>
     <div class="app-body">
@@ -352,6 +354,7 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
         <section class="timeline">
           <h2>时间线</h2>
           <div class="tl-item"><span class="tl-avatar">R</span><div><div class="tl-meta"><strong>Rook</strong><time>23:43</time></div><div class="tl-body">创建了需求。</div></div></div>
+          <div class="tl-system"><span>lin 邀请 反馈分析 参与 · 23:43</span></div>
           <div class="tl-item"><span class="tl-avatar">L</span><div><div class="tl-meta"><strong>lin</strong><time>23:43</time></div><div class="tl-body">@反馈分析 这是合成回归，请核对原问答，指出错处。</div></div></div>
           <div class="tl-item"><span class="tl-avatar agent">反</span><div><div class="tl-meta"><strong>反馈分析</strong><time>23:43</time></div><div class="tl-body">回答 #87：已确认回答把失败率和成功率写反，失败率应为 2%。</div></div></div>
         </section>
@@ -388,7 +391,19 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
         <tr><td>类型标签</td><td>反馈分析智能体</td><td>智能体类型；当前 <code>Agent</code> 没有类型字段，需要补，或暂时显示来源（个人 / 平台）</td></tr>
         <tr><td>职责</td><td>分析用户反馈、核实错误、判断归因。</td><td><code>Agent.description</code></td></tr>
         <tr><td>完成标记</td><td>绿色对勾</td><td>处置；处理中时换成状态点</td></tr>
-        <tr><td>箭头</td><td>进入智能体对话</td><td>现有会话入口</td></tr>
+        <tr><td>箭头</td><td>定位到时间线</td><td>现有时间线入口</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="spec">
+    <h2>提及规则</h2>
+    <table class="spec-table">
+      <thead><tr><th>状态</th><th>@ 候选</th><th>@ 行为</th></tr></thead>
+      <tbody>
+        <tr><td>未邀请</td><td>不出现</td><td>@ 不解析、不触发；只能先从侧栏邀请。</td></tr>
+        <tr><td>已邀请</td><td>出现在候选</td><td>作为跟进，回复写回时间线；邀请事件先于这条评论。</td></tr>
+        <tr><td>邀请入口</td><td>—</td><td>只在「协作智能体」的 +；@ 不承担邀请。</td></tr>
       </tbody>
     </table>
   </section>
@@ -410,6 +425,7 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
         <li>侧栏需要 <code>assignableAgents</code>；把 activity page 的数据抬到详情层，或单独读 <code>GET /agents</code>。</li>
         <li>现有 <code>assignAgent</code> 要求 <code>text</code>；任务说明可留空时需要允许空字符串。</li>
         <li>类型标签没有现成字段，落地前定：补类型字段，或先显示个人 / 平台来源。</li>
+        <li>提及候选只列已邀请的智能体；服务端同样按邀请关系校验，未邀请的 @ 不触发。</li>
       </ul>
     </div>
   </div>
