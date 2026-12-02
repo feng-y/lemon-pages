@@ -1,13 +1,29 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {Miniflare} from "miniflare";
-import {readFile} from "node:fs/promises";
+import {readFile,writeFile,mkdtemp,cp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join,resolve} from "node:path";
+import {execFileSync} from "node:child_process";
 import {createHmac,createHash} from "node:crypto";
 import {configIssues} from "./config.mjs";
 
 const OWNER="https://pages.lemonyhn.top",SHARE="https://share.lemonyhn.top";
 const PW="synthetic-owner-password";
 const fixture=await readFile(new URL("./fixtures/public/reports/a/index.html",import.meta.url),"utf8");
+// Build the actual Worker manifest from a temporary Git-publication fixture.
+const claimSecret="12".repeat(32),expiredSecret="34".repeat(32);
+const claimKey=createHash("sha256").update(claimSecret).digest("hex");
+const claimDigest=createHash("sha256").update(fixture).digest("hex");
+const temp=await mkdtemp(join(tmpdir(),"lemon-claim-"));
+try{
+  await cp("worker/fixtures",temp,{recursive:true});
+  await writeFile(join(temp,".to-pages/publish-claims.json"),JSON.stringify({
+    [claimKey]:{path:"reports/a",source_sha256:claimDigest,expires_at:Date.now()+3600000},
+    [createHash("sha256").update(expiredSecret).digest("hex")]:{path:"reports/a",source_sha256:claimDigest,expires_at:Date.now()-1000}
+  }));
+  execFileSync("python3",["worker/build.py","--root",temp,"--out",resolve("worker/generated.mjs")]);
+}finally{await rm(temp,{recursive:true,force:true});}
 const mf=new Miniflare({modules:true,scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
   bindings:{OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"pages.lemonyhn.top",SHARE_HOST:"share.lemonyhn.top"},
   durableObjects:{SHARES:{className:"ShareRegistry",useSQLite:true}},modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
@@ -210,5 +226,47 @@ test("live homepage grant exposes metadata only, supports tabs and independent r
   assert.equal((await post("/__lp/revoke",{id},cookie)).status,303);
   assert.equal((await request(url)).status,404);
   assert.equal((await request(second)).status,200);
+});
+test("Git publication claim creates exactly one report-only share without Owner credentials",async()=>{
+  const endpoint=OWNER+"/__lp/publish-share-claim";
+  const data={path:"reports/a",source_sha256:claimDigest,claim:claimSecret};
+  const redeem=(fields=data,headers={})=>request(endpoint,{method:"POST",
+    headers:{"Content-Type":"application/x-www-form-urlencoded","X-To-Pages-Publish":"2",...headers},
+    body:new URLSearchParams(fields)});
+  for(const fields of [{...data,claim:"0".repeat(64)},{...data,claim:expiredSecret}]){
+    assert.equal((await redeem(fields)).status,409);
+  }
+  for(const fields of [{...data,path:"reports/b"},{...data,source_sha256:"0".repeat(64)}]){
+    assert.equal((await redeem(fields)).status,403);
+  }
+  for(const headers of [{Origin:OWNER},{Cookie:cookie},{Authorization:"Basic invalid"},{"X-To-Pages-Publish":"1"}]){
+    assert.equal((await redeem(data,headers)).status,403);
+  }
+  assert.equal((await request(endpoint)).status,403);
+  assert.equal((await redeem({...data,path:"home"})).status,400);
+  const responses=await Promise.all([redeem(),redeem()]);
+  for(const r of responses)assert.equal(r.status,201,await r.clone().text());
+  const receipts=await Promise.all(responses.map(r=>r.json()));
+  assert.deepEqual(receipts[0],receipts[1]);
+  const receipt=receipts[0];
+  assert.equal(receipt.source_sha256,claimDigest);
+  const shared=await request(receipt.url);
+  assert.equal(shared.status,200);
+  const body=Buffer.from(await shared.arrayBuffer());
+  assert.equal(body.length,receipt.content_bytes);
+  assert.equal(createHash("sha256").update(body).digest("hex"),receipt.content_sha256);
+  assert.match(body.toString(),/PRIVATE_A/);
+  assert.doesNotMatch(body.toString(),/PRIVATE_B|PRIVATE_INDEX|search-data/);
+  assert.equal((await request(receipt.url+"pixel.svg")).status,200);
+  for(const suffix of ["reports/b/","reports/b/index.html","../../","../../reports/b/","__lp/shares","unreferenced.svg"]){
+    assert.equal((await request(receipt.url+suffix)).status,404,suffix);
+  }
+  for(const p of ["/","/reports/a/","/reports/b/","/__lp/shares"]){
+    assert.equal((await get(p)).status,401,p);
+  }
+  const id=new URL(receipt.url).pathname.split("/")[2].split(".")[0];
+  assert.equal((await post("/__lp/revoke",{id},cookie)).status,303);
+  assert.equal((await request(receipt.url)).status,404);
+  assert.equal((await redeem()).status,409);
 });
 test("dispose",async()=>{await mf.dispose()});

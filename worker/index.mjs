@@ -1,4 +1,4 @@
-import reports,{homeIndex} from "./generated.mjs";
+import reports,{homeIndex,publishClaims} from "./generated.mjs";
 import {configIssues} from "./config.mjs";
 export {ShareRegistry} from "./share-registry.mjs";
 import {esc,page,loginPage,shareForm,createdPage,listPage,ownerToolbar,liveHome} from "./ui.mjs";
@@ -243,9 +243,8 @@ async function createHomeShare(env,minutes,options){
   await registry(env).insert(record);
   return record;
 }
-async function createShare(env,path,minutes){
+async function createShare(env,path,minutes,id=random(16)){
   const report=reports[path];
-  const id=random(16);
   const createdAt=Date.now(),expiresAt=createdAt+minutes*60000;
   const source=await checkedAsset(env,path,"index.html",report.files["index.html"]);
   const {body,selected}=await staticSnapshot(env,path,report,source,expiresAt,2);
@@ -309,8 +308,44 @@ async function receiveShare(req,env,url){
     "Cross-Origin-Resource-Policy":image?"cross-origin":"same-origin"
   });
 }
+// Git write authority is conveyed by a committed hash, not by a GitHub
+// credential sent to this Worker. Claim redemption is scoped to one deployed
+// report version and cannot authorize owner GET or management operations.
+async function redeemPublishClaim(req,env,url){
+  if(req.method!=="POST"||url.search||req.headers.has("Origin")||
+     req.headers.has("Cookie")||req.headers.has("Authorization")||
+     req.headers.get("X-To-Pages-Publish")!=="2")return text("Forbidden",403);
+  let form;try{form=await readForm(req);}catch{return text("Invalid request",400);}
+  const p=form.get("path"),expected=form.get("source_sha256"),secret=form.get("claim");
+  if(!pathOK(p)||!p.startsWith("reports/")||!/^[0-9a-f]{64}$/.test(expected||"")||
+     !/^[0-9a-f]{64}$/.test(secret||"")||[...form.keys()].length!==3)return text("Invalid claim",400);
+  const key=await digest(enc.encode(secret));
+  const claim=own(publishClaims,key)?publishClaims[key]:null;
+  // Absence is normal while the Git-connected deployment is catching up.
+  if(!claim)return text("Publication claim not deployed",409);
+  const now=Date.now();
+  if(claim.expires_at<=now||claim.expires_at>now+2*60*60*1000||
+     claim.path!==p||claim.source_sha256!==expected)return text("Invalid publication claim",403);
+  if(!configuredReport(p)||reports[p].files["index.html"].sha256!==expected)
+    return text("Published version differs",409);
+  // The deterministic ID makes one claim redeemable into at most one share.
+  // A revoked share cannot be recreated by replaying a claim.
+  const id=key.slice(0,32);
+  let record=await getRecord(env,id);
+  if(!record){
+    try{record=await createShare(env,p,1440,id);}
+    catch{record=await getRecord(env,id);}
+  }
+  if(!active(record)||record.path!==p||record.sourceSha256!==expected)
+    return text("Cannot redeem publication claim",409);
+  const result={url:await shareUrl(env,record.id),expires_at:record.expiresAt,
+    source_sha256:record.sourceSha256,content_sha256:record.files["index.html"].sha256,
+    content_bytes:record.files["index.html"].bytes};
+  return common(new Response(JSON.stringify(result),{status:201,headers:{"Content-Type":"application/json; charset=utf-8"}}));
+}
 async function admin(req,env,url){
   const path=url.pathname,method=req.method;
+  if(path==="/__lp/publish-share-claim")return redeemPublishClaim(req,env,url);
   if(path==="/__lp/login"){
     if(method==="GET")return html(loginPage(nextPath(url.searchParams.get("next")||"/",env)));
     if(method!=="POST")return text("Method not allowed",405);
