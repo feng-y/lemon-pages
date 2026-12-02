@@ -32,7 +32,6 @@ h1, h2, h3, p { margin-top: 0; }
 .btn { display: inline-flex; align-items: center; justify-content: center; padding: 5px 9px; border: 1px solid #e0e4eb; border-radius: 9px; font-size: 12px; }
 .btn.primary { color: #fff; border-color: var(--accent); background: var(--accent); }
 .search-box { display: flex; align-items: center; height: 35px; padding: 0 10px 0 31px; border: 1px solid #dfe4ec; border-radius: 9px; background: #fff; color: #a4acb9; font-size: 12px; }
-.note-area { min-height: 96px; padding: 8px 10px; border: 1px solid #dfe4ec; border-radius: 9px; background: #fff; color: #a4acb9; font-size: 12px; line-height: 1.6; }
 
 .page { max-width: 1320px; margin: 0 auto; padding: 34px 28px 60px; }
 .doc-head .kicker { display: inline-flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 12px; letter-spacing: .04em; }
@@ -117,7 +116,7 @@ h1, h2, h3, p { margin-top: 0; }
 /* invite panel — overlay, does not reflow the page */
 .scrim { position: absolute; inset: 0; z-index: 9; background: rgba(21, 32, 54, .10); }
 .invite-pop { position: absolute; z-index: 10; top: 0; right: 0; bottom: 0; width: 430px; display: flex; flex-direction: column; padding: 22px 24px 18px; border-inline-start: 1px solid var(--border); background: #fff; box-shadow: -18px 0 44px rgba(21,32,54,.14); overflow-y: auto; }
-.screen.has-pop .app-body { min-height: 680px; }
+.screen.has-pop .app-body { min-height: 500px; }
 .invite-pop header { display: flex; align-items: flex-start; gap: 10px; padding-bottom: 13px; border-bottom: 1px solid var(--border); }
 .invite-pop header .grow { flex: 1; }
 .invite-pop h2 { margin: 0 0 5px; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
@@ -148,10 +147,6 @@ h1, h2, h3, p { margin-top: 0; }
 .agent-icon svg { width: 18px; height: 18px; }
 .agent-icon.small svg { width: 15px; height: 15px; }
 
-.note-field { margin-top: 16px; }
-.note-field label { display: grid; gap: 5px; color: var(--text-2); font-size: 12px; }
-.note-field textarea { min-height: 96px; resize: vertical; font-size: 12px; line-height: 1.6; }
-.note-field .counter { margin: 4px 0 0; color: var(--text-3); font-size: 10.5px; text-align: right; }
 .invite-pop footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 16px; }
 .invite-pop footer .btn { padding: 7px 14px; font-size: 12.5px; }
 
@@ -207,7 +202,7 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
       <ul>
         <li>卡片描述取创建智能体时填写的职责，不另写任务说明。</li>
         <li>完成状态用绿色对勾；处理中在卡片上换成状态点。</li>
-        <li>邀请时填的任务说明只进本轮执行，不在侧栏展开。</li>
+        <li>智能体的职责、指令和工具在创建时已定义，邀请不再填任务说明。</li>
         <li>邀请前不能 @ 智能体；邀请后它才进入提及候选，@ 只作跟进。</li>
       </ul>
     </article>
@@ -324,12 +319,6 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
           </div>
         </div>
       </div>
-      <div class="note-field">
-        <label for="invite-note">任务说明（可选）
-          <div class="note-area" id="invite-note">描述需要该智能体完成的具体工作，例如：基于分析结论制定修复方案、评估影响范围与风险、提交实现 PR 并关联本需求。</div>
-        </label>
-        <p class="counter">0 / 500</p>
-      </div>
       <footer>
         <span class="btn">取消</span>
         <span class="btn primary">邀请并执行</span>
@@ -423,7 +412,7 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
       <ul>
         <li>面板用 portal 或 <code>position: fixed</code> 挂在页面右侧，不进入正文的 grid。</li>
         <li>侧栏需要 <code>assignableAgents</code>；把 activity page 的数据抬到详情层，或单独读 <code>GET /agents</code>。</li>
-        <li>现有 <code>assignAgent</code> 要求 <code>text</code>；任务说明可留空时需要允许空字符串。</li>
+        <li>邀请不带说明；现有 <code>assignAgent</code> 要求 <code>text</code>，需要允许空说明或新增 invite 动作。</li>
         <li>类型标签没有现成字段，落地前定：补类型字段，或先显示个人 / 平台来源。</li>
         <li>提及候选只列已邀请的智能体；服务端同样按邀请关系校验，未邀请的 @ 不触发。</li>
       </ul>
