@@ -318,4 +318,38 @@ test("commit-share capability negotiation is authenticated and read-only",async(
   assert.equal((await request(endpoint+"?x=1",{headers})).status,403);
   assert.deepEqual(await snapshot(),before);
 });
+test("interactive sharing is explicit, version-bound, and revocable",async()=>{
+  const auth="Basic "+Buffer.from("lemon:"+PW).toString("base64");
+  const machine=(endpoint,data,headers={})=>request(OWNER+endpoint,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","X-To-Pages-Publish":"1",Authorization:auth,...headers},body:new URLSearchParams(data)});
+  const options=await get("/__lp/share?path=reports/a",cookie);
+  assert.match(await options.text(),/id="share-mode"/);
+  assert.equal((await post("/__lp/shares",{path:"home",ttl:"60",mode:"interactive"},cookie)).status,400);
+  for(const fast of [false,true]){
+    const path=fast?"reports/rook-kanban-issue-ui-v3":"reports/a";
+    const source=await readFile(new URL(fast?"../public/reports/rook-kanban-issue-ui-v3/index.html":"./fixtures/public/reports/a/index.html",import.meta.url));
+    const data={path,source_sha256:createHash("sha256").update(source).digest("hex"),mode:"interactive"};
+    if(fast)data.commit="a".repeat(40);
+    const endpoint=fast?"/__lp/publish-commit-share":"/__lp/publish-share";
+    assert.equal((await machine(endpoint,{...data,mode:"unknown"})).status,400);
+    assert.equal((await machine(endpoint,data,{Origin:OWNER})).status,403);
+    const created=await machine(endpoint,data);assert.equal(created.status,201);
+    const receipt=await created.json();assert.equal(receipt.mode,"interactive");
+    const res=await request(receipt.url);assert.equal(res.status,200);
+    const policy=res.headers.get("content-security-policy"),body=await res.text();
+    assert.match(policy,/script-src 'unsafe-inline'/);
+    assert.match(policy,/connect-src 'none'/);assert.match(policy,/frame-src 'none'/);
+    assert.match(policy,/form-action 'none'/);assert.match(policy,/sandbox allow-scripts$/);
+    assert.doesNotMatch(policy,/allow-same-origin|allow-popups|allow-top-navigation|unsafe-eval/);
+    assert.match(body,/<iframe title="交互原型" sandbox="allow-scripts"/);
+    assert.match(body,/srcdoc="/);assert.doesNotMatch(body,/<script[ >]/);
+    if(fast){assert.match(body,/confirmInvite/);assert.match(body,/projectBtn/);}
+    assert.equal(createHash("sha256").update(body).digest("hex"),receipt.content_sha256);
+    assert.equal((await request(receipt.url+"pixel.svg")).status,404);
+    const id=new URL(receipt.url).pathname.split("/")[2].split(".")[0];
+    const ns=await mf.getDurableObjectNamespace("SHARES"),stub=ns.get(ns.idFromName("lemon-pages-share-registry-v1"));
+    assert.equal((await stub.read(id)).renderVersion,fast?7:6);
+    assert.equal((await post("/__lp/revoke",{id},cookie)).status,303);
+    assert.equal((await request(receipt.url)).status,404);
+  }
+});
 test("dispose",async()=>{await mf.dispose()});

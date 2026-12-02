@@ -6,18 +6,22 @@ import b from "./fixtures/public/reports/b/index.html";
 import pixel from "./fixtures/public/reports/a/pixel.svg";
 import other from "./fixtures/public/reports/a/unreferenced.svg";
 import components from "./fixtures/public/reports/components/index.html";
+import rookV2 from "../public/reports/rook-kanban-issue-ui-v2/index.html";
+import rookV3 from "../public/reports/rook-kanban-issue-ui-v3/index.html";
 const assets={"/reports/components/index.html":components,"/index.html":homepage,"/reports/a/index.html":a,"/reports/b/index.html":b,"/reports/a/pixel.svg":pixel,"/reports/a/unreferenced.svg":other};
 // A synthetic new report exists in GitHub at the current commit, but is
 // intentionally absent from the deployed ASSETS and generated manifest.
 const COMMIT="a".repeat(40);
 const rich='<!doctype html><html><body><h1>NEW_COMMIT_REPORT</h1><pre><code>const x = 1;</code></pre><math><mi>x</mi></math><table><tr><td>42</td></tr></table><svg viewBox="0 0 100 40"><text x="5" y="20">Ready</text></svg><script>alert(1)</script></body></html>';
-const catalog={schema:2,output_dir:"public",topics:[{title:"New report",versions:[{path:"reports/new",label:"v1"},{path:"reports/external",label:"v2"},{path:"reports/components",label:"v3"}]}]};
+const catalog={schema:2,output_dir:"public",topics:[{title:"New report",versions:[{path:"reports/new",label:"v1"},{path:"reports/external",label:"v2"},{path:"reports/components",label:"v3"},{path:"reports/rook-kanban-issue-ui-v2",label:"v2"},{path:"reports/rook-kanban-issue-ui-v3",label:"v3"}]}]};
 const root="https://raw.githubusercontent.com/feng-y/lemon-pages/"+COMMIT+"/";
 const sources={
   "https://api.github.com/repos/feng-y/lemon-pages/git/ref/heads/main":JSON.stringify({ref:"refs/heads/main",object:{type:"commit",sha:COMMIT}}),
   [root+".to-pages/catalog.json"]:JSON.stringify(catalog),
   [root+"public/reports/new/index.html"]:rich,
   [root+"public/reports/components/index.html"]:components,
+  [root+"public/reports/rook-kanban-issue-ui-v2/index.html"]:rookV2,
+  [root+"public/reports/rook-kanban-issue-ui-v3/index.html"]:rookV3,
   [root+"public/reports/external/index.html"]:'<html><body><img src="https://example.invalid/asset.png"></body></html>',
   [root+"public/reports/unregistered/index.html"]:rich,
 };
