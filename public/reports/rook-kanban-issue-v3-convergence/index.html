@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rook 需求页：V3 智能体邀请收敛方案</title>
+<style>
+:root{--ink:#202532;--ink-2:#4e5969;--ink-3:#8b919d;--line:#e8ebf0;--soft:#f7f8fa;--accent:#3469e9;--accent-soft:#eef3fd;--green:#1f7a4d;--green-soft:#eaf6ef;--amber:#8a5a12;--amber-soft:#fdf4e6;--red:#a63a43;--red-soft:#fceef0;font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:#fff}
+.page{max-width:980px;margin:0 auto;padding:44px 34px 64px}
+.kicker{display:inline-block;padding:2px 8px;border:1px solid var(--line);border-radius:99px;color:var(--ink-3);font-size:11px;letter-spacing:.04em}
+h1{font-size:27px;line-height:1.35;letter-spacing:-.02em;margin:14px 0 10px;font-weight:720}
+.lead{margin:0 0 16px;color:var(--ink-2);font-size:13.5px;line-height:1.75}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:26px}
+.pill{padding:3px 9px;border:1px solid var(--line);border-radius:99px;background:#fff;color:var(--ink-2);font-size:11.5px}
+.pill b{color:var(--ink);font-weight:650}
+h2{font-size:17px;margin:34px 0 12px;letter-spacing:-.01em}
+h3{font-size:13.5px;margin:20px 0 8px}
+p{margin:0 0 10px}
+ul,ol{margin:6px 0 12px;padding-left:20px}
+li{margin:3px 0}
+code{font:11.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#f1f3f7;padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.verdict{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;background:var(--accent-soft);padding:16px 18px;margin:22px 0 4px}
+.verdict h2{margin:0 0 8px;font-size:14px}
+.verdict ul{margin:0;padding-left:18px}
+.verdict li{font-size:13px}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:12.5px;margin:8px 0 14px}
+th,td{padding:9px 11px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.65}
+th{background:var(--soft);color:#5f6c80;font-weight:620;font-size:11.5px}
+tr:last-child td{border-bottom:0}
+td.ok,.ok{color:var(--green)}
+td.warn,.warn{color:var(--amber)}
+td.del,.del{color:var(--red)}
+.tag{display:inline-block;padding:0 6px;border-radius:4px;font-size:10.5px;font-weight:600;line-height:18px;white-space:nowrap}
+.tag.keep{background:var(--green-soft);color:var(--green)}
+.tag.front{background:var(--accent-soft);color:#2c58b6}
+.tag.back{background:var(--amber-soft);color:var(--amber)}
+.tag.drop{background:var(--red-soft);color:var(--red)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:14px;margin:10px 0 6px}
+.card{border:1px solid var(--line);border-radius:11px;background:#fff;padding:15px 16px}
+.card h3{margin:0 0 8px;font-size:13px}
+.card ul{margin:0;padding-left:18px}
+.card li{font-size:12.5px;color:var(--ink-2);line-height:1.7}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0 16px}
+.step{border:1px solid var(--line);border-radius:9px;background:var(--soft);padding:10px 11px;font-size:12px;line-height:1.6}
+.step b{display:block;font-size:12.5px;margin-bottom:2px}
+.step span{color:var(--ink-2)}
+.note{border:1px solid var(--line);border-radius:9px;background:var(--soft);padding:12px 14px;color:var(--ink-2);font-size:12.5px;line-height:1.7;margin:10px 0 14px}
+.decide{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:10px 0}
+.decide h3{margin:0 0 6px;font-size:13px}
+.decide p{margin:0 0 4px;font-size:12.5px;color:var(--ink-2)}
+.decide strong{color:var(--ink)}
+.foot{margin-top:36px;padding-top:14px;border-top:1px solid var(--line);color:var(--ink-3);font-size:11.5px}
+@media(max-width:760px){.page{padding:28px 16px 48px}h1{font-size:22px}.steps{grid-template-columns:1fr 1fr}table{display:block;overflow-x:auto}}
+</style>
+</head>
+<body>
+<div class="page">
+  <span class="kicker">ROOK · 需求页 · 收敛方案</span>
+  <h1>智能体邀请：以 V3 为准，按现有后端收敛</h1>
+  <p class="lead">V3 原型（<code>reports/rook-kanban-issue-ui-v3</code>）已经定义邀请入口、浮层、自动回答和后续 @ 的交互。本方案把 V3 逐项对到 Rook 现在的实现：能直接用的保留，后端没有的删掉或标为后续，需要新增的列清楚。原型不在本轮改动。</p>
+  <div class="pills">
+    <span class="pill">基准 <b>V3 原型</b></span>
+    <span class="pill">邀请 <b>触发一次 Run</b></span>
+    <span class="pill">邀请事件 <b>系统事件</b></span>
+    <span class="pill">后续 <b>只响应 @</b></span>
+  </div>
+
+  <section class="verdict">
+    <h2>结论</h2>
+    <ul>
+      <li>邀请和一次自动回答能落地：<code>assignAgent</code> 本来就会建立参与并启动一次 Run。</li>
+      <li>V3 的「最多 N 轮 / 1/2、2/2 轮」没有对应机制，第一版删除；邀请只产生一条回答。</li>
+      <li>现有 <code>assignAgent</code> 会写一条作者是邀请人的评论；V3 要求系统邀请事件。需要新增一种活动类型。</li>
+      <li>「未邀请不能 @」「移除智能体」都要改后端闸门或新增动作；<code>revokeAgent</code> 不是移出参与。</li>
+    </ul>
+  </section>
+
+  <h2>一、V3 的契约（逐条复述）</h2>
+  <ol>
+    <li><b>页面结构：</b>主区是标题、状态、背景、时间线、评论输入；删除中部的「智能体分工与反馈」。右侧属性依次为来源、负责人、项目、标签、智能体、关联交付、订阅，字段就地修改，不设「编辑需求属性」按钮；小屏属性区移到背景与时间线之间。</li>
+    <li><b>智能体区：</b>右侧「智能体 · N」加 <code>+</code>；每行是头像、名称、Bot 标识、职责摘要、最近一次 Run 状态、查看运行和「…」菜单（查看身份、查看最近运行、补充上下文、移除）。</li>
+    <li><b>邀请浮层：</b>锚定在 <code>+</code> 下；搜索名称或能力；候选列出已邀请的条目并禁用；单选；补充上下文（选填）；首次自动处理轮数（默认 2，1–5）；取消 / 邀请并执行。</li>
+    <li><b>首次邀请：</b>自动读取需求背景、可访问的历史和选填上下文后回答，不生成冒充人类的 @ 评论；每个智能体在同一需求首次加入时只开启一次主动处理阶段；每轮回复独立写入时间线。</li>
+    <li><b>后续交互：</b>只有人类 @ 已参与的智能体才触发一次回复；普通评论、其他智能体回复、未提及的智能体都不触发；按智能体串行，运行中的 @ 入队；等待输入时结束等待并启动单次回复；不形成智能体互相响应。</li>
+    <li><b>身份与移除：</b>稳定的 <code>bot_id</code>，头像和名称在选择器、列表、时间线一致，不得重复邀请；移除不删除历史，活动 Run 必须先结束或取消；移除后再次邀请只恢复成员，不重启首次自动处理。</li>
+    <li><b>V3 的术语：</b>全文使用 Issue、Bot、负责人。CONTEXT.md 的对应词是需求、智能体、处理人。</li>
+  </ol>
+
+  <h2>二、逐项对照现有实现</h2>
+  <table>
+    <thead><tr><th style="width:31%">V3 要求</th><th style="width:41%">现有实现</th><th style="width:28%">结论</th></tr></thead>
+    <tbody>
+      <tr><td>右侧「智能体」入口、计数、每行状态</td><td><code>assignments</code> 已带 <code>activityId</code>、<code>text</code>、<code>state</code>；<code>AgentAssignments</code> 现在放在主栏，四种模式共用（<code>web/kanban.tsx:1388</code>、<code>:1611</code>）</td><td><span class="tag front">前端</span> 移到属性栏；四种模式一起迁到浮层</td></tr>
+      <tr><td>候选按名称或职责搜索</td><td><code>assignableAgents</code> 只返回 <code>{id,name}</code>（<code>src/kanban.ts:458</code>），没有职责</td><td><span class="tag back">后端</span> 补 <code>Agent.description</code></td></tr>
+      <tr><td>已邀请置灰、不可重复邀请</td><td><code>assignments</code> 可求已邀请集合；重复邀请时 <code>assignAgent</code> 返回 409（<code>src/agent-tasks.ts:443</code>）</td><td><span class="tag keep">可用</span> 前端过滤，服务端已兜底</td></tr>
+      <tr><td>邀请即自动回答，不伪造人类 @</td><td><code>assignAgent</code> 写一条 <code>message</code> 活动，作者是邀请人（<code>src/kanban.ts:540</code>、<code>src/kanban-actions.ts:89</code>），再启动 Run</td><td><span class="tag back">后端</span> 新增系统邀请活动；否则时间线出现冒充人类的评论</td></tr>
+      <tr><td>补充上下文（选填）</td><td>就是 <code>assignAgent</code> 的 <code>text</code>；现在必填（<code>src/kanban-actions.ts:64</code>），会进入 assignment 和 Run 输入</td><td><span class="tag back">后端</span> 邀请允许空 <code>text</code>；有内容时展示在邀请事件里</td></tr>
+      <tr><td>首次自动处理最多 N 轮</td><td>一次 <code>assignAgent</code> 是一个 assignment、一个 Run、一条回复；没有轮数、没有串行多 Run</td><td><span class="tag drop">删除</span> 轮数选择、1/2 标记、<code>auto_max_rounds</code></td></tr>
+      <tr><td>只有 @ 已邀请的智能体才触发</td><td>现在显式 <code>@名称</code> 会直接建立参与（<code>src/agent-tasks.ts:433</code>）；普通评论还会作为跟进投递给所有未结束的参与（<code>src/agent-tasks.ts:455</code>）</td><td><span class="tag back">后端</span> 改闸门：@ 只对已参与生效；普通评论按 V3 不再投递</td></tr>
+      <tr><td>运行中的 @ 入队，等待输入时单次回复</td><td>Queue 已按 Session 排队；同一参与的新输入可继续排队</td><td><span class="tag keep">可用</span> 沿用现有 Queue 和串行处理</td></tr>
+      <tr><td>最近 Run 状态（待执行、运行中、已完成、等待输入、请人处理、未能处理）</td><td><code>AgentInputState</code>：<code>pending / running / replied / silent / attention / unavailable</code>（<code>src/kanban-types.ts:15</code>）</td><td><span class="tag keep">可用</span> 直接做标签映射</td></tr>
+      <tr><td>查看运行 <code>demo-run-87</code></td><td>活动项没有 <code>runId</code>；<code>TaskRunProcess</code> 只服务 Rook 审查的 Run</td><td><span class="tag drop">第一版删除</span> 要做得先在活动上暴露 <code>runId</code></td></tr>
+      <tr><td>稳定 <code>bot_id</code>、头像和名称一致</td><td><code>Agent.id</code> 是稳定 id，名称是触发词；没有头像字段，前端按名称生成字母头像</td><td><span class="tag keep">可用</span> 头像由前端生成；「Bot」统一改成「智能体」</td></tr>
+      <tr><td>移除智能体（活动 Run 先结束）</td><td>没有移出参与的动作；<code>revokeAgent</code> 是撤销 Agent 授权（<code>rkt_</code> token，<code>src/kanban-actions.ts:144</code>、<code>src/kanban.ts:513</code>）</td><td><span class="tag back">后端</span> 新增 <code>removeAgent</code>，结束参与并写系统事件</td></tr>
+      <tr><td>移除后再邀请只恢复成员</td><td>参与记录保留 <code>ended</code> 历史（<code>src/agent-tasks.ts:114</code>）</td><td><span class="tag keep">可用</span> 用已有记录判断是否曾参与</td></tr>
+      <tr><td>删中部智能体区、属性就地编辑</td><td>中部 <code>AgentAssignments</code> 提供选择、分工说明、追问；属性栏没有编辑浮层</td><td><span class="tag front">前端</span> 重构页面结构；追问改成评论框 @</td></tr>
+      <tr><td>项目可变更、标签三组可移除、负责人就地改、订阅</td><td>项目只在创建时指定，没有变更 action；标签是 <code>taskType</code> 加固定 <code>businessLabels</code>；负责人即处理人，分诊时设置；订阅已有</td><td><span class="tag warn">后续</span> 不属于邀请收敛，单独排期</td></tr>
+      <tr><td>术语 Issue / Bot / 负责人</td><td>CONTEXT.md：需求、智能体、处理人</td><td><span class="tag keep">统一</span> 按 CONTEXT 用词，不跟随 V3 文案</td></tr>
+    </tbody>
+  </table>
+
+  <h2>三、收敛后的目标契约</h2>
+  <div class="steps">
+    <div class="step"><b>1 选择</b><span>右侧「智能体」+ 打开浮层，搜索、单选、已邀请置灰。</span></div>
+    <div class="step"><b>2 填写</b><span>补充上下文选填；删除轮数选择。</span></div>
+    <div class="step"><b>3 邀请</b><span>写系统事件「X 邀请 Y 参与」，含补充上下文。</span></div>
+    <div class="step"><b>4 执行</b><span>建立参与，启动一次 Run，回复写回时间线。</span></div>
+    <div class="step"><b>5 后续</b><span>只有人类 @ 已参与的智能体，才再触发一次回复。</span></div>
+  </div>
+  <table>
+    <thead><tr><th style="width:16%">状态</th><th style="width:24%">界面标签</th><th>含义</th></tr></thead>
+    <tbody>
+      <tr><td><code>pending</code></td><td>待执行</td><td>邀请已建立，Run 尚未开始</td></tr>
+      <tr><td><code>running</code></td><td>运行中</td><td>正在处理；此时 @ 进入队列</td></tr>
+      <tr><td><code>replied</code></td><td>已完成</td><td>已回复并写入时间线</td></tr>
+      <tr><td><code>silent</code></td><td>未回复</td><td>看过但没有需要写入时间线的内容</td></tr>
+      <tr><td><code>attention</code></td><td>请人处理</td><td>需要处理人、验收人或补充输入（对应 V3 的「等待输入」）</td></tr>
+      <tr><td><code>unavailable</code></td><td>未能处理</td><td>队列满、智能体停用或参与已结束</td></tr>
+    </tbody>
+  </table>
+  <div class="note">
+    规则的边界：邀请事件是系统事件，作者仍是邀请人，但不冒充一条人类评论。补充上下文只出现在邀请事件和 Run 输入里，不另存一份说明。移除后历史与 Run 引用保留，当前 Run 未结束时不允许移除。
+  </div>
+
+  <h2>四、改动清单</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>后端</h3>
+      <ul>
+        <li><code>taskActions</code> 增加 <code>inviteAgent</code>、<code>removeAgent</code>；新增活动类型 <code>agent_invited</code>、<code>agent_removed</code>。</li>
+        <li><code>inviteAgent</code> 的 <code>text</code> 可空；写系统邀请事件，再按现有 comment 事件启动 Run。</li>
+        <li><code>removeAgent</code> 复用 <code>endParticipation</code>，新增结束原因；活动 Run 未结束时返回冲突。</li>
+        <li><code>assignableAgents</code> 补 <code>description</code>。</li>
+        <li>闸门：<code>@名称</code> 只对未结束的参与生效，不再创建参与；普通评论不再投递（若确认）。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>前端</h3>
+      <ul>
+        <li>侧栏「智能体」区块和邀请浮层，替换中部的 <code>AgentAssignments</code>。</li>
+        <li>反馈分析、交办实现、告警四种模式一并迁入浮层，预选各自的智能体，保留原来的按钮含义。</li>
+        <li>时间线渲染系统邀请事件；评论框 @ 候选只列已参与，未邀请时提示先邀请。</li>
+        <li>移除菜单、状态标签、身份弹层；「查看运行」第一版不出现。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>文档与原型</h3>
+      <ul>
+        <li>CONTEXT.md 新增「邀请」「移出参与」，改写「参与」「跟进」「闸门」。</li>
+        <li>V3 原型删除轮数、改术语、时间线改成一条回答，重写实现说明和数据模型。</li>
+        <li>收敛后的原型作为新版本发布，保留 V3 记录。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>五、分期</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>第一期（本次）</h3>
+      <ul>
+        <li>邀请浮层、系统邀请事件、一次自动回答。</li>
+        <li>选填上下文、已邀请置灰、@ 只对已参与生效。</li>
+        <li>移除参与、状态标签、四种模式统一。</li>
+        <li>CONTEXT.md 同步。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>第二期（单独）</h3>
+      <ul>
+        <li>首次自动多轮处理（多 Run 串行、上限、停止与去重）。</li>
+        <li>运行详情：活动上暴露 <code>runId</code>。</li>
+        <li>项目变更、标签模型、负责人就地修改。</li>
+        <li>V3 页面级改造的其余部分。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>六、需要确认</h2>
+  <div class="decide">
+    <h3>1. 普通评论还投不投递给已参与的智能体？</h3>
+    <p><strong>V3：</strong>不投递，只有 @ 触发。<strong>现在：</strong>参与期间，处理人的普通评论即使不 @ 也作为跟进送达（CONTEXT「参与」）。</p>
+    <p>建议按 V3 改，并同步 CONTEXT.md：参与期间只有 @ 才送达；否则浮层里「只有 @ 才会回复」的提示与实际行为不一致。</p>
+  </div>
+  <div class="decide">
+    <h3>2. 邀请和移除的权限</h3>
+    <p>现有 <code>assignAgent</code> 允许具备管理、验收或分诊权限的 RD。建议 <code>inviteAgent</code> 沿用，<code>removeAgent</code> 用同一组权限。</p>
+  </div>
+  <div class="decide">
+    <h3>3. 「负责人」还是「处理人」</h3>
+    <p>V3 写负责人，CONTEXT.md 写处理人。建议保留处理人，V3 的文案改回来。</p>
+  </div>
+
+  <div class="foot">方案版本 2026-12-02 · 基准 reports/rook-kanban-issue-ui-v3 · 未修改原型和应用代码</div>
+</div>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
