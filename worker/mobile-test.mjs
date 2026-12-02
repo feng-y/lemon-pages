@@ -10,7 +10,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 const OWNER="https://owner.lemon-pages.test",SHARE="https://share.lemon-pages.test";
 const PW="synthetic-owner-password";
-const mf=new Miniflare({modules:true,scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
+const mf=new Miniflare({modules:true,modulesRoot:process.cwd(),scriptPath:"worker/test-entry.mjs",compatibilityDate:"2025-09-01",
   bindings:{OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"owner.lemon-pages.test",SHARE_HOST:"share.lemon-pages.test"},
   durableObjects:{SHARES:{className:"ShareRegistry",useSQLite:true}},modulesRules:[{type:"Text",include:["**/*.html","**/*.svg"],fallthrough:true},{type:"ESModule",include:["**/*.mjs"],fallthrough:true}]});
 // Use an actual loopback HTTPS origin, so WebKit itself processes redirects,
@@ -158,6 +158,48 @@ try{
    await width(report);
    await viewer.close();
    console.log("WebKit enhanced anonymous share",fast?"commit":"deployed",": fixed runtime active, arbitrary scripts blocked");
+ }
+ // Exercise the exact published prototypes inside the anonymous sandbox.
+ for(const version of ["v2","v3"]){
+   const path="reports/rook-kanban-issue-ui-"+version;
+   const source=readFileSync(new URL("../public/"+path+"/index.html",import.meta.url));
+   const viewer=await context(),report=await viewer.newPage();
+   await p.goto(OWNER+"/__lp/share?path="+encodeURIComponent(path));
+   await p.getByLabel("分享模式").selectOption("interactive");
+   await p.getByRole("button",{name:"生成分享链接"}).click();
+   const url=await p.getByLabel("分享链接",{exact:true}).inputValue();
+   assert.equal((await report.goto(url)).status(),200);
+   const frame=report.frameLocator('iframe[title="交互原型"]');
+   await frame.locator("#inviteBtn").waitFor({state:"visible"});
+   assert.equal(await frame.locator("#agentCount").innerText(),"1");
+   assert.equal(await frame.locator("body").evaluate(()=>{try{void parent.document;return false}catch{return true}}),true);
+   // Browser CSP must block fetch from the sandbox, even to the share origin.
+   assert.equal(await frame.locator("body").evaluate(async el=>{
+     const u=new URL("interactive.html",location.href);
+     try{await fetch(u);return false}catch{return true}
+   }),true);
+   await frame.locator("#inviteBtn").click();
+   await frame.locator('[data-select-bot="implement"]').click();
+   await frame.locator("#inviteRounds").selectOption("2");
+   await frame.locator("#inviteConfirm").click();
+   assert.equal(await frame.locator("#agentCount").innerText(),"2");
+   await frame.locator("#timeline").getByText(/实现 开始自动处理/).waitFor();
+   await frame.locator("#labelsBtn").click();
+   const label=frame.locator("[data-label]").first();
+   const selected=await label.getAttribute("aria-pressed");
+   await label.click();assert.notEqual(await frame.locator("[data-label]").first().getAttribute("aria-pressed"),selected);
+   if(version==="v3"){
+     await frame.locator("#projectBtn").click();
+     await frame.locator('[data-project="atlas"]').click();
+     assert.match(await frame.locator("#projectValue").innerText(),/Project Atlas/);
+   }
+   await frame.locator("#comment").fill("@实现 补充示例上下文");
+   await frame.locator("#sendBtn").click();
+   await frame.locator("#timeline").getByText("@实现 补充示例上下文",{exact:true}).waitFor();
+   assert.equal(createHash("sha256").update(Buffer.from(await (await mf.dispatchFetch(url+"interactive.html")).arrayBuffer())).digest("hex"),createHash("sha256").update(source).digest("hex"));
+   await width(report);
+   await viewer.close();
+   console.log("WebKit anonymous interactive prototype",version,": invite, labels, project (v3), mention, sandbox passed");
  }
  await visitor.close();await owner.close();
 }finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await mf.dispose();rmSync(certDir,{recursive:true,force:true});}
