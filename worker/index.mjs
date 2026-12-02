@@ -2,6 +2,7 @@ import reports,{homeIndex} from "./generated.mjs";
 import {configIssues} from "./config.mjs";
 import {commitSource} from "./commit-source.mjs";
 import {COMPONENTS_V1} from "./components-v1.mjs";
+import {interactiveSnapshot,interactiveCsp,isInteractiveVersion,shareMode} from "./interactive-share.mjs";
 export {ShareRegistry} from "./share-registry.mjs";
 import {esc,page,loginPage,shareForm,createdPage,listPage,ownerToolbar,liveHome} from "./ui.mjs";
 
@@ -46,8 +47,9 @@ const html=(body,status=200,nonce="")=>common(new Response(body,{status,headers:
 const shareCsp=(env,token="")=>"default-src 'none'; img-src "+(token?"https://"+env.SHARE_HOST+"/s/"+token+"/ ":"")+"data:; style-src 'unsafe-inline'; font-src data:; script-src 'none'; object-src 'none'; frame-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
 const componentVersion=v=>v===4||v===5;
 const fastVersion=v=>v===3||v===5;
-const chooseRenderVersion=(source,fast)=>new TextDecoder().decode(source).includes('data-to-pages-report-script="components-v1"')?(fast?5:4):(fast?3:2);
+const chooseRenderVersion=(source,fast,mode="static")=>mode==="interactive"?(fast?7:6):new TextDecoder().decode(source).includes('data-to-pages-report-script="components-v1"')?(fast?5:4):(fast?3:2);
 async function reportShareCsp(env,token,version){
+  if(isInteractiveVersion(version))return interactiveCsp;
   const policy=shareCsp(env,token);
   if(!componentVersion(version))return policy;
   const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(COMPONENTS_V1)));
@@ -173,6 +175,7 @@ function selectedImage(raw,env,path,files){
 }
 const REMOVE=new Set(["script","iframe","frame","frameset","object","embed","portal","form","input","textarea","select","button","base","link","video","audio","source","track","template","noscript","foreignobject","animate","animatetransform","set"]);
 async function staticSnapshot(env,path,report,source,expiresAt,renderVersion=1){
+  if(isInteractiveVersion(renderVersion))return interactiveSnapshot(env,path,report,source,expiresAt,renderVersion);
   const selected=new Set();
   let missing=false;
   const rewrite=new HTMLRewriter()
@@ -270,12 +273,12 @@ async function createHomeShare(env,minutes,options){
   await registry(env).insert(record);
   return record;
 }
-async function createShare(env,path,minutes){
+async function createShare(env,path,minutes,mode="static"){
   const report=reports[path];
   const id=random(16);
   const createdAt=Date.now(),expiresAt=createdAt+minutes*60000;
   const source=await checkedAsset(env,path,"index.html",report.files["index.html"]);
-  const renderVersion=chooseRenderVersion(source,false);
+  const renderVersion=chooseRenderVersion(source,false,mode);
   const {body,selected}=await staticSnapshot(env,path,report,source,expiresAt,renderVersion);
   const files={"index.html":{type:"text/html; charset=utf-8",sha256:await digest(body),bytes:body.byteLength}};
   // build.py has verified the exact deployment asset inventory. Each referenced
@@ -288,12 +291,12 @@ async function createShare(env,path,minutes){
   await registry(env).insert(record);
   return record;
 }
-async function prepareCommitShare(env,path,commit,expected,fetcher){
+async function prepareCommitShare(env,path,commit,expected,fetcher,mode="static"){
   // Resolve only a currently registered report on the fixed GitHub main
   // commit. This operation does not rely on the deployed asset manifest.
   const source=await commitSource(path,commit,expected,fetcher);
   const createdAt=Date.now(),expiresAt=createdAt+DAY;
-  const renderVersion=chooseRenderVersion(source.bytes,true);
+  const renderVersion=chooseRenderVersion(source.bytes,true,mode);
   const {body,selected}=await staticSnapshot(env,path,source.report,source.bytes,expiresAt,renderVersion);
   if(selected.size||body.byteLength===0||body.byteLength>512*1024)throw new Error("snapshot unsupported");
   const files={"index.html":{type:"text/html; charset=utf-8",sha256:await digest(body),bytes:body.byteLength}};
@@ -391,32 +394,34 @@ async function admin(req,env,url,fetcher){
     }
     if(publishShare){
       let form;try{form=await readForm(req);}catch{return text("Invalid request",400);}
-      const p=form.get("path"),expected=form.get("source_sha256");
+      const p=form.get("path"),expected=form.get("source_sha256"),mode=shareMode(form.get("mode"));
+      if(!mode)return text("Invalid share mode",400);
       if(!/^[0-9a-f]{64}$/.test(expected||""))return text("Invalid content digest",400);
       if(commitShare){
         const commit=form.get("commit");
         if(!pathOK(p)||!p.startsWith("reports/")||!(/^[0-9a-f]{40}$/).test(commit||"")||
-           [...form.keys()].length!==3)return text("Invalid commit snapshot request",400);
+           [...form.keys()].some(k=>!["path","source_sha256","commit","mode"].includes(k)))return text("Invalid commit snapshot request",400);
         let prepared;
-        try{prepared=await prepareCommitShare(env,p,commit,expected,fetcher);}
+        try{prepared=await prepareCommitShare(env,p,commit,expected,fetcher,mode);}
         catch{return text("Commit snapshot unavailable or unsupported",409);}
         // No fallback/retry is safe once this mutation starts.
         await registry(env).insertSnapshot(prepared.record,prepared.body);
         const record=prepared.record;
         const result={url:await shareUrl(env,record.id),expires_at:record.expiresAt,
           source_sha256:record.sourceSha256,content_sha256:record.files["index.html"].sha256,
-          content_bytes:record.files["index.html"].bytes,kind:"commit-snapshot",commit};
+          content_bytes:record.files["index.html"].bytes,kind:"commit-snapshot",commit,...(mode==="interactive"?{mode}: {})};
         return common(new Response(JSON.stringify(result),{status:201,headers:{"Content-Type":"application/json; charset=utf-8"}}));
       }
+      if([...form.keys()].some(k=>!["path","source_sha256","mode"].includes(k)))return text("Invalid share request",400);
       if(!configuredReport(p))return text("Only an individually registered report version may be shared",403);
       if(reports[p].files["index.html"].sha256!==expected)return text("Published version differs",409);
       try{
-        const record=await createShare(env,p,1440);
+        const record=await createShare(env,p,1440,mode);
         const result={url:await shareUrl(env,record.id),expires_at:record.expiresAt,
           source_sha256:record.sourceSha256,content_sha256:record.files["index.html"].sha256,
-          content_bytes:record.files["index.html"].bytes};
+          content_bytes:record.files["index.html"].bytes,...(mode==="interactive"?{mode}: {})};
         return common(new Response(JSON.stringify(result),{status:201,headers:{"Content-Type":"application/json; charset=utf-8"}}));
-      }catch{return text("Cannot create static share",409);}
+      }catch{return text(mode==="interactive"?"Cannot create interactive share":"Cannot create static share",409);}
     }
     return privateAsset(req,env,url,true);
   }
@@ -434,20 +439,24 @@ async function admin(req,env,url,fetcher){
     if(path==="/__lp/share"&&method==="GET"){
       const p=url.searchParams.get("path");
       if(!browserSharePath(p))return text("Only the homepage or an individually registered report version may be shared",403);
-      return html(shareForm(p,shareTarget(p),nonce,"",homeOptions(url.searchParams)),200,nonce);
+      const mode=shareMode(url.searchParams.get("mode"));
+      if(!mode||(p==="home"&&mode!=="static"))return text("Invalid share mode",400);
+      return html(shareForm(p,shareTarget(p),nonce,"",homeOptions(url.searchParams),mode),200,nonce);
     }
     if(path==="/__lp/shares"&&method==="POST"){
       let form;try{form=await readForm(req);}catch{return text("Invalid request",400);}
       const p=form.get("path");
       if(!browserSharePath(p))return text("Only the homepage or an individually registered report version may be shared",403);
+      const mode=shareMode(form.get("mode"));
+      if(!mode||(p==="home"&&mode!=="static"))return text("Invalid share mode",400);
       const ttl=form.get("ttl"),raw=ttl==="custom"?form.get("minutes"):ttl;
       const minutes=/^[0-9]{1,5}$/.test(raw||"")?Number(raw):0;
       if((ttl!=="custom"&&!["60","1440","10080","43200"].includes(ttl))||minutes<1||minutes>MAX_TTL)
-        return html(shareForm(p,shareTarget(p),nonce,"有效期必须为 1 分钟至 30 天。",homeOptions(form)),400,nonce);
+        return html(shareForm(p,shareTarget(p),nonce,"有效期必须为 1 分钟至 30 天。",homeOptions(form),mode),400,nonce);
       try{
-        const record=p==="home"?await createHomeShare(env,minutes,homeOptions(form)):await createShare(env,p,minutes);
+        const record=p==="home"?await createHomeShare(env,minutes,homeOptions(form)):await createShare(env,p,minutes,mode);
         return html(createdPage(record,await shareUrl(env,record.id),nonce),201,nonce);
-      }catch{return html(shareForm(p,shareTarget(p),nonce,"无法创建分享，请重试。",homeOptions(form)),409,nonce);}
+      }catch{return html(shareForm(p,shareTarget(p),nonce,"无法创建分享，请核对报告是否为自包含 HTML。",homeOptions(form),mode),409,nonce);}
     }
     if(path==="/__lp/shares"&&method==="GET"){
       const cursor=url.searchParams.get("cursor")||"";

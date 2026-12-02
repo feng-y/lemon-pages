@@ -159,5 +159,50 @@ try{
    await viewer.close();
    console.log("WebKit enhanced anonymous share",fast?"commit":"deployed",": fixed runtime active, arbitrary scripts blocked");
  }
+ // Exercise the exact Rook prototypes already registered in the real Pages repo.
+ for(const version of [2,3]){
+   const path="reports/rook-kanban-issue-ui-v"+version;
+   const source=readFileSync(new URL("../public/"+path+"/index.html",import.meta.url));
+   const grant=await mf.dispatchFetch(OWNER+"/__lp/publish-commit-share",{
+     method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","X-To-Pages-Publish":"1",
+       Authorization:"Basic "+Buffer.from("lemon:"+PW).toString("base64")},
+     body:new URLSearchParams({path,commit:"a".repeat(40),mode:"interactive",source_sha256:createHash("sha256").update(source).digest("hex")})});
+   assert.equal(grant.status,201);
+   const receipt=await grant.json(),viewer=await context(),report=await viewer.newPage();
+   await report.setViewportSize({width:1280,height:900});
+   const res=await report.goto(receipt.url);assert.equal(res.status(),200);
+   const frame=report.frameLocator("iframe[title='交互原型']");
+   await frame.locator("#inviteBtn").click();
+   await frame.locator("#inviteRounds").selectOption("2");
+   await frame.locator("#inviteInstruction").fill("synthetic context");
+   await frame.locator("#inviteConfirm").click();
+   await frame.locator("#agentList").getByText("实现",{exact:true}).waitFor();
+   await frame.locator("#timeline").getByText("synthetic context",{exact:false}).first().waitFor();
+   await frame.locator("#timeline").getByText("第 2/2 轮",{exact:false}).first().waitFor();
+   await frame.locator("#comment").fill("@实现 请继续处理");
+   await frame.locator("#sendBtn").click();
+   await frame.locator("#timeline").getByText("请继续处理",{exact:false}).first().waitFor();
+   await frame.locator("#labelsBtn").click();
+   const tag=frame.locator("[data-label]").first();
+   const before=await tag.getAttribute("aria-pressed");await tag.click();
+   assert.notEqual(await tag.getAttribute("aria-pressed"),before);
+   if(version===3){
+     await frame.locator("#projectBtn").click();
+     await frame.locator("[data-project=none]").click();
+     assert.match(await frame.locator("#projectValue").innerText(),/未关联|未设置|无项目/);
+   }
+   const bounds=await frame.locator("body").evaluate(async()=>{
+     let parentBlocked=false,cookieBlocked=false,storageBlocked=false,fetchBlocked=false;
+     try{void parent.document.body;}catch{parentBlocked=true;}
+     try{void document.cookie;}catch{cookieBlocked=true;}
+     try{void localStorage.length;}catch{storageBlocked=true;}
+     try{await fetch("https://owner.lemon-pages.test/");}catch{fetchBlocked=true;}
+     return {parentBlocked,cookieBlocked,storageBlocked,fetchBlocked};
+   });
+   assert.deepEqual(bounds,{parentBlocked:true,cookieBlocked:true,storageBlocked:true,fetchBlocked:true});
+   await report.setViewportSize({width:402,height:874});await width(report);
+   await viewer.close();
+   console.log("ROOK_INTERACTIVE_SHARE",version,"invite, rounds, mention, labels, project, isolated origin passed");
+ }
  await visitor.close();await owner.close();
 }finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await mf.dispose();rmSync(certDir,{recursive:true,force:true});}
