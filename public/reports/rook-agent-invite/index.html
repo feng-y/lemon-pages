@@ -29,6 +29,10 @@ h1, h2, h3, p { margin-top: 0; }
 .primary { color: #fff; border-color: var(--accent); background: var(--accent); }
 .primary:hover:not(:disabled) { background: var(--accent-strong); }
 .primary:disabled { opacity: 1; border-color: #c7d3ea; background: #c7d3ea; cursor: not-allowed; }
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 5px 9px; border: 1px solid #e0e4eb; border-radius: 9px; font-size: 12px; }
+.btn.primary { color: #fff; border-color: var(--accent); background: var(--accent); }
+.search-box { display: flex; align-items: center; height: 35px; padding: 0 10px 0 31px; border: 1px solid #dfe4ec; border-radius: 9px; background: #fff; color: #a4acb9; font-size: 12px; }
+.note-area { min-height: 96px; padding: 8px 10px; border: 1px solid #dfe4ec; border-radius: 9px; background: #fff; color: #a4acb9; font-size: 12px; line-height: 1.6; }
 
 .page { max-width: 1320px; margin: 0 auto; padding: 34px 28px 60px; }
 .doc-head .kicker { display: inline-flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 12px; letter-spacing: .04em; }
@@ -84,7 +88,7 @@ h1, h2, h3, p { margin-top: 0; }
 .facts dt { color: #5f6c80; }
 .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .prop-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; }
-.prop-actions button { padding: 5px 9px; font-size: 12px; }
+.prop-actions .btn { padding: 5px 9px; font-size: 12px; }
 
 .prop-section { margin-top: 18px; }
 .prop-section > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
@@ -92,7 +96,7 @@ h1, h2, h3, p { margin-top: 0; }
 .prop-section h3::before { content: '▾'; color: #8b919d; font-size: 9px; }
 .prop-section .count { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: #f2f4f8; color: #5a6678; font-size: 10px; }
 .prop-section header .grow { flex: 1; }
-.prop-section .add { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 6px; color: #2f4f86; border-color: #cddbf7; background: #f7faff; font-size: 14px; line-height: 1; }
+.prop-section .add { display: grid; cursor: pointer; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 6px; color: #2f4f86; border-color: #cddbf7; background: #f7faff; font-size: 14px; line-height: 1; }
 .prop-empty { margin: 0; color: var(--text-3); font-size: 11.5px; line-height: 1.6; }
 
 .side-agent { display: flex; align-items: flex-start; gap: 9px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
@@ -117,13 +121,13 @@ h1, h2, h3, p { margin-top: 0; }
 .invite-pop header .grow { flex: 1; }
 .invite-pop h2 { margin: 0 0 5px; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
 .invite-pop header p { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.6; }
-.invite-pop .close { width: 26px; height: 26px; padding: 0; border: 0; color: var(--text-3); font-size: 15px; }
+.invite-pop .close { display: grid; place-items: center; width: 26px; height: 26px; color: var(--text-3); font-size: 15px; }
 .search { position: relative; margin-top: 13px; }
 .search svg { position: absolute; left: 10px; top: 50%; translate: 0 -50%; color: #8b919d; }
 .search input { padding: 8px 10px 8px 31px; font-size: 12px; }
 .tabs { display: flex; gap: 18px; margin-top: 13px; border-bottom: 1px solid var(--border); }
-.tabs button { padding: 6px 1px 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--text-2); font-size: 12px; }
-.tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: #2659a9; font-weight: 650; }
+.tabs .tab { padding: 6px 1px 8px; border-bottom: 2px solid transparent; color: var(--text-2); font-size: 12px; }
+.tabs .tab[aria-selected="true"] { border-bottom-color: var(--accent); color: #2659a9; font-weight: 650; }
 .pick-list { display: grid; gap: 8px; margin-top: 12px; }
 .pick-card { display: grid; grid-template-columns: 34px minmax(0, 1fr) 18px; align-items: start; gap: 9px; padding: 11px; border: 1px solid var(--border); border-radius: 10px; background: #fff; cursor: pointer; }
 .pick-card:hover { border-color: #b9c5d8; }
@@ -148,7 +152,7 @@ h1, h2, h3, p { margin-top: 0; }
 .note-field textarea { min-height: 96px; resize: vertical; font-size: 12px; line-height: 1.6; }
 .note-field .counter { margin: 4px 0 0; color: var(--text-3); font-size: 10.5px; text-align: right; }
 .invite-pop footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 16px; }
-.invite-pop footer button { padding: 7px 14px; font-size: 12.5px; }
+.invite-pop footer .btn { padding: 7px 14px; font-size: 12.5px; }
 
 .spec { margin-top: 30px; }
 .spec h2 { margin: 0 0 10px; font-size: 16px; }
@@ -230,9 +234,9 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
       <aside class="props">
         <h2>属性</h2>
         <dl class="facts"><dt>来源</dt><dd>Chat 反馈 #70</dd><dt>处理人</dt><dd>lin</dd></dl>
-        <div class="prop-actions"><button type="button">订阅需求</button><button type="button">编辑需求属性</button></div>
+        <div class="prop-actions"><span class="btn">订阅需求</span><span class="btn">编辑需求属性</span></div>
         <section class="prop-section">
-          <header><h3>协作智能体</h3><span class="count">0</span><span class="grow"></span><button type="button" class="add" aria-label="邀请智能体">+</button></header>
+          <header><h3>协作智能体</h3><span class="count">0</span><span class="grow"></span><span class="add" role="img" aria-label="邀请智能体">+</span></header>
           <p class="prop-empty">未邀请</p>
         </section>
         <section class="prop-section">
@@ -265,9 +269,9 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
       <aside class="props">
         <h2>属性</h2>
         <dl class="facts"><dt>来源</dt><dd>Chat 反馈 #70</dd><dt>处理人</dt><dd>lin</dd></dl>
-        <div class="prop-actions"><button type="button">订阅需求</button><button type="button">编辑需求属性</button></div>
+        <div class="prop-actions"><span class="btn">订阅需求</span><span class="btn">编辑需求属性</span></div>
         <section class="prop-section">
-          <header><h3>协作智能体</h3><span class="count">0</span><span class="grow"></span><button type="button" class="add" aria-label="邀请智能体" aria-expanded="true">+</button></header>
+          <header><h3>协作智能体</h3><span class="count">0</span><span class="grow"></span><span class="add" role="img" aria-label="邀请智能体">+</span></header>
           <p class="prop-empty">未邀请</p>
         </section>
         <section class="prop-section">
@@ -283,15 +287,15 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
           <h2>邀请智能体</h2>
           <p>选择一个专业智能体参与当前任务，执行分析、实现等工作。</p>
         </div>
-        <button type="button" class="close" aria-label="关闭">✕</button>
+        <span class="close" role="img" aria-label="关闭">✕</span>
       </header>
       <div class="search">
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.4" stroke="currentColor" stroke-width="1.4"/><path d="m10.4 10.4 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-        <input type="search" placeholder="搜索智能体名称或职责" autocomplete="off">
+        <div class="search-box">搜索智能体名称或职责</div>
       </div>
       <div class="tabs" role="tablist">
-        <button type="button" role="tab" aria-selected="true">我的智能体</button>
-        <button type="button" role="tab" aria-selected="false">平台智能体</button>
+        <span class="tab" role="tab" aria-selected="true">我的智能体</span>
+        <span class="tab" role="tab" aria-selected="false">平台智能体</span>
       </div>
       <div class="pick-list" role="listbox" aria-label="可邀请的智能体">
         <div class="pick-card" role="option" aria-selected="true">
@@ -320,13 +324,13 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
       </div>
       <div class="note-field">
         <label for="invite-note">任务说明（可选）
-          <textarea id="invite-note" placeholder="描述需要该智能体完成的具体工作，例如：基于分析结论制定修复方案、评估影响范围与风险、提交实现 PR 并关联本需求。"></textarea>
+          <div class="note-area" id="invite-note">描述需要该智能体完成的具体工作，例如：基于分析结论制定修复方案、评估影响范围与风险、提交实现 PR 并关联本需求。</div>
         </label>
         <p class="counter">0 / 500</p>
       </div>
       <footer>
-        <button type="button">取消</button>
-        <button type="button" class="primary">邀请并执行</button>
+        <span class="btn">取消</span>
+        <span class="btn primary">邀请并执行</span>
       </footer>
     </section>
   </section>
@@ -355,9 +359,9 @@ table.spec-table { width: 100%; border-collapse: collapse; background: #fff; bor
       <aside class="props">
         <h2>属性</h2>
         <dl class="facts"><dt>来源</dt><dd>Chat 反馈 #70</dd><dt>处理人</dt><dd>lin</dd></dl>
-        <div class="prop-actions"><button type="button">订阅需求</button><button type="button">编辑需求属性</button></div>
+        <div class="prop-actions"><span class="btn">订阅需求</span><span class="btn">编辑需求属性</span></div>
         <section class="prop-section">
-          <header><h3>协作智能体</h3><span class="count">1</span><span class="grow"></span><button type="button" class="add" aria-label="邀请智能体">+</button></header>
+          <header><h3>协作智能体</h3><span class="count">1</span><span class="grow"></span><span class="add" role="img" aria-label="邀请智能体">+</span></header>
           <article class="side-agent">
             <span class="agent-icon small"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="7.5" width="16" height="11.5" rx="3" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="13" r="1.15" fill="currentColor"/><circle cx="15" cy="13" r="1.15" fill="currentColor"/><path d="M12 7.5V4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="3.2" r="1.2" fill="currentColor"/></svg></span>
             <div class="grow">
