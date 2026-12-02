@@ -4,7 +4,7 @@ const REPO="feng-y/lemon-pages", MAX_SOURCE=512*1024, MAX_CATALOG=2*1024*1024;
 const safePath=p=>typeof p==="string"&&p.length<=1000&&p.startsWith("reports/")&&p.split("/").every(s=>/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(s));
 const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");
 async function read(fetcher,url,limit){
-  const res=await fetcher(url,{redirect:"manual",headers:{"Accept":"application/octet-stream","User-Agent":"lemon-pages-commit-share"},
+  const res=await fetcher(url,{redirect:"manual",headers:{"Accept":url.startsWith("https://api.github.com/")?"application/vnd.github+json":"application/octet-stream","User-Agent":"lemon-pages-commit-share"},
     signal:AbortSignal.timeout(8000)});
   if(res.status!==200||!res.body)throw new Error("commit source unavailable");
   const length=Number(res.headers.get("Content-Length"));
