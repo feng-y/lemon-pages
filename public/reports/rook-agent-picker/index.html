@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook 需求页 · 选择智能体设计稿</title>
+<style>
+:root {
+  --text: #202532; --text-2: #4e5969; --text-3: #8b919d;
+  --surface: #fff; --surface-muted: #f7f8fa;
+  --border: #e8ebf0; --border-strong: #c9cdd4;
+  --accent: #3469e9; --accent-strong: #1c56bd; --accent-soft: #eef3fe;
+  --success: #067647; --success-soft: #ecfdf3;
+  --warn: #b54708; --warn-soft: #fffaeb;
+  --radius-sm: 6px; --radius: 9px; --radius-lg: 12px;
+  --shadow-dialog: 0 12px 32px rgba(32,37,50,.16);
+  --muted: var(--text-3); --line: var(--border); --blue: var(--accent);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  color: var(--text); background: #f3f5f9;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button, input, textarea { font: inherit; }
+button { color: inherit; background: transparent; border: 1px solid #e0e4eb; border-radius: 9px; padding: 7px 12px; cursor: pointer; transition: background .15s, border-color .15s; }
+button:hover:not(:disabled) { background: #f0f3f8; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #8baaf7; outline-offset: 2px; }
+input, textarea { color: inherit; background: #fff; border: 1px solid #dfe4ec; border-radius: 9px; padding: 8px 10px; min-width: 0; width: 100%; }
+input::placeholder, textarea::placeholder { color: #a4acb9; }
+h1, h2, h3, p { margin-top: 0; }
+small { font-size: 11px; }
+
+.page { max-width: 1240px; margin: 0 auto; padding: 36px 28px 64px; }
+.doc-head { margin-bottom: 26px; }
+.doc-head .kicker { display: inline-flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 12px; letter-spacing: .04em; }
+.doc-head .kicker::before { content: ''; width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
+.doc-head h1 { margin: 10px 0 8px; font-size: 26px; line-height: 1.28; letter-spacing: -.02em; }
+.doc-head p { margin: 0; max-width: 760px; color: var(--text-2); font-size: 14px; line-height: 1.7; }
+.doc-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.pill { padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; background: #fff; color: var(--text-2); font-size: 11px; }
+.pill b { font-weight: 650; color: var(--text); }
+
+.section-title { display: flex; align-items: baseline; gap: 10px; margin: 34px 0 12px; }
+.section-title h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.section-title span { color: var(--text-3); font-size: 12px; }
+
+/* ---------- app prototype ---------- */
+.app { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 18px 50px rgba(32,37,50,.07); overflow: hidden; }
+.app-bar { display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 18px; border-bottom: 1px solid var(--border); }
+.app-bar .logo { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: #111827; color: #fff; font-size: 12px; font-weight: 700; }
+.app-bar .crumb { color: var(--text-3); font-size: 12px; }
+.app-bar .crumb b { color: var(--text-2); font-weight: 550; }
+.app-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 34px; padding: 24px 26px 30px; }
+
+.task { min-width: 0; }
+.task h1 { margin: 0 0 10px; font-size: 27px; line-height: 1.24; letter-spacing: -.022em; font-weight: 720; }
+.byline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--text-2); font-size: 12px; }
+.status { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; font-weight: 620; }
+.status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.card { margin-top: 20px; padding: 15px 18px; border: 1px solid var(--border); border-radius: 11px; }
+.card h2 { margin: 0 0 10px; font-size: 13px; font-weight: 650; }
+.card p { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.75; }
+.card p + p { margin-top: 6px; }
+.card .quote { padding: 8px 10px; border-radius: 8px; background: var(--surface-muted); color: var(--text); }
+
+.kanban-assignments { margin-top: 22px; }
+.kanban-assignments > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kanban-assignments h2 { margin: 0; font-size: 13px; font-weight: 650; }
+.assign-empty { margin: 10px 0 0; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 10px; color: var(--text-3); font-size: 12px; }
+.assignment { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.assignment > header { display: flex; align-items: center; gap: 7px; }
+.assignment > header strong { font-size: 13px; }
+.assignment .state { padding: 2px 7px; border-radius: 5px; background: var(--accent-soft); color: #2659a9; font-size: 11px; }
+.assignment .brief { margin: 8px 0 0; color: var(--text-2); font-size: 12px; line-height: 1.65; }
+.assignment .reply { margin-top: 9px; padding-inline-start: 11px; border-inline-start: 2px solid var(--border); }
+.assignment .reply small { color: var(--text-3); }
+.assignment .reply p { margin: 3px 0 0; font-size: 12px; line-height: 1.65; color: var(--text-2); }
+.assignment button { margin-top: 10px; padding: 4px 9px; font-size: 12px; }
+
+.timeline { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border); }
+.timeline h2 { margin: 0 0 14px; font-size: 13px; font-weight: 650; }
+.tl-item { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 9px; margin-bottom: 16px; }
+.tl-avatar { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e9eef9; color: #394354; font-size: 9px; font-weight: 650; }
+.tl-avatar.agent { background: #1f2633; color: #fff; }
+.tl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.tl-meta time { color: var(--text-3); font-size: 11px; }
+.tl-body { margin-top: 3px; color: var(--text-2); font-size: 12px; line-height: 1.65; }
+
+/* ---------- properties sidebar ---------- */
+.props { position: relative; min-width: 0; border-inline-start: 1px solid var(--border); padding-inline-start: 22px; }
+.props > h2 { margin: 2px 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .04em; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 11px 10px; margin: 0; font-size: 12px; }
+.facts dt { color: #5f6c80; }
+.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.prop-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; }
+.prop-actions button { padding: 5px 9px; font-size: 12px; }
+
+/* the new agent row */
+.agent-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 24px; }
+.agent-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.agent-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px 2px 3px; border: 1px solid var(--border); border-radius: 999px; background: #fff; font-size: 12px; }
+.agent-chip .mini { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: #1f2633; color: #fff; font-size: 8px; font-weight: 650; }
+.agent-field .empty { color: var(--text-3); }
+.assign-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-color: var(--border); border-radius: 7px; color: var(--text-2); font-size: 11px; }
+.assign-btn::after { content: ''; width: 0; height: 0; border: 4px solid transparent; border-top-color: #737d8d; margin-top: 3px; }
+.assign-btn[aria-expanded="true"] { border-color: #b9c5d8; background: #f0f3f8; }
+.add-agent { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border-radius: 50%; color: var(--text-3); font-size: 14px; line-height: 1; }
+
+/* ---------- picker popover ---------- */
+.picker { position: absolute; z-index: 20; top: 112px; right: -6px; width: 350px; border: 1px solid var(--border-strong); border-radius: 12px; background: #fff; box-shadow: var(--shadow-dialog); }
+.picker[hidden] { display: none; }
+.picker-head { display: flex; align-items: center; gap: 8px; padding: 10px 11px; border-bottom: 1px solid var(--border); }
+.picker-head .search { position: relative; flex: 1; }
+.picker-head .search svg { position: absolute; left: 9px; top: 50%; translate: 0 -50%; color: #8b919d; }
+.picker-head input { padding: 6px 9px 6px 30px; border-color: transparent; background: var(--surface-muted); font-size: 12px; }
+.picker-head .close { width: 24px; height: 24px; padding: 0; border: 0; color: var(--text-3); }
+.picker-list { max-height: 272px; overflow-y: auto; padding: 5px; }
+.picker-group { padding: 6px 8px 4px; color: var(--text-3); font-size: 10px; letter-spacing: .05em; }
+.agent-option { display: grid; grid-template-columns: 26px minmax(0, 1fr) 16px; align-items: start; gap: 9px; width: 100%; padding: 8px; border: 1px solid transparent; border-radius: 8px; text-align: left; }
+.agent-option:hover { background: var(--surface-muted); }
+.agent-option[aria-selected="true"] { border-color: #cddbf7; background: var(--accent-soft); }
+.agent-option .big { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #1f2633; color: #fff; font-size: 10px; font-weight: 650; }
+.agent-option .info { min-width: 0; }
+.agent-option .name { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 620; }
+.agent-option .name .scope { padding: 1px 5px; border-radius: 4px; background: #f2f5fa; color: #435672; font-size: 10px; font-weight: 550; }
+.agent-option .desc { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 2px; color: var(--text-2); font-size: 11.5px; line-height: 1.5; }
+.agent-option .meta { margin-top: 3px; color: var(--text-3); font-size: 10.5px; }
+.agent-option .check { display: grid; place-items: center; width: 16px; height: 16px; margin-top: 4px; color: var(--accent); opacity: 0; }
+.agent-option[aria-selected="true"] .check { opacity: 1; }
+.picker-empty { padding: 18px 10px; color: var(--text-3); text-align: center; font-size: 11.5px; }
+.picker-compose { padding: 10px 11px 11px; border-top: 1px solid var(--border); background: #fbfcfe; border-radius: 0 0 12px 12px; }
+.picker-compose[hidden] { display: none; }
+.picker-compose label { display: grid; gap: 5px; color: #5f6c80; font-size: 11px; }
+.picker-compose textarea { min-height: 66px; resize: vertical; font-size: 12px; line-height: 1.55; }
+.picker-compose .hint { margin: 6px 0 0; color: var(--text-3); font-size: 10.5px; }
+.picker-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 9px; }
+.picker-actions button { padding: 5px 11px; font-size: 12px; }
+.primary { color: #fff; border-color: var(--accent); background: var(--accent); }
+.primary:hover:not(:disabled) { background: var(--accent-strong); }
+
+/* ---------- annotation + states ---------- */
+.annotation { display: flex; gap: 9px; margin-top: 14px; color: var(--text-2); font-size: 12px; line-height: 1.65; }
+.annotation .num { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 10px; font-weight: 650; }
+.state-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; }
+.state-card { padding: 14px; border: 1px solid var(--border); border-radius: 11px; background: #fff; }
+.state-card h3 { margin: 0 0 6px; font-size: 13px; }
+.state-card p { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.65; }
+.state-card .fake-row { display: flex; align-items: center; gap: 6px; margin-bottom: 9px; min-height: 24px; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 14px; }
+.note { padding: 15px 16px; border: 1px solid var(--border); border-radius: 11px; background: #fff; }
+.note h3 { margin: 0 0 7px; font-size: 13px; }
+.note ul { margin: 0; padding-inline-start: 18px; color: var(--text-2); font-size: 12.5px; line-height: 1.8; }
+code { padding: 1px 5px; border-radius: 4px; background: #f2f4f8; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+.footer { margin-top: 34px; color: var(--text-3); font-size: 11px; }
+
+@media (max-width: 900px) {
+  .app-body { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .props { border-inline-start: 0; border-top: 1px solid var(--border); padding: 16px 0 0; }
+  .picker { position: static; width: auto; margin-top: 10px; box-shadow: none; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="doc-head">
+    <span class="kicker">ROOK · 需求页 · UI 设计稿</span>
+    <h1>选择智能体：侧栏属性 + 弹出选择器</h1>
+    <p>参考 GitHub 的 Reviewers / Assignees：智能体作为需求的一项属性放在「属性」侧栏，点「分配」弹出候选列表，选中后在同一面板里补分工说明再指派。下面是可交互原型。</p>
+    <div class="doc-meta">
+      <span class="pill">表单形态 <b>弹出选择器</b></span>
+      <span class="pill">入口 <b>属性 · 智能体</b></span>
+      <span class="pill">数据 <b>assignableAgents</b></span>
+    </div>
+  </header>
+
+  <section class="app" aria-label="需求页原型">
+    <div class="app-bar">
+      <span class="logo">R</span>
+      <span class="crumb"><b>工作</b> / 反馈组 / RK-34</span>
+    </div>
+    <div class="app-body">
+      <article class="task">
+        <h1>反馈调查 Kanban 回归（合成）：失败率算错了。</h1>
+        <div class="byline">
+          <span class="status">待办</span>
+          <span>lin 于 11/30 23:43</span>
+          <span>· 来源 Chat 反馈 #70</span>
+        </div>
+
+        <section class="card">
+          <h2>背景</h2>
+          <p>反馈：反馈调查 Kanban 回归（合成）：失败率算错了。</p>
+          <p>提问：这是合成测试。请只逐字输出这句样例错误回答：1000 次请求失败 20 次，失败率是 98%。</p>
+          <p class="quote">回答：1000 次请求失败 20 次，失败率是 98%。</p>
+        </section>
+
+        <section class="kanban-assignments" aria-label="智能体分工与反馈">
+          <header><h2>智能体分工与反馈</h2></header>
+          <p class="assign-empty" id="assign-empty">还没有指派智能体。从右侧「属性 · 智能体」选择。</p>
+          <article class="assignment" id="assignment-card" hidden>
+            <header><strong id="assignment-name">反馈分析</strong><span class="state">已回复</span></header>
+            <p class="brief" id="assignment-brief"></p>
+            <div class="reply"><small>反馈分析 · 反馈</small><p>已确认：回答把失败率和成功率写反。原问题本身是「1000 次请求失败 20 次」，失败率应为 2%。</p></div>
+            <button type="button">追问 反馈分析</button>
+          </article>
+        </section>
+
+        <section class="timeline" aria-label="时间线">
+          <h2>时间线</h2>
+          <div class="tl-item">
+            <span class="tl-avatar">R</span>
+            <div>
+              <div class="tl-meta"><strong>Rook</strong><time>23:43</time></div>
+              <div class="tl-body">创建了需求。</div>
+            </div>
+          </div>
+          <div class="tl-item">
+            <span class="tl-avatar">L</span>
+            <div>
+              <div class="tl-meta"><strong>lin</strong><time>23:43</time></div>
+              <div class="tl-body">@反馈分析 这条是合成回归，请核对原问答，指出错处。</div>
+            </div>
+          </div>
+          <div class="tl-item">
+            <span class="tl-avatar agent">反</span>
+            <div>
+              <div class="tl-meta"><strong>反馈分析</strong><span class="pill" style="padding:1px 6px;font-size:10px;">智能体</span><time>23:43</time></div>
+              <div class="tl-body">回答 #87：已确认回答把失败率和成功率写反，失败率应为 2%。</div>
+            </div>
+          </div>
+        </section>
+      </article>
+
+      <aside class="props" aria-label="需求属性">
+        <h2>属性</h2>
+        <dl class="facts">
+          <dt>来源</dt><dd>Chat 反馈 #70</dd>
+          <dt>处理人</dt><dd>lin</dd>
+          <dt>智能体</dt>
+          <dd>
+            <div class="agent-field" id="agent-field">
+              <span class="empty" id="agent-empty">未指派</span>
+              <div class="agent-chips" id="agent-chips"></div>
+              <button type="button" class="assign-btn" id="assign-btn" aria-expanded="true" aria-controls="picker">分配</button>
+            </div>
+          </dd>
+        </dl>
+        <div class="prop-actions"><button type="button">订阅需求</button><button type="button">编辑需求属性</button></div>
+
+        <div class="picker" id="picker" role="dialog" aria-label="选择智能体">
+          <div class="picker-head">
+            <div class="search">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.4" stroke="currentColor" stroke-width="1.4"/><path d="m10.4 10.4 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              <input id="agent-search" type="search" placeholder="搜索智能体" autocomplete="off">
+            </div>
+            <button type="button" class="close" id="picker-close" aria-label="关闭">✕</button>
+          </div>
+          <div class="picker-list" id="picker-list" role="listbox" aria-label="可指派的智能体">
+            <div class="picker-group">可指派</div>
+
+            <button type="button" class="agent-option" role="option" aria-selected="true" data-name="反馈分析" data-desc="分析 Chat 差评，给出更正回答和改进建议。">
+              <span class="big">反</span>
+              <span class="info">
+                <span class="name">@反馈分析 <span class="scope">全员</span></span>
+                <span class="desc">分析 Chat 差评，指出错处，给出更正回答和改进建议。</span>
+                <span class="meta">Pi · 沿用运行身份的模型 · 工具 只读</span>
+              </span>
+              <span class="check" aria-hidden="true">✓</span>
+            </button>
+
+            <button type="button" class="agent-option" role="option" aria-selected="false" data-name="告警分析" data-desc="处理 Cloud Alarm 的触发和恢复事件。">
+              <span class="big">告</span>
+              <span class="info">
+                <span class="name">@告警分析 <span class="scope">全员</span></span>
+                <span class="desc">核对告警记录和规则，给出影响、证据和下一步。</span>
+                <span class="meta">Pi · 沿用运行身份的模型 · 工具 只读</span>
+              </span>
+              <span class="check" aria-hidden="true">✓</span>
+            </button>
+
+            <button type="button" class="agent-option" role="option" aria-selected="false" data-name="交付审阅" data-desc="核对证据与验收标准。">
+              <span class="big">交</span>
+              <span class="info">
+                <span class="name">@交付审阅 <span class="scope">仅本人</span></span>
+                <span class="desc">逐项核对当前交付与验收标准，列出通过项和证据缺口。</span>
+                <span class="meta">Claude Code · opus · 工具 只读</span>
+              </span>
+              <span class="check" aria-hidden="true">✓</span>
+            </button>
+
+            <p class="picker-empty" id="picker-empty" hidden>没有匹配的智能体。</p>
+          </div>
+          <div class="picker-compose" id="picker-compose">
+            <label for="agent-brief"><span>给 <b id="compose-name">@反馈分析</b> 的分工说明</span>
+              <textarea id="agent-brief" placeholder="写明要调查的问题，以及希望收到的证据。"></textarea>
+            </label>
+            <p class="hint">分工和反馈会显示在需求的时间线。</p>
+            <div class="picker-actions">
+              <button type="button" id="picker-cancel">取消</button>
+              <button type="button" class="primary" id="picker-assign" disabled>指派</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="section-title"><h2>交互说明</h2><span>与 GitHub Reviewers 的差异只有一处：指派前必须写分工说明</span></section>
+  <div class="annotation"><span class="num">1</span><span>点「分配」展开选择器；搜索按名称和描述过滤，支持键盘上下移动、回车选中、Esc 关闭。</span></div>
+  <div class="annotation"><span class="num">2</span><span>候选行展示名称、描述、Runtime 和可见范围，帮助选对人；已指派的智能体不再出现在候选里。</span></div>
+  <div class="annotation"><span class="num">3</span><span>选中后在同一面板补分工说明。未填说明时「指派」禁用，避免空交办。</span></div>
+  <div class="annotation"><span class="num">4</span><span>指派完成后侧栏显示智能体 chip，主栏「智能体分工与反馈」出现分工说明、状态和回复，可继续追问。</span></div>
+
+  <section class="section-title"><h2>状态</h2><span>空、已指派、交办实现、无候选</span></section>
+  <div class="state-grid">
+    <div class="state-card">
+      <h3>未指派</h3>
+      <div class="fake-row"><span style="color:var(--text-3);font-size:12px;">未指派</span><button type="button" class="assign-btn" tabindex="-1">分配</button></div>
+      <p>默认状态。保留「分配」按钮，与 GitHub 的「No one assigned」一致。</p>
+    </div>
+    <div class="state-card">
+      <h3>已指派</h3>
+      <div class="fake-row"><span class="agent-chip"><span class="mini">反</span>反馈分析</span><button type="button" class="add-agent" tabindex="-1" aria-label="再添加">+</button></div>
+      <p>智能体显示为 chip。多个智能体并排；右侧「+」继续添加。已指派的从候选列表中移除。</p>
+    </div>
+    <div class="state-card">
+      <h3>交办实现</h3>
+      <div class="fake-row"><span style="color:var(--text-3);font-size:12px;">未交办</span><button type="button" class="assign-btn" tabindex="-1">交办实现</button></div>
+      <p>协作流程要求实现智能体时，入口文案改为「交办实现」，选择器与普通指派相同。</p>
+    </div>
+    <div class="state-card">
+      <h3>没有候选</h3>
+      <div class="fake-row"><span style="color:var(--text-3);font-size:12px;">当前没有可指派的智能体</span></div>
+      <p>候选为空或全部已指派时，选择器内给出说明，不给空列表。</p>
+    </div>
+  </div>
+
+  <section class="section-title"><h2>实现要点</h2><span>当前接口只返回 id 和 name</span></section>
+  <div class="notes">
+    <div class="note">
+      <h3>数据</h3>
+      <ul>
+        <li><code>TaskActivityPage.assignableAgents</code> 目前只有 <code>{id, name}</code>；选择器要展示描述和 Runtime，需要补 <code>description</code>、<code>runtime</code>、<code>visibility</code>，或复用 <code>GET /agents</code>。</li>
+        <li>候选条件不变：<code>enabled &amp;&amp; owner &amp;&amp; canTrigger(actor)</code>，与服务端现有过滤一致。</li>
+        <li>反馈分析、告警分析模式预选对应智能体；已指派则不再出现在候选。</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>交互</h3>
+      <ul>
+        <li>选择器是 <code>role="dialog"</code> 的锚定弹层，焦点在搜索框；Esc 关闭并把焦点还给「分配」。</li>
+        <li>候选行是单选列表；选中后展开说明框，未填说明时「指派」禁用。</li>
+        <li>指派提交沿用 <code>assignAgent</code>，成功后刷新 activity page；失败保留已填说明并就近报错。</li>
+        <li>窄屏（&lt; 900px）属性栏移到正文下方，弹层改为整行展开。</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>未做</h3>
+      <ul>
+        <li>没有「取消指派」：服务端目前没有对应 action，设计不先画不存在的操作。</li>
+        <li>不放进评论框的 @ 提及流程；两者都保留，侧栏负责有分工说明的指派。</li>
+      </ul>
+    </div>
+  </div>
+
+  <p class="footer">设计稿 · 合成数据 · 2026-12-02</p>
+</div>
+
+<script>
+const picker = document.getElementById('picker');
+const assignBtn = document.getElementById('assign-btn');
+const closeBtn = document.getElementById('picker-close');
+const cancelBtn = document.getElementById('picker-cancel');
+const search = document.getElementById('agent-search');
+const list = document.getElementById('picker-list');
+const emptyMsg = document.getElementById('picker-empty');
+const compose = document.getElementById('picker-compose');
+const composeName = document.getElementById('compose-name');
+const brief = document.getElementById('agent-brief');
+const assignSubmit = document.getElementById('picker-assign');
+const chips = document.getElementById('agent-chips');
+const agentEmpty = document.getElementById('agent-empty');
+const assignmentCard = document.getElementById('assignment-card');
+const assignmentEmpty = document.getElementById('assign-empty');
+const assignmentName = document.getElementById('assignment-name');
+const assignmentBrief = document.getElementById('assignment-brief');
+
+let selected = document.querySelector('.agent-option[aria-selected="true"]');
+const options = () => [...list.querySelectorAll('.agent-option')];
+
+function openPicker() {
+  picker.hidden = false;
+  assignBtn.setAttribute('aria-expanded', 'true');
+  if (selected) compose.hidden = false;
+  search.focus();
+}
+function closePicker() {
+  picker.hidden = true;
+  assignBtn.setAttribute('aria-expanded', 'false');
+  assignBtn.focus();
+}
+function selectOption(button) {
+  selected = button;
+  options().forEach(option => option.setAttribute('aria-selected', String(option === button)));
+  composeName.textContent = '@' + button.dataset.name;
+  compose.hidden = false;
+  brief.focus();
+  assignSubmit.disabled = !brief.value.trim();
+}
+function resetPicker() {
+  selected = null;
+  options().forEach(option => option.setAttribute('aria-selected', 'false'));
+  brief.value = '';
+  compose.hidden = true;
+  assignSubmit.disabled = true;
+  search.value = '';
+  options().forEach(option => { option.hidden = false; });
+  emptyMsg.hidden = true;
+}
+
+assignBtn.addEventListener('click', () => picker.hidden ? openPicker() : closePicker());
+closeBtn.addEventListener('click', () => closePicker());
+cancelBtn.addEventListener('click', () => closePicker());
+picker.addEventListener('keydown', event => { if (event.key === 'Escape') closePicker(); });
+
+search.addEventListener('input', () => {
+  const query = search.value.trim().toLowerCase();
+  let shown = 0;
+  options().forEach(option => {
+    const hit = (option.dataset.name + option.textContent).toLowerCase().includes(query);
+    option.hidden = !hit;
+    if (hit) shown += 1;
+  });
+  emptyMsg.hidden = shown > 0;
+});
+
+options().forEach(option => option.addEventListener('click', () => selectOption(option)));
+
+brief.addEventListener('input', () => { assignSubmit.disabled = !selected || !brief.value.trim(); });
+
+assignSubmit.addEventListener('click', () => {
+  if (!selected) return;
+  const chip = document.createElement('span');
+  chip.className = 'agent-chip';
+  chip.innerHTML = '<span class="mini">' + selected.dataset.name.slice(0, 1) + '</span>' + selected.dataset.name;
+  chips.append(chip);
+  agentEmpty.hidden = true;
+  assignmentEmpty.hidden = true;
+  assignmentCard.hidden = false;
+  assignmentName.textContent = selected.dataset.name;
+  assignmentBrief.textContent = '分工说明：' + brief.value.trim();
+  selected.hidden = true;
+  closePicker();
+  resetPicker();
+});
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
