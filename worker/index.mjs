@@ -376,13 +376,18 @@ async function admin(req,env,url,fetcher){
   // scoped publish operation, never a browser session or general share API.
   if(req.headers.has("Authorization")){
     const commitShare=path==="/__lp/publish-commit-share"&&method==="POST";
+    const shareCapability=path==="/__lp/publish-commit-share"&&method==="GET";
     const publishShare=(path==="/__lp/publish-share"&&method==="POST")||commitShare;
-    if(!publishShare&&(path.startsWith("/__lp/")||!["GET","HEAD"].includes(method)))return text("Forbidden",403);
-    if(publishShare&&(req.headers.has("Origin")||req.headers.has("Cookie")||
+    if(!publishShare&&!shareCapability&&(path.startsWith("/__lp/")||!["GET","HEAD"].includes(method)))return text("Forbidden",403);
+    if((publishShare||shareCapability)&&(req.headers.has("Origin")||req.headers.has("Cookie")||
        req.headers.get("X-To-Pages-Publish")!=="1"||url.search))return text("Forbidden",403);
     if(!await passwordMatches(env,basicPassword(req.headers.get("Authorization")))){
       if(!await throttle(req,env))return text("Too many attempts",429);
       return text("Unauthorized",401);
+    }
+    if(shareCapability){
+      // Read-only authenticated negotiation: no source fetch, no grant insertion.
+      return common(new Response(JSON.stringify({protocol:"commit-snapshot-v1",max_source_bytes:512*1024}),{status:200,headers:{"Content-Type":"application/json; charset=utf-8"}}));
     }
     if(publishShare){
       let form;try{form=await readForm(req);}catch{return text("Invalid request",400);}
