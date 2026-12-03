@@ -1,0 +1,459 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rook Memory Subsystem 独立设计</title><style> :root{color-scheme:light dark;--bg:#fff;--fg:#1f2937;--muted:#64748b;--border:#d9e0e7;--panel:#f6f8fa;--accent:#0f766e} @media(prefers-color-scheme:dark){:root{--bg:#10151b;--fg:#e5e7eb;--muted:#a3b0bf;--border:#34404b;--panel:#18212b;--accent:#5eead4}} *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif} main{max-width:960px;margin:0 auto;padding:40px 24px 72px}h1{font-size:2rem;line-height:1.3;margin:0 0 20px}h2{font-size:1.35rem;line-height:1.4;margin:2rem 0 .8rem;border-bottom:1px solid var(--border);padding-bottom:.35rem}h3{font-size:1.05rem;margin:1.4rem 0 .5rem}p{margin:.6rem 0 1rem}a{color:var(--accent)}blockquote{margin:1rem 0;padding:.3rem 1rem;border-left:3px solid var(--accent);color:var(--muted)}table{width:100%;border-collapse:collapse;line-height:1.6;margin:1rem 0;overflow-wrap:anywhere}th,td{text-align:left;vertical-align:top;padding:10px 12px;border:1px solid var(--border)}th{background:var(--panel);font-weight:600}pre{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:16px;overflow:auto;font-size:.88rem;line-height:1.5}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}li{margin:.3rem 0}@media(max-width:600px){main{padding:24px 14px 48px}h1{font-size:1.6rem}th,td{padding:7px;font-size:.89rem}}</style></head><body><main><nav aria-label="站点导航" style="margin-bottom:16px;font-size:.875rem"><a href="/">返回导航</a></nav><h1>Rook Memory Subsystem 独立设计</h1>
+<blockquote>
+<p>规划 V1 · 待实施 · 2026-12-03（北京时间）<br />
+项目：Rook；专题：Memory Subsystem；归档：Todo 规划。</p>
+</blockquote>
+<h2>0. 决策与实施边界</h2>
+<p>Memory 是 Rook Harness 中独立的核心组件，不属于 Chat、Kanban 或某个 Runtime。它管理跨运行认知、经验和工作记忆，而不是替代 Task、Run、事件队列、调度状态及 Runtime 原生检查点。</p>
+<p><strong>最新决策：Memory 不属于 System Bot 一期关键路径。</strong> Bot 在 Memory 未建设、未启用或不可用时，仍必须能接收工作、执行、交付和恢复。原设计 M0–M5 调整为 Memory 专项内部的实施步骤，不是 Bot 一期前置条件；启动时间、优先级和技术选型需专项评估。当前文档仅为独立规划，未核对 Rook 最新代码、未实施、未验证性能收益。</p>
+<h2>1. 设计依据</h2>
+<p>Anthropic 的 Always-on Agent 机制强调持久记忆、事件、定时器、权限及输出交付。其建议引用已有外部系统中的信息，而非反复复制。Rook 应区分当前工作的可恢复状态与跨任务经验积累：复用 Task、Run 和 Artifact 作为 Memory 来源，但不以这些对象代替 Memory 本身。</p>
+<table>
+<thead>
+<tr>
+  <th>参考</th>
+  <th>借鉴方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><a href="https://claude.com/resources/articles/building-always-on-agents">Building always-on agents</a></td>
+  <td>持久记忆与持续执行的独立职责</td>
+</tr>
+<tr>
+  <td><a href="https://www.anthropic.com/research/components-of-agent-memory">The components of agent memory</a></td>
+  <td>记忆质量、跨会话学习与反馈</td>
+</tr>
+<tr>
+  <td>Claude Managed Agents</td>
+  <td>独立 Memory Store、版本和跨会话装载</td>
+</tr>
+<tr>
+  <td><a href="https://github.com/Fei-Craft/DS-Bot">DS Bot</a></td>
+  <td>多作用域、来源记录、更新与纠正</td>
+</tr>
+<tr>
+  <td>Hermes Agent</td>
+  <td>有界常驻记忆、按需检索历史</td>
+</tr>
+<tr>
+  <td>Codex</td>
+  <td>原生记忆与项目权威规则分离</td>
+</tr>
+</tbody>
+</table>
+<p>原设计引用的产品能力和实验数字在本归档过程中未重新逐项核验，不作为工程验收证据。具体实现与版本应在专项启动时回查原始文档。</p>
+<h2>2. 架构身份与边界</h2>
+<pre><code class="language-text">Chat / System Bot / Personal Bot
+               |
+        Agent Harness
+               |
+        Memory Subsystem (optional integration)
+        Admission / Retrieval / Scope / Lifecycle
+        Provenance / Consolidation / Evaluation
+               |
+        Independent Memory Store
+               ^
+        Task / Run / Review / Artifact / Knowledge
+        (authorized sources, not memory ownership)
+</code></pre>
+<p>独立组件不意味着必须独立部署微服务。初期可在共享后端作为独立模块实现。</p>
+<table>
+<thead>
+<tr>
+  <th>对象</th>
+  <th>权威职责</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Instructions</td>
+  <td>工作职责和必须遵守的规则</td>
+</tr>
+<tr>
+  <td>Runtime Context</td>
+  <td>当前原生执行上下文、工具历史、检查点</td>
+</tr>
+<tr>
+  <td>Task State</td>
+  <td>业务目标、进展、参与者和验收状态</td>
+</tr>
+<tr>
+  <td>Execution State</td>
+  <td>事件消费、Run、租约、调度与恢复</td>
+</tr>
+<tr>
+  <td>Memory</td>
+  <td>可跨运行复用的认知、经验和工作记忆</td>
+</tr>
+</tbody>
+</table>
+<p>Task State、Runtime Context 和 Execution State 均应具备独立于 Memory 的恢复能力。Memory 只能补充上下文，不能覆盖项目规则或业务权威事实。</p>
+<h2>3. 记忆模型的三个维度</h2>
+<h3>Scope：使用范围</h3>
+<table>
+<thead>
+<tr>
+  <th>Scope</th>
+  <th>用途</th>
+  <th>专项内建设方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>task_bot</td>
+  <td>单个 Bot 在特定 Task 的工作记忆</td>
+  <td>初期</td>
+</tr>
+<tr>
+  <td>bot</td>
+  <td>Bot 跨 Task 的专业经验</td>
+  <td>初期</td>
+</tr>
+<tr>
+  <td>domain</td>
+  <td>多 Bot 共享领域经验</td>
+  <td>后续</td>
+</tr>
+<tr>
+  <td>user</td>
+  <td>RD 个人偏好与习惯</td>
+  <td>Personal Bot 阶段按需</td>
+</tr>
+<tr>
+  <td>collaboration</td>
+  <td>协作空间共同认知</td>
+  <td>协作阶段按需</td>
+</tr>
+</tbody>
+</table>
+<h3>Type：信息类型</h3>
+<table>
+<thead>
+<tr>
+  <th>类型</th>
+  <th>典型内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Working</td>
+  <td>计划、已完成步骤、未解决问题</td>
+</tr>
+<tr>
+  <td>Semantic</td>
+  <td>稳定领域认知</td>
+</tr>
+<tr>
+  <td>Episodic</td>
+  <td>有复用价值的历史经历及证据</td>
+</tr>
+<tr>
+  <td>Procedural</td>
+  <td>已验证的工作方法</td>
+</tr>
+<tr>
+  <td>Preference</td>
+  <td>用户偏好、明确纠正</td>
+</tr>
+</tbody>
+</table>
+<h3>Layer：加载策略</h3>
+<ul>
+<li>L0 Core：精简、经过筛选的核心记忆，每次按需装载且有明确预算。</li>
+<li>L1 Active：当前工作及相关经验，根据 Task 和事件获取。</li>
+<li>L2 Long-term：历史经验、认知与证据引用，按需召回，不全部注入。</li>
+</ul>
+<p>三层为逻辑加载策略，不要求三种独立存储，也不要求每个产品都自动启用 Memory。</p>
+<h2>4. 子组件职责</h2>
+<table>
+<thead>
+<tr>
+  <th>组件</th>
+  <th>职责</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Admission</td>
+  <td>判断是否值得记住及保存范围</td>
+</tr>
+<tr>
+  <td>Store</td>
+  <td>持久化、版本与状态</td>
+</tr>
+<tr>
+  <td>Scope Manager</td>
+  <td>作用域和访问隔离</td>
+</tr>
+<tr>
+  <td>Retrieval</td>
+  <td>根据工作召回相关记忆</td>
+</tr>
+<tr>
+  <td>Context Injection</td>
+  <td>有界上下文装载</td>
+</tr>
+<tr>
+  <td>Provenance</td>
+  <td>来源、证据及适用边界</td>
+</tr>
+<tr>
+  <td>Lifecycle</td>
+  <td>更新、纠正、失效、删除</td>
+</tr>
+<tr>
+  <td>Consolidation</td>
+  <td>去重、合并、提炼和 Dreaming</td>
+</tr>
+<tr>
+  <td>Evaluation</td>
+  <td>验证是否改善实际工作</td>
+</tr>
+</tbody>
+</table>
+<h2>5. 记忆准入</h2>
+<p>候选提取采用 LLM + Structured Output。经过长期价值、适用范围、来源、证据和重复检查后，决定 Active、Candidate 或 Discard。</p>
+<table>
+<thead>
+<tr>
+  <th>来源</th>
+  <th>准入规则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>用户明确陈述</td>
+  <td>保存为陈述或纠正，不将观点无条件当成事实</td>
+</tr>
+<tr>
+  <td>外部观察</td>
+  <td>保留观察时间、来源和适用条件</td>
+</tr>
+<tr>
+  <td>已验证执行结果</td>
+  <td>可提炼可复用经验</td>
+</tr>
+<tr>
+  <td>模型推断</td>
+  <td>作为候选，不直接作为已确认事实</td>
+</tr>
+<tr>
+  <td>临时数据</td>
+  <td>不进入长期记忆</td>
+</tr>
+</tbody>
+</table>
+<p>记忆来源与权限应明确，历史记录的保留不自动授权跨任务复用。不能因为 Bot 反复生成同一个猜测，就将其升级为事实。</p>
+<h2>6. 数据与物理存储</h2>
+<p>建议结构化元数据 + Markdown 正文 + 原始证据引用。以下为逻辑草案，不是已实现的数据表。</p>
+<pre><code class="language-typescript">interface MemoryEntry {
+  id: string
+  scope: {
+    type: 'task_bot' | 'bot' | 'domain' | 'user' | 'collaboration'
+    id: string
+  }
+  type: 'working' | 'semantic' | 'episodic' | 'procedural' | 'preference'
+  title: string
+  content: string
+  tags: string[]
+  sourceType: 'user_statement' | 'external_observation' | 'model_inference' | 'execution_result'
+  sourceRefs: string[]
+  status: 'candidate' | 'active' | 'superseded' | 'expired' | 'revoked'
+  revision: number
+  createdAt: string
+  updatedAt: string
+  expiresAt?: string
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+  <th>存储</th>
+  <th>数据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>现有共享元数据存储（具体引擎待核实）</td>
+  <td>memory_entries、memory_revisions、作用域和来源索引</td>
+</tr>
+<tr>
+  <td>BOSS</td>
+  <td>大型记忆正文、证据及 Artifact 的引用；Runtime 检查点仍由 Runtime 管理</td>
+</tr>
+<tr>
+  <td>可重建检索索引</td>
+  <td>全文、标签、实体、后续可选向量或混合检索</td>
+</tr>
+</tbody>
+</table>
+<p>第一版不强制引入独立向量数据库。先验证基于作用域、标签、实体和全文的召回效果，再决定是否需要语义索引。多 Server 使用共享权威存储，缓存按 Revision 失效。版本及索引的删除和失效要一致，访问权限在召回和读取时重新校验。</p>
+<h3>合成记忆示例</h3>
+<pre><code class="language-json">{
+  &quot;id&quot;: &quot;mem_example_001&quot;,
+  &quot;scope&quot;: {&quot;type&quot;: &quot;bot&quot;, &quot;id&quot;: &quot;feedback-example&quot;},
+  &quot;type&quot;: &quot;procedural&quot;,
+  &quot;title&quot;: &quot;区分消息展示缺失与持久化缺失&quot;,
+  &quot;content&quot;: &quot;先比较持久化消息与前端恢复结果，再定位运行时相关问题。&quot;,
+  &quot;tags&quot;: [&quot;session-recovery&quot;, &quot;message-persistence&quot;],
+  &quot;sourceType&quot;: &quot;execution_result&quot;,
+  &quot;sourceRefs&quot;: [&quot;task:example&quot;, &quot;run:example&quot;, &quot;artifact:example&quot;],
+  &quot;status&quot;: &quot;active&quot;,
+  &quot;revision&quot;: 1
+}
+</code></pre>
+<p>这是合成示例，非生产事实。跨 Task 可复用经过验证的调查方法，但不能自动暴露原任务的数据及个人信息。</p>
+<h2>7. Runtime 接入</h2>
+<p>Pi、Codex、Claude Code 共享 Rook Memory 的逻辑接口，不分别建立三套权威记忆。可以使用既有 Tool / MCP 和 Context Assembly 机制。Runtime 原生记忆仍可作为局部能力，但跨 Runtime 的 Rook 记忆不依赖某个 Runtime 文件格式。</p>
+<pre><code class="language-typescript">interface MemoryService {
+  search(query: MemoryQuery): Promise&lt;MemoryHit[]&gt;
+  read(id: string): Promise&lt;MemoryEntry&gt;
+  propose(input: MemoryCandidate): Promise&lt;AdmissionResult&gt;
+  updateProgress(input: WorkingMemoryUpdate): Promise&lt;void&gt;
+  correct(input: MemoryCorrection): Promise&lt;void&gt;
+  revoke(id: string): Promise&lt;void&gt;
+}
+</code></pre>
+<p>可选集成不得在 Bot 一期提前增加强制 API 调用或启动依赖。Memory 未启用或读取失败时，Bot 继续使用 Task Context 和 Runtime Context。候选写入失败也不阻塞交付。</p>
+<h2>8. 生命周期</h2>
+<pre><code class="language-text">Event → Recall → Execute / Verify → Capture
+                 ↓
+          Admission → Persist Revision
+                 ↓
+          Consolidation / Dreaming（后续）
+</code></pre>
+<p>工作记忆在关键节点按需保存，与对应工作记录建立引用；它是独立记忆能力，不承担执行恢复的唯一责任。长期经验提取在 Run 结束后独立调度，避免增加工作交付延迟。记录实际加载的 Memory ID 和 Revision，用于溯源、评价、纠正和失效。Dreaming 为后续整理机制，不是基础读写的前提。</p>
+<h2>9. 管理 UI 草案</h2>
+<p>专项实施后，可在系统管理 / Bots / 对应 Bot 下按需提供 Memory 检查视图，而非在 Bot 一期新增独立页面。</p>
+<table>
+<thead>
+<tr>
+  <th>标题（合成示例）</th>
+  <th>类型</th>
+  <th>来源</th>
+  <th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>刷新后消息缺失的调查顺序</td>
+  <td>专业经验</td>
+  <td>示例 Task / Run</td>
+  <td>有效</td>
+</tr>
+<tr>
+  <td>模型容量异常的调查方法</td>
+  <td>专业经验</td>
+  <td>示例 Task / Run</td>
+  <td>有效</td>
+</tr>
+<tr>
+  <td>检查点延迟可能导致恢复异常</td>
+  <td>待验证假设</td>
+  <td>示例 Task / Run</td>
+  <td>候选</td>
+</tr>
+<tr>
+  <td>当前调查进展</td>
+  <td>工作记忆</td>
+  <td>示例 Task / Run</td>
+  <td>有效</td>
+</tr>
+</tbody>
+</table>
+<p>管理员可搜索、筛选、展开正文、追溯来源和版本、纠正、失效或删除。普通 RD 无需为了在 Kanban 中使用 System Bot 而管理 Memory。Personal Bot 的记忆管理需单独定义用户权限与交互。</p>
+<h2>10. 性能设计</h2>
+<ul>
+<li>Core Memory 有界加载，按版本缓存；Working Memory 按作用域直接读取；长期记忆按需召回。</li>
+<li>大文档先索引再读取；提取、合并与整理不阻塞 Bot 交付。</li>
+<li>初始实验参数可采用约 1000 Tokens 常驻、约 3000 Tokens 召回，实际预算依任务和 Runtime 测量确定。</li>
+<li>记录实际使用的 Memory ID / Revision，跟踪错误召回、过时记忆及成本。</li>
+<li>未验证的预算及性能收益不得当作生产结论。</li>
+</ul>
+<h2>11. 验证实际价值</h2>
+<p>以 Feedback Bot 历史工作为候选验证场景。按时间切分任务，先前任务提供经验，后续任务用于评价，避免答案泄漏。</p>
+<table>
+<thead>
+<tr>
+  <th>对照条件</th>
+  <th>A：无跨任务 Memory</th>
+  <th>B：启用跨任务 Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Instructions / Runtime / Model</td>
+  <td>相同</td>
+  <td>相同</td>
+</tr>
+<tr>
+  <td>工具权限及当前 Task 输入</td>
+  <td>相同</td>
+  <td>相同</td>
+</tr>
+<tr>
+  <td>专业经验</td>
+  <td>不注入</td>
+  <td>召回此前验证过的经验</td>
+</tr>
+</tbody>
+</table>
+<p>关注调查结论正确率、无效和重复调查次数、Token 成本、耗时、错误记忆引发的误判及跨任务污染。只有在正确率和隔离不退化时改善质量或效率，才能证明长期记忆的价值。不能以条目数量作为成功标准。</p>
+<h2>12. 专项实施顺序（非 Bot 一期计划）</h2>
+<table>
+<thead>
+<tr>
+  <th>阶段</th>
+  <th>工作</th>
+  <th>验收</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>M0</td>
+  <td>独立模块及存储契约</td>
+  <td>与产品会话和 Runtime 解耦</td>
+</tr>
+<tr>
+  <td>M1</td>
+  <td>Working / Bot Memory</td>
+  <td>按作用域隔离、持久化、跨 Task 复用</td>
+</tr>
+<tr>
+  <td>M2</td>
+  <td>准入、来源、版本</td>
+  <td>推断与事实明确区分</td>
+</tr>
+<tr>
+  <td>M3</td>
+  <td>Recall / Injection</td>
+  <td>有界按需召回、跨 Runtime 可用</td>
+</tr>
+<tr>
+  <td>M4</td>
+  <td>管理及纠正</td>
+  <td>来源、版本、纠正与失效可检查</td>
+</tr>
+<tr>
+  <td>M5</td>
+  <td>真实任务对照实验</td>
+  <td>实证质量或效率收益</td>
+</tr>
+<tr>
+  <td>M6</td>
+  <td>Consolidation / Dreaming</td>
+  <td>可评价的记忆整理</td>
+</tr>
+<tr>
+  <td>后续</td>
+  <td>Personal / Collaboration Memory</td>
+  <td>根据真实二期需求推进</td>
+</tr>
+</tbody>
+</table>
+<p>M0–M5 只描述独立专项内部的候选里程碑。启动前应核实 Rook 当前代码、存储、索引、权限及上下文装载能力，并根据实际问题决定 MVP 范围。不要求先完成这些阶段再实施 System Bot。</p>
+<h2>13. 与 Bot 主线的关系</h2>
+<p>Runtime 解决如何执行；SuperAgent 解决如何跨时间、事件和 Server 持续工作；Memory 解决如何跨运行保留认知并积累经验。System Bot 一期以 Kanban Task 为业务交互面，以独立 Runtime 执行、事件、状态、权限和可靠交付为主线，不强依赖 Memory。后续在可验证场景中独立接入。</p>
+<p><strong>状态：规划 / 待实施。</strong> 本文是对已有专项设计的归档整理，未核对最新 Rook 代码，未运行 Memory 实验，未决定实际存储引擎和发布节奏。</p>
+</main></body></html>
