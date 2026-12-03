@@ -4,6 +4,7 @@ import {Miniflare} from "miniflare";
 import {readFile} from "node:fs/promises";
 import {createHmac,createHash} from "node:crypto";
 import {configIssues} from "./config.mjs";
+import {beijingTime,liveHome} from "./ui.mjs";
 
 const OWNER="https://pages.lemonyhn.top",SHARE="https://share.lemonyhn.top";
 const PW="synthetic-owner-password";
@@ -16,6 +17,16 @@ const post=(path,data,cookie="",origin=OWNER)=>request(OWNER+path,{method:"POST"
 const get=(path,cookie="",headers={})=>request(OWNER+path,{headers:{Cookie:cookie,Accept:"text/html",...headers}});
 let cookie,link,second;
 
+test("Beijing display crosses day, month and year boundaries without changing machine timestamps",()=>{
+  assert.equal(beijingTime("2026-11-30T16:00:00Z"),"2026-12-01 00:00:00");
+  assert.equal(beijingTime("2026-12-31T23:59:59Z"),"2027-01-01 07:59:59");
+  assert.equal(beijingTime("2026-12-03T16:13:21+08:00"),"2026-12-03 16:13:21");
+  assert.equal(beijingTime(null),"");
+  const utc="2026-11-30T16:00:00Z";
+  const html=liveHome([{title:"test",project:"test",updated:utc,created:utc}],{view:"recent",sort:"updated",limit:"10"},"https://example.com",Date.parse(utc));
+  assert.ok(html.includes('datetime="'+utc+'" title="2026-12-01 00:00:00 北京时间">12-01</time>'));
+  assert.match(html,/有效期至 2026-12-01 00:00:00 北京时间/);
+});
 test("config diagnostics identify missing bindings and malformed secrets without disclosing values",()=>{
   const valid={OWNER_PASSWORD:PW,AUTH_KEY:"ab".repeat(32),ADMIN_HOST:"owner.example",SHARE_HOST:"share.example",ASSETS:{},SHARES:{},LOGIN_LIMITER:{}};
   assert.deepEqual(configIssues(valid),[]);
@@ -140,9 +151,19 @@ test("revocation and expiry affect all resources, independent links remain valid
   const stub=ns.get(ns.idFromName("lemon-pages-share-registry-v1"));
   const id2=new URL(second).pathname.split("/")[2].split(".")[0];
   const record=await stub.read(id2);
-  assert.equal(record.renderVersion,2);
+  assert.equal(record.renderVersion,7);
   assert.equal(Object.keys(record.files).sort().join(","),"index.html,pixel.svg");
   const makeLink=id=>SHARE+"/s/"+id+"."+createHmac("sha256",Buffer.from("ab".repeat(32),"hex")).update("share/v1:"+id).digest("hex")+"/";
+  const currentBody=await (await request(second)).text();
+  assert.match(currentBody,/到期 [\d-]+ [\d:]+ 北京时间/);
+  const legacyBody=currentBody.replace(beijingTime(record.expiresAt)+" 北京时间",new Date(record.expiresAt).toISOString());
+  assert.notEqual(legacyBody,currentBody);
+  const legacy={...record,id:"e".repeat(32),renderVersion:2,files:{...record.files,"index.html":{
+    ...record.files["index.html"],sha256:createHash("sha256").update(legacyBody).digest("hex"),bytes:Buffer.byteLength(legacyBody)}}};
+  await stub.insert(legacy);
+  const legacyResponse=await request(makeLink(legacy.id));
+  assert.equal(legacyResponse.status,200);
+  assert.equal(await legacyResponse.text(),legacyBody);
   const expired={...record,id:"c".repeat(32),createdAt:Date.now()-120000,expiresAt:Date.now()-60000};
   await stub.insert(expired);
   assert.equal((await request(makeLink(expired.id))).status,404);
@@ -312,7 +333,7 @@ test("enhanced deployed and commit shares allow only the fixed offline helper",a
     const id=new URL(receipt.url).pathname.split("/")[2].split(".")[0];
     const ns=await mf.getDurableObjectNamespace("SHARES");
     const stub=ns.get(ns.idFromName("lemon-pages-share-registry-v1"));
-    assert.equal((await stub.read(id)).renderVersion,fast?5:4);
+    assert.equal((await stub.read(id)).renderVersion,fast?10:9);
     assert.equal((await post("/__lp/revoke",{id},cookie)).status,303);
     assert.equal((await request(receipt.url)).status,404);
   }
@@ -358,6 +379,7 @@ test("explicit interactive Rook shares preserve source and revoke both routes",a
     assert.equal(createHash("sha256").update(body).digest("hex"),grant.content_sha256);
     assert.match(body.toString(),/<iframe[^>]*sandbox="allow-scripts"[^>]*src="interactive\.html"/);
     assert.doesNotMatch(body.toString(),/<script/);
+    assert.match(body.toString(),/到期 [\d-]+ [\d:]+ 北京时间/);
     const frame=await request(grant.url+"interactive.html");assert.equal(frame.status,200);
     assert.deepEqual(Buffer.from(await frame.arrayBuffer()),source);
     const csp=frame.headers.get("Content-Security-Policy");

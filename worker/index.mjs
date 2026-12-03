@@ -3,7 +3,7 @@ import {configIssues} from "./config.mjs";
 import {commitSource} from "./commit-source.mjs";
 import {COMPONENTS_V1} from "./components-v1.mjs";
 export {ShareRegistry} from "./share-registry.mjs";
-import {esc,page,loginPage,shareForm,createdPage,listPage,ownerToolbar,liveHome} from "./ui.mjs";
+import {esc,page,loginPage,shareForm,createdPage,listPage,ownerToolbar,liveHome,beijingTime,isInteractiveVersion} from "./ui.mjs";
 
 const DAY=86400000, SESSION_TTL=30*DAY, MAX_TTL=43200;
 const COOKIE="__Host-lemon_session";
@@ -44,21 +44,23 @@ const redirect=(location,cookie)=>{
 const uiCsp=nonce=>"default-src 'none'; style-src 'unsafe-inline'; script-src "+(nonce?"'nonce-"+nonce+"'":"'none'")+"; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 const html=(body,status=200,nonce="")=>common(new Response(body,{status,headers:{"Content-Type":"text/html; charset=utf-8"}}),{"Content-Security-Policy":uiCsp(nonce)});
 const shareCsp=(env,token="")=>"default-src 'none'; img-src "+(token?"https://"+env.SHARE_HOST+"/s/"+token+"/ ":"")+"data:; style-src 'unsafe-inline'; font-src data:; script-src 'none'; object-src 'none'; frame-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
-const INTERACTIVE_VERSION=6, INTERACTIVE_MAX_BYTES=512*1024;
+const INTERACTIVE_VERSION=11, INTERACTIVE_MAX_BYTES=512*1024;
 const interactiveEligible=report=>!!report&&Object.keys(report.files).length===1&&
   report.files["index.html"].bytes>0&&report.files["index.html"].bytes<=INTERACTIVE_MAX_BYTES;
-const isInteractive=r=>r?.renderVersion===INTERACTIVE_VERSION;
+const isInteractive=r=>isInteractiveVersion(r?.renderVersion);
+// Previously signed representations must retain their original UTC bytes.
+const snapshotExpiry=(value,version)=>version>=7?beijingTime(value)+" 北京时间":new Date(value).toISOString();
 // The outer document contains no report code. Its only frame is this grant's
 // checked source endpoint. The iframe has an opaque origin and no privileges
 // for popups, top navigation, forms or downloads. Inline JS/CSS are intentional.
 const interactiveFrameCsp=env=>"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://"+env.SHARE_HOST+"; sandbox allow-scripts";
 const interactiveShellCsp=(env,token)=>"default-src 'none'; style-src 'unsafe-inline'; frame-src https://"+env.SHARE_HOST+"/s/"+token+"/interactive.html; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 function interactiveShell(env,record){
-  return enc.encode('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(record.title)+' · 交互分享</title><style>html,body{margin:0;height:100%;font:14px system-ui,sans-serif;color-scheme:light dark}body{display:flex;flex-direction:column}header{padding:8px 12px;border-bottom:1px solid #aaa;overflow-wrap:anywhere}iframe{border:0;flex:1;width:100%;min-height:0}a{color:inherit}</style></head><body><header>交互分享 · '+esc(record.title)+' · 到期 '+esc(new Date(record.expiresAt).toISOString())+' · <a href="'+esc(ownerOrigin(env)+"/"+record.path+"/")+'">原始报告（需要密码）</a></header><iframe title="交互原型" sandbox="allow-scripts" referrerpolicy="no-referrer" src="interactive.html"></iframe></body></html>').buffer;
+  return enc.encode('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(record.title)+' · 交互分享</title><style>html,body{margin:0;height:100%;font:14px system-ui,sans-serif;color-scheme:light dark}body{display:flex;flex-direction:column}header{padding:8px 12px;border-bottom:1px solid #aaa;overflow-wrap:anywhere}iframe{border:0;flex:1;width:100%;min-height:0}a{color:inherit}</style></head><body><header>交互分享 · '+esc(record.title)+' · 到期 '+esc(snapshotExpiry(record.expiresAt,record.renderVersion))+' · <a href="'+esc(ownerOrigin(env)+"/"+record.path+"/")+'">原始报告（需要密码）</a></header><iframe title="交互原型" sandbox="allow-scripts" referrerpolicy="no-referrer" src="interactive.html"></iframe></body></html>').buffer;
 }
-const componentVersion=v=>v===4||v===5;
-const fastVersion=v=>v===3||v===5;
-const chooseRenderVersion=(source,fast)=>new TextDecoder().decode(source).includes('data-to-pages-report-script="components-v1"')?(fast?5:4):(fast?3:2);
+const componentVersion=v=>v===4||v===5||v===9||v===10;
+const fastVersion=v=>v===3||v===5||v===8||v===10;
+const chooseRenderVersion=(source,fast)=>new TextDecoder().decode(source).includes('data-to-pages-report-script="components-v1"')?(fast?10:9):(fast?8:7);
 async function reportShareCsp(env,token,version){
   const policy=shareCsp(env,token);
   if(!componentVersion(version))return policy;
@@ -264,7 +266,7 @@ async function staticSnapshot(env,path,report,source,expiresAt,renderVersion=1){
       const original=renderVersion>=2
         ?' · <a id="lp-original-report" href="'+esc(ownerOrigin(env)+"/"+path+"/")+'" rel="noreferrer" referrerpolicy="no-referrer" style="color:inherit;text-decoration:underline;display:inline-block;padding:6px 0">'+(fastVersion(renderVersion)?"原始报告（部署后可访问，需要密码）":"原始报告（需要密码）")+'</a>'
         :"";
-      el.prepend('<div style="font:14px/1.5 system-ui;padding:12px 16px;border-bottom:1px solid #aaa;overflow-wrap:anywhere">Lemon Pages · '+(fastVersion(renderVersion)?"Commit 快照分享":"临时分享")+' · 到期 '+esc(new Date(expiresAt).toISOString())+original+'</div>',{html:true});
+      el.prepend('<div style="font:14px/1.5 system-ui;padding:12px 16px;border-bottom:1px solid #aaa;overflow-wrap:anywhere">Lemon Pages · '+(fastVersion(renderVersion)?"Commit 快照分享":"临时分享")+' · 到期 '+esc(snapshotExpiry(expiresAt,renderVersion))+original+'</div>',{html:true});
       if(componentVersion(renderVersion))el.append('<script data-to-pages-report-script="components-v1">'+COMPONENTS_V1+'</script>',{html:true});
     }});
   const res=rewrite.transform(new Response(source,{headers:{"Content-Type":"text/html; charset=utf-8"}}));
@@ -325,7 +327,7 @@ async function createShare(env,path,minutes,mode="static"){
   if(mode==="interactive"&&!interactiveEligible(report))throw new Error("interactive share requires a single HTML file");
   const renderVersion=mode==="interactive"?INTERACTIVE_VERSION:chooseRenderVersion(source,false);
   const {body,selected}=mode==="interactive"
-    ?{body:interactiveShell(env,{path,title:report.title,expiresAt}),selected:new Set()}
+    ?{body:interactiveShell(env,{path,title:report.title,expiresAt,renderVersion}),selected:new Set()}
     :await staticSnapshot(env,path,report,source,expiresAt,renderVersion);
   const files={"index.html":{type:"text/html; charset=utf-8",sha256:await digest(body),bytes:body.byteLength}};
   // build.py has verified the exact deployment asset inventory. Each referenced

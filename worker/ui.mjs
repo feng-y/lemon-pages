@@ -1,3 +1,9 @@
+export function beijingTime(value){
+  if(value==null||value==="")return "";
+  const stamp=typeof value==="number"?value:Date.parse(value);
+  return Number.isFinite(stamp)?new Date(stamp+8*3600000).toISOString().slice(0,19).replace("T"," "):"";
+}
+export const isInteractiveVersion=v=>v===6||v===11;
 const esc = v => String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export {esc};
 const style = '<style>:root{color-scheme:light dark;--bg:#faf8f4;--fg:#202421;--muted:#626b63;--line:#deded7;--accent:#215b4c;--panel:#fff}'+
@@ -26,15 +32,15 @@ export function shareForm(path,record,nonce,error="",options={view:"directory",s
     '<form method="post" action="/__lp/shares"><input type="hidden" name="path" value="'+esc(path)+'">'+(record.interactive?'<label for="share-mode">分享模式</label><select id="share-mode" name="mode"><option value="static" selected>标准分享（静态）</option><option value="interactive">交互分享（JavaScript）</option></select><p class="muted">交互分享仅适用于已审查的自包含 HTML，允许在隔离框架内执行页面脚本。</p>':'')+'<label for="ttl">有效期</label><select name="ttl" id="ttl"><option value="60">1 小时</option><option value="1440" selected>24 小时</option><option value="10080">7 天</option><option value="43200">30 天</option><option value="custom">自定义</option></select><label for="custom-minutes">自定义分钟数（1–43200）</label><input id="custom-minutes" name="minutes" type="number" inputmode="numeric" min="1" max="43200" step="1" placeholder="仅选择自定义时填写"><p class="muted">持有链接的人无需密码即可查看。标准分享禁用自定义脚本；交互分享限制外部资源，不授权首页或其他报告。</p><button type="submit" class="primary">生成分享链接</button></form>',{nonce});
 }
 export function createdPage(record,url,nonce){
-  if(record.kind==="live-home")return page("分享链接已生成",'<h1>分享链接已生成</h1><p>实时首页 · 到期 '+esc(new Date(record.expiresAt).toISOString())+'</p>'+linkBox(url)+'<p class="muted">只读目录，不授权报告正文，可随时撤销。</p><a class="back" href="/">返回首页</a>',{nonce});
-  return page("分享链接已生成",'<h1>分享链接已生成</h1><p><strong>'+esc(record.title)+'</strong></p><p class="muted">固定版本 '+esc(record.version)+' · 到期 '+esc(new Date(record.expiresAt).toISOString())+'</p>'+linkBox(url)+
-    '<p class="muted">'+(record.renderVersion===6?'交互分享：在隔离框架内运行当前 HTML。':'链接允许查看版本绑定静态页面；已禁用自定义脚本与外部资源。')+'可以提前撤销，但无法收回对方已经保存的内容。</p><a class="back" href="/__lp/share?path='+encodeURIComponent(record.path)+'">再创建一个链接</a> · <a href="/">返回首页</a> · <a href="/'+esc(record.path)+'/">返回报告</a>',{nonce});
+  if(record.kind==="live-home")return page("分享链接已生成",'<h1>分享链接已生成</h1><p>实时首页 · 到期 '+esc(beijingTime(record.expiresAt)+" 北京时间")+'</p>'+linkBox(url)+'<p class="muted">只读目录，不授权报告正文，可随时撤销。</p><a class="back" href="/">返回首页</a>',{nonce});
+  return page("分享链接已生成",'<h1>分享链接已生成</h1><p><strong>'+esc(record.title)+'</strong></p><p class="muted">固定版本 '+esc(record.version)+' · 到期 '+esc(beijingTime(record.expiresAt)+" 北京时间")+'</p>'+linkBox(url)+
+    '<p class="muted">'+(isInteractiveVersion(record.renderVersion)?'交互分享：在隔离框架内运行当前 HTML。':'链接允许查看版本绑定静态页面；已禁用自定义脚本与外部资源。')+'可以提前撤销，但无法收回对方已经保存的内容。</p><a class="back" href="/__lp/share?path='+encodeURIComponent(record.path)+'">再创建一个链接</a> · <a href="/">返回首页</a> · <a href="/'+esc(record.path)+'/">返回报告</a>',{nonce});
 }
 export function listPage(items,next,nonce){
   let body='<a class="back" href="/">返回资料库</a><h1>分享管理</h1><p class="muted">每个链接独立计时。撤销后后续访问立即失效。</p>';
   if(!items.length)body+='<p>暂无分享。</p>';
   for(const {record,url,status} of items){
-    body+='<article><h2>'+esc(record.title)+'</h2><p class="muted">'+esc(record.version)+(record.renderVersion===6?' · 交互分享':'')+' · '+esc(status)+' · 到期 '+esc(new Date(record.expiresAt).toISOString())+'</p>';
+    body+='<article><h2>'+esc(record.title)+'</h2><p class="muted">'+esc(record.version)+(isInteractiveVersion(record.renderVersion)?' · 交互分享':'')+' · '+esc(status)+' · 到期 '+esc(beijingTime(record.expiresAt)+" 北京时间")+'</p>';
     if(status==="有效")body+=linkBox(url,"link-"+record.id)+'<form method="post" action="/__lp/revoke"><input type="hidden" name="id" value="'+esc(record.id)+'"><button type="submit">撤销链接</button></form>';
     body+='</article>';
   }
@@ -67,7 +73,7 @@ export function liveHome(index,options,owner,expiresAt){
   const url=(v,s=sort,n=limit)=>"?view="+encodeURIComponent(v)+"&amp;sort="+encodeURIComponent(s)+"&amp;limit="+encodeURIComponent(n);
   const date=g=>g[sort]||"";
   const groups=[...index].sort((a,b)=>date(b).localeCompare(date(a))||a.title.localeCompare(b.title)||a.project.localeCompare(b.project));
-  const line=g=>'<div class="topic"><span title="'+esc(g.title)+'">'+esc(g.title)+'</span><span title="'+esc(g.project||"待归属")+'">'+esc(g.project||"待归属")+'</span><time datetime="'+esc(date(g))+'" title="'+esc(date(g).slice(0,10))+'">'+esc(date(g).slice(5,10)||"—")+'</time></div>';
+  const line=g=>'<div class="topic"><span title="'+esc(g.title)+'">'+esc(g.title)+'</span><span title="'+esc(g.project||"待归属")+'">'+esc(g.project||"待归属")+'</span><time datetime="'+esc(date(g))+'" title="'+esc(beijingTime(date(g))+(date(g)?" 北京时间":""))+'">'+esc(beijingTime(date(g)).slice(5,10)||"—")+'</time></div>';
   const header='<div class="topic head"><span>专题</span><span>分组</span><span>时间</span></div>';
   const projects=new Map();
   for(const g of groups){const name=g.project||"待归属";if(!projects.has(name))projects.set(name,[]);projects.get(name).push(g);}
@@ -76,5 +82,5 @@ export function liveHome(index,options,owner,expiresAt){
   const content=view==="recent"?controls+header+groups.slice(0,limit==="all"?groups.length:Number(limit)).map(line).join(""):'<div class="projects">'+directory+'</div>';
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>柠檬集 · 实时首页分享</title><style>'+
   ':root{font:14px/1.4 system-ui,sans-serif;color:#26332e;background:#f4f5f2}*{box-sizing:border-box}body{margin:0}main{max-width:1180px;margin:auto;padding:12px 24px}h1{font-size:20px;margin:0 0 8px}nav,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:6px 0 10px;border-bottom:1px solid #dfe4dd}a{color:inherit}nav a{text-decoration:none;padding:5px 2px}a[aria-current]{font-weight:650;border-bottom:2px solid #38553d}.topic{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,140px) 90px;gap:12px;align-items:center;height:34px;padding:0 8px;border-bottom:1px solid #dfe4dd;background:white}.topic>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.topic>:last-child{text-align:right;font-variant-numeric:tabular-nums}.head,small,time,.topic>:nth-child(2){color:#65716a;font-size:12px}.projects{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px;align-items:start}details{background:white;border:1px solid #dfe4dd;border-radius:5px;min-width:0}details[open]{grid-column:1/-1}summary{padding:7px 10px;cursor:pointer;overflow-wrap:anywhere}footer{font-size:12px;color:#65716a;margin-top:12px}@media(max-width:720px){main{padding:12px}.projects{grid-template-columns:repeat(2,minmax(0,1fr))}.topic{grid-template-columns:minmax(0,1fr) minmax(0,72px) 40px;gap:6px;padding:0 4px;font-size:13px}.topic>:nth-child(2),time{font-size:11px}}'+
-  '</style></head><body><main><h1>柠檬集 · Lemon Pages</h1><nav><a '+(view==="directory"?'aria-current="page" ':'')+'href="'+url("directory")+'">项目</a><a '+(view==="recent"?'aria-current="page" ':'')+'href="'+url("recent")+'">最新</a><small>'+groups.length+' 个专题 · 只读分享</small></nav>'+content+'<footer>有效期至 '+esc(new Date(expiresAt).toISOString())+' · <a href="'+esc(owner)+'/">原始首页（需要密码）</a></footer></main></body></html>';
+  '</style></head><body><main><h1>柠檬集 · Lemon Pages</h1><nav><a '+(view==="directory"?'aria-current="page" ':'')+'href="'+url("directory")+'">项目</a><a '+(view==="recent"?'aria-current="page" ':'')+'href="'+url("recent")+'">最新</a><small>'+groups.length+' 个专题 · 只读分享</small></nav>'+content+'<footer>有效期至 '+esc(beijingTime(expiresAt)+" 北京时间")+' · <a href="'+esc(owner)+'/">原始首页（需要密码）</a></footer></main></body></html>';
 }

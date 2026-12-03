@@ -670,11 +670,11 @@ body:has(.home-compact) .sidebar-toggle {display:none}
     <nav id="breadcrumbs" class="breadcrumbs" aria-label="当前位置" hidden></nav>
     <div class="page-heading"><div class="heading-copy"><p class="eyebrow" id="page-eyebrow">TOPIC LIBRARY</p><h1 id="project-title">专题资料库</h1><p class="heading-meta" id="project-meta"></p></div><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" id="search" aria-label="搜索专题或内容" placeholder="搜索专题或内容"></label></div>
     <div class="scope-bar" id="search-scope" hidden></div>
-    <div class="toolbar"><div class="views" role="group" aria-label="目录视图"><button type="button" data-view="directory" aria-pressed="true">项目</button><button type="button" data-view="recent" aria-pressed="false">最新</button></div><div class="recent-controls" id="recent-controls" hidden><select id="recent-sort" aria-label="最新排序"><option value="updated">最近更新</option><option value="created">首次发布</option></select><select id="recent-limit" aria-label="展示数量"><option value="10">10 条</option><option value="20">20 条</option><option value="50">50 条</option><option value="100">100 条</option><option value="all">全部</option></select></div><details class="filter-panel" id="filter-panel"><summary><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 5h14M5 10h10M7 15h6"/></svg><span id="filter-label">筛选</span></summary><div class="filters"><label class="filter-field"><span>文档类型</span><select id="category-filter" aria-label="文档类型"></select></label><label class="filter-field"><span>更新月份（UTC）</span><select id="month-filter" aria-label="更新月份（UTC）"></select></label></div></details></div>
+    <div class="toolbar"><div class="views" role="group" aria-label="目录视图"><button type="button" data-view="directory" aria-pressed="true">项目</button><button type="button" data-view="recent" aria-pressed="false">最新</button></div><div class="recent-controls" id="recent-controls" hidden><select id="recent-sort" aria-label="最新排序"><option value="updated">最近更新</option><option value="created">首次发布</option></select><select id="recent-limit" aria-label="展示数量"><option value="10">10 条</option><option value="20">20 条</option><option value="50">50 条</option><option value="100">100 条</option><option value="all">全部</option></select></div><details class="filter-panel" id="filter-panel"><summary><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 5h14M5 10h10M7 15h6"/></svg><span id="filter-label">筛选</span></summary><div class="filters"><label class="filter-field"><span>文档类型</span><select id="category-filter" aria-label="文档类型"></select></label><label class="filter-field"><span>更新月份（北京时间）</span><select id="month-filter" aria-label="更新月份（北京时间）"></select></label></div></details></div>
     <div class="result-toolbar"><p id="result-count" role="status"></p></div>
     <div id="directory-groups"></div>
     <nav class="pagination" aria-label="专题分页" hidden></nav>
-    <footer class="page-footer">更新时间以 UTC 计</footer>
+    <footer class="page-footer">更新时间统一为北京时间（UTC+8）</footer>
   </main>
 </div>
 <dialog id="history-dialog" aria-labelledby="drawer-title"><form method="dialog"><button class="dialog-close" aria-label="关闭版本历史" autofocus>×</button></form><div id="drawer"></div></dialog>
@@ -728,7 +728,13 @@ body:has(.home-compact) .sidebar-toggle {display:none}
   const textOrder = (a, b) => a.localeCompare(b, "zh-CN", { numeric: true });
   const projectOf = topic => topic.project || "";
   const collectionOf = topic => topic.collection || "";
-  const monthOf = topic => topic.updated ? topic.updated.slice(0, 7) : "unknown";
+  // Catalog values remain UTC; only presentation and calendar filters use UTC+8.
+  function beijingDate(value) {
+    if (!value) return "";
+    const stamp = Date.parse(value);
+    return Number.isFinite(stamp) ? new Date(stamp + 8 * 3600000).toISOString().slice(0, 19).replace("T", " ") : "";
+  }
+  const monthOf = topic => beijingDate(topic.updated).slice(0, 7) || "unknown";
 
   function groupTopics(rows) {
     const groups = new Map();
@@ -1038,8 +1044,8 @@ body:has(.home-compact) .sidebar-toggle {display:none}
       const project = element("span","recent-group",group.project || "待归属");
       project.title = project.textContent;
       const date = state.recentSort === "created" ? group.created : group.updated;
-      const time = element("time","",date ? date.slice(5,16).replace("T"," ") : "—");
-      if (date) {time.dateTime=date;time.title=date.slice(0,19).replace("T"," ")+" UTC";}
+      const time = element("time","",beijingDate(date).slice(5,16) || "—");
+      if (date) {time.dateTime=date;time.title=beijingDate(date)+" 北京时间";}
       row.append(title,project,time);
       list.append(row);
     }
@@ -1090,7 +1096,7 @@ body:has(.home-compact) .sidebar-toggle {display:none}
       const item = element("li", "revision");
       const label = element("h4", "", version.label);
       if (!index) label.append(element("span", "latest", "最新发布版本"));
-      const date = version.date ? element("time", "", version.date.slice(0, 16).replace("T", " ") + " UTC")
+      const date = version.date ? element("time", "", beijingDate(version.date).slice(0, 16) + " 北京时间")
         : element("span", "revision-date", "时间未记录");
       if (version.date) date.dateTime = version.date;
       item.append(label, date);
@@ -1122,8 +1128,8 @@ body:has(.home-compact) .sidebar-toggle {display:none}
       if(hit.text)box.append(element("p","",excerpt(hit,matched.terms)));
       body.append(box);
     }
-    const date = topic.updated ? element("time", "archive-date", topic.updated.slice(0, 10)) : element("span", "archive-date", "—");
-    if (topic.updated) { date.dateTime = topic.updated; date.title = topic.updated.slice(0, 16).replace("T", " ") + " UTC"; }
+    const date = topic.updated ? element("time", "archive-date", beijingDate(topic.updated).slice(0, 10)) : element("span", "archive-date", "—");
+    if (topic.updated) { date.dateTime = topic.updated; date.title = beijingDate(topic.updated).slice(0, 16) + " 北京时间"; }
     const multiple = topic.versions.length > 1;
     const version = multiple ? action("历史版本", "history", () => showVersions(topic))
       : element("span", "single-version", "最新版");
@@ -1154,7 +1160,7 @@ body:has(.home-compact) .sidebar-toggle {display:none}
         return topic.title === group.title && summary ? summary : topic.title;
       });
       card.append(topline, element("span", "entry-hints", previews.join(" / ")),
-        element("span", "entry-meta", group.updated ? group.updated.slice(0, 10) + " 更新" : "时间未记录"));
+        element("span", "entry-meta", group.updated ? beijingDate(group.updated).slice(0, 10) + " 更新" : "时间未记录"));
       card.dataset.project = group.project;
       card.dataset.collection = group.collection;
       if (group.topic !== null) card.dataset.topic = group.topic;
@@ -1229,7 +1235,7 @@ body:has(.home-compact) .sidebar-toggle {display:none}
       li.append(link(t.title,"",t.versions[0]));
       const desc=t.description || t.versions[0].summary;
       if(desc)li.append(element("p","memory-summary",desc));
-      li.append(element("span","memory-role",[t.versions[0].date?.slice(0,10),t.versions[0].label].filter(Boolean).join(" · ")));
+      li.append(element("span","memory-role",[beijingDate(t.versions[0].date).slice(0,10),t.versions[0].label].filter(Boolean).join(" · ")));
       list.append(li);
     }
     return list;
