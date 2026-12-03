@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook 工作周报 11/27—12/03</title>
+<style>
+  /* 布局：单栏、发丝分隔的模块报告；每节一个复制按钮 */
+  :root {
+    --bg: #f6f6f4;
+    --surface: #ffffff;
+    --fg: #20242a;
+    --muted: #5f6a72;
+    --line: #e2e4e2;
+    --accent: #0e6f62;
+    --accent-strong: #0b5a4f;
+    --accent-fg: #ffffff;
+    --code-bg: #eceeec;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141719;
+      --surface: #1c2023;
+      --fg: #e7e9e6;
+      --muted: #98a1a6;
+      --line: #2a3034;
+      --accent: #57d3b9;
+      --accent-strong: #7fe0ca;
+      --accent-fg: #0c1a16;
+      --code-bg: #242a2d;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141719;
+    --surface: #1c2023;
+    --fg: #e7e9e6;
+    --muted: #98a1a6;
+    --line: #2a3034;
+    --accent: #57d3b9;
+    --accent-strong: #7fe0ca;
+    --accent-fg: #0c1a16;
+    --code-bg: #242a2d;
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    padding-block: 44px 72px;
+    padding-left: max(20px, env(safe-area-inset-left, 0px));
+    padding-right: max(20px, env(safe-area-inset-right, 0px));
+  }
+  .wrap {
+    max-width: 860px;
+    margin-inline: auto;
+  }
+  .eyebrow {
+    margin: 0 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(28px, 5vw, 40px);
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  .meta {
+    margin: 14px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .btn {
+    font: inherit;
+    font-size: 13px;
+    line-height: 1;
+    padding: 9px 14px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--fg);
+    cursor: pointer;
+  }
+  .btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-fg);
+    font-weight: 600;
+  }
+  .btn.primary:hover {
+    background: var(--accent-strong);
+    border-color: var(--accent-strong);
+    color: var(--accent-fg);
+  }
+
+  section {
+    margin-top: 34px;
+    padding-top: 26px;
+    border-top: 1px solid var(--line);
+  }
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+  }
+  h2 .kind {
+    margin-left: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    letter-spacing: 0;
+  }
+  .copy {
+    flex: none;
+  }
+  ul {
+    list-style: none;
+    margin: 14px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 9px;
+  }
+  li {
+    position: relative;
+    padding-left: 18px;
+    line-height: 1.7;
+    font-size: 15px;
+  }
+  li::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 0.72em;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.88em;
+    background: var(--code-bg);
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+  }
+  .note {
+    margin: 14px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  footer {
+    margin-top: 40px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  @media (max-width: 480px) {
+    body { padding-block: 32px 56px; }
+    .head { align-items: center; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <p class="eyebrow">Rook · 周报</p>
+  <h1>11/27—12/03 工作周报</h1>
+  <p class="meta">范围 11/27 00:00 — 12/03 · 按产品模块分节，每节单独复制，方便分段发送</p>
+  <div class="actions">
+    <button class="btn primary" id="copy-all" type="button">复制全文</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section data-copy>
+    <div class="head"><h2>Chat</h2><button class="btn copy" type="button">复制本节</button></div>
+    <ul>
+      <li>附件本周扩展到 Claude Code 和 Codex：图片、文件和剪贴板截图在三个 Runtime 都能作为输入。</li>
+      <li>插话本周接入 Claude Code 和 Codex：运行中的输入经 Pi 控制链交给正在进行的 Turn；排队消息保留待发送，插话以 checkpoint 收尾，失活 Session 做对账。</li>
+      <li>中断后的继续：Stop、失败或中断的 Turn 保留 Runtime 进程和原生 context 并写 checkpoint；工具开始前被中断的 Run 走中断重排，换新 <code>requestId</code> 只重排一次（随全量升级开关生效）；恢复不了的 context 走重建。</li>
+      <li>渲染与分享修复：首屏和流式延迟降低，流式 Markdown 结构完整，大分享可读，共享表格窄屏可读；首条消息直接开始，队列项内联展示。</li>
+      <li>Runtime 错误可见：Claude Code 和 Codex 的模型重试、额度耗尽、认证和故障错误分类上报；Claude Code 的拒绝和 Rook 无法保存的回答保留给用户。</li>
+      <li>原生子智能体接通：Claude Code 和 Codex 的 Chat Run 支持原生 subagent，工具调用和进度上报为 Run 事件。</li>
+    </ul>
+  </section>
+
+  <section data-copy>
+    <div class="head"><h2>Kanban 与反馈</h2><button class="btn copy" type="button">复制本节</button></div>
+    <ul>
+      <li>告警链路打通：接收告警事件交给指定 Bot 处理，按项目归组、顶栏平铺项目入口；每轮告警自动建单并默认指派告警分析，区分恢复和接收时间。</li>
+      <li>差评闭环打通：差评生成待规划反馈需求，私有分析交办接上 Task 跟进并按回执核对结论，交办通知经 Outbox 排队投递。</li>
+      <li>看板 V3 完成：任务详情展示智能体多轮回复，标签、项目、回复状态对齐；待规划并入待办，已完成列常驻。</li>
+      <li>参与开放：本周按配置开放单个 Task 的参与，RD 与智能体留言、并行投递，按权限隔离。</li>
+      <li>评审通路完成：Kanban Rook 评审准入与投递上线，评审 transcript 仅 Kanban 管理员可见，缺少原生 checkpoint 时恢复评审。</li>
+      <li>智能体权限执行时校验：连接器工具授权在 Run 内校验，投递前重新校验 Agent Task 权限，反馈归属到会话 owner。</li>
+      <li>Feedback 管理改为只读索引：会话列表布局关联 Kanban 任务和原生状态，过滤、排序、分页在一次查询完成，不再标记处理或启动分析。</li>
+    </ul>
+  </section>
+
+  <section data-copy>
+    <div class="head"><h2>管理后台</h2><button class="btn copy" type="button">复制本节</button></div>
+    <ul>
+      <li>使用统计接上 Kanban：固定会话可指派给 Kanban，review 路径加固，自动化会话加入前先验证 review 可见性。</li>
+      <li>启动依赖页补全：列出启动依赖项和 skill 来源，智能体 owner 的 SSO 状态可见。</li>
+      <li>功能开放收口：GPU/CPU 资源入口按开放范围置灰，用户选择器可搜索、从准入名单选预览用户，智能体可选 Runtime 按预览范围过滤。</li>
+    </ul>
+  </section>
+
+  <section data-copy>
+    <div class="head"><h2>Runtime</h2><button class="btn copy" type="button">复制本节</button></div>
+    <ul>
+      <li>Claude Code 与 Codex 补齐：附件、插话、原生子智能体、每 Session 常驻进程（Claude Code、Codex app-server）、空闲满 T 分钟冻结，Stop 和失败保留进程与 transcript；开放范围仍由「功能开放」预览控制。[进行中]</li>
+      <li>本周 Pi 升到 1.7.0：Turn 结束写 checkpoint，失败和停止后保留 checkpoint，跨实例 Session 恢复在预发环境验证。</li>
+      <li>移除固定上限：Web Chat 链、Runtime payload 和原生 context 不再设固定字符、字节上限，改用 Runtime 和 Provider 原生能力。</li>
+      <li>稳定性修复：关闭 Runtime 准入竞态、限定队列恢复边界；Runtime 全关时 <code>/readyz</code> 仍就绪；Stop 和 drain 保留错误原因；运行中的 Turn 排空到终止宽限期。</li>
+      <li>skill 装载补齐：Claude Code 和 Codex 绑定默认 skill，每次 Run 前物化 owner skill home，镜像发布系统依赖，新 Backend 恢复 skill home。</li>
+      <li>SuperAgent 执行底座：持久定时器，Kanban 与 Bot 消息经 inbox 路由，派发与 Pi 解耦；死锁的 Bot inbox 重试，定时自动化在独立系统会话运行。</li>
+      <li>启动依赖就绪：三个 Runtime 都纳入启动检查，探测预装的数据仓库 CLI，就绪与开放分离由 lint 约束。</li>
+    </ul>
+  </section>
+
+  <section data-copy>
+    <div class="head"><h2>工程与交付<span class="kind">架构，非产品功能</span></h2><button class="btn copy" type="button">复制本节</button></div>
+    <ul>
+      <li>发布命令上线：release:build / release:deploy / release:follow 把构建平台和发布平台的连接器调用折叠成命令。</li>
+      <li>Web 资产跨 Pod：启动时把带哈希的 JS/CSS 发布到对象存储，滚动更新期间页面不再空白。</li>
+      <li>CI 加固：MR 强制 MySQL 回归，使用专用 Runner，测试在非生产模式运行。</li>
+      <li>测试基础设施：每个测试进程独占测试库，测试文件限时 10 分钟。</li>
+    </ul>
+  </section>
+
+  <section data-copy>
+    <div class="head"><h2>进行中</h2><button class="btn copy" type="button">复制本节</button></div>
+    <ul>
+      <li>Session 跨实例交接：执行实例声明能力，Agent Task 的队列被其他实例持有时按能力接管；改动在 worktree，未提交。</li>
+    </ul>
+  </section>
+
+  <p class="note">说明：小提交按主题并入，没有逐条对应；没有重跑测试和构建。Claude Code 和 Codex 是否已对普通用户放开未核实，按「进行中」记。</p>
+</main>
+
+<footer class="wrap">Rook 11/27—12/03 周报 · 内容以提交记录和当前代码为准</footer>
+
+<script>
+(function () {
+  function sectionText(section) {
+    var title = section.querySelector("h2").textContent.replace(/架构，非产品功能/, "").trim();
+    var items = Array.prototype.map.call(section.querySelectorAll("li"), function (li) {
+      return "- " + li.textContent.replace(/\s+/g, " ").trim();
+    });
+    return [title].concat(items).join("\n");
+  }
+
+  function flash(btn, label) {
+    var original = btn.dataset.label || btn.textContent;
+    btn.dataset.label = original;
+    btn.textContent = label;
+    clearTimeout(btn._timer);
+    btn._timer = setTimeout(function () { btn.textContent = original; }, 1600);
+  }
+
+  async function copyText(text, btn) {
+    try {
+      await navigator.clipboard.writeText(text);
+      flash(btn, "已复制");
+      return;
+    } catch (e) {}
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    ta.remove();
+    if (ok) flash(btn, "已复制");
+    else flash(btn, "复制失败，请手动选择");
+  }
+
+  document.querySelectorAll("section[data-copy]").forEach(function (section) {
+    var btn = section.querySelector(".copy");
+    btn.addEventListener("click", function () {
+      copyText(sectionText(section), btn);
+    });
+  });
+
+  document.getElementById("copy-all").addEventListener("click", function () {
+    var all = "11/27—12/03 工作周报\n\n" +
+      Array.prototype.map.call(document.querySelectorAll("section[data-copy]"), sectionText).join("\n\n");
+    copyText(all, this);
+  });
+})();
+</script>
+
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
