@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Developer Tools · Trace 与 Analytics 实施方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+.report .pill-row{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}.report .pill-row span{border:1px solid var(--line);color:var(--muted);border-radius:4px;font-size:12px;padding:3px 8px}.report .panel{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:14px;margin:12px 0;min-width:0}.report .panel-top{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:12px;color:var(--muted);font-size:12px}.report .sample-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px;margin:12px 0}.report .sample-grid>div{min-width:0}.report .trace-line{display:grid;grid-template-columns:85px minmax(0,1fr) 45px;gap:6px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}.report .trace-line:last-child{border:0}.report .trace-line .kind{font-size:12px;color:var(--muted)}.report .trace-line .duration{font-size:12px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}.report .selected{background:color-mix(in srgb,var(--accent) 7%,var(--surface));border-left:2px solid var(--accent);padding-left:6px}.report .settings-row{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.report .settings-row:last-child{border:0}.report .settings-row strong{font-weight:600}.report .switch{width:34px;height:19px;border-radius:14px;background:var(--diagram-muted);display:flex;align-items:center;padding:3px;flex:none}.report .switch::after{content:"";width:13px;height:13px;background:#fff;border-radius:50%}.report .switch.on{background:var(--accent);justify-content:flex-end}.report .legend{display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--muted);margin:8px 0}.report .legend span{display:inline-flex;gap:5px;align-items:center}.report .legend i{width:8px;height:8px;border-radius:2px;display:inline-block}.report .state-seq{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:12px 0;font-size:13px}.report .state-seq b{border:1px solid var(--line);padding:6px 8px;border-radius:4px;background:var(--surface);font-weight:550}.report .state-seq i{font-style:normal;color:var(--muted)}.report .decision{border-left:2px solid var(--accent);padding-left:12px}.report .task-list dd{overflow-wrap:anywhere}.report svg.engineering text{font-family:var(--sans)}.report .compact-meta{font-size:12px;color:var(--muted)}.report .metric-small{font-size:23px;font-weight:650;font-variant-numeric:tabular-nums}.report .metric-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.report .segment-bar{display:flex;height:34px;border:1px solid var(--line);overflow:hidden;border-radius:5px;margin:9px 0}.report .segment-bar>span{display:block;min-width:0}.report .nowrap{white-space:nowrap}.report pre code{white-space:pre;word-break:normal}.report .table-wrap.scroll{scrollbar-width:thin}@media(max-width:640px){.report .sample-grid{grid-template-columns:1fr}.report .panel{padding:11px}.report .task-list dl{grid-template-columns:65px minmax(0,1fr);gap:5px 8px}.report .trace-line{grid-template-columns:65px minmax(0,1fr) 36px}.report .metric-small{font-size:20px}}@media print{.report .report-toc{position:static;width:auto}.report .sample-grid{display:block}.report .panel{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main class="report">
+
+<header><p class="subtitle">ROOK / DEVELOPER TOOLS · DESIGN V2</p><h1>Rook Developer Tools · Trace 与 Analytics 实施方案</h1><p class="subtitle">2026-12-03 · 独立功能 · 二次审核实施补充 · Pi / Claude Code / Codex</p><div class="pill-row"><span>可选模块</span><span>云端多实例</span><span>详细采集默认关闭</span><span>未改生产代码</span></div></header>
+<nav class="report-toc" aria-label="本文目录"><div class="muted">本文目录</div><ul><li><a href="#review">审核结论</a></li><li><a href="#benchmark">参考实现</a></li><li><a href="#product">产品与配置</a></li><li><a href="#architecture">共享数据架构</a></li><li><a href="#state">联合状态机</a></li><li><a href="#read">读取与重连</a></li><li><a href="#capture">详细采集与持久化</a></li><li><a href="#analytics">分析与口径</a></li><li><a href="#cost">成本与容量</a></li><li><a href="#preserve">诊断证据沉淀</a></li><li><a href="#tasks">实施 Taskbook</a></li><li><a href="#accept">验收与发布</a></li><li><a href="#evidence">依据与边界</a></li></ul></nav>
+<div class="summary"><p><strong>V2 增量：</strong>补齐 Model Request Identity、终态读取边界、诊断读取资源隔离与证据沉淀四项契约；不改变 V1 架构和详细采集的条件性建设结论。<a href="../rook-developer-tools-trace-analytics-v1/">查看 V1</a>。</p><p><strong>最终建议：先建设可配置 Developer Tools，利用已有共享 RunEvent 完成 Trace Inspector；再按真实需求补 Magpie 式分析指标，最后才决定是否上线详细 Trace 存储。</strong></p><p>普通用户保持原有 Chat。Web 与执行机器解耦；Server 可替换、无本地持久事实；MySQL 承担已有业务状态和有界诊断元数据，BOSS 仅保存明确开启且确有必要的详细记录。无需 Server 间直接同步、无需新增协调器、无需重新执行 Runtime 来查看历史。</p><p>本方案不覆盖 <a href="../rook-chat-presentation-layer-v1/">Chat Presentation V1</a>，也不重建现有 Session/Run 状态机。实现必须先核实当前 Rook main 和实际 Runtime 接口。</p></div>
+<section id="review"><h2>01 · 设计审核与收敛</h2><p>V1 已收敛总体架构。V2 二次审核只补真实实施缺口，维持原有功能范围、存储选择与任务优先级。以下保留 V1 审核结论，再给出四项实施契约。</p>
+<div class="table-wrap scroll" style="--table-min-width:600px"><table><thead><tr><th scope="col">审核发现</th><th scope="col">本版决策</th></tr></thead><tbody><tr><th scope="row">P0 · 产品范围混淆</th><td>Developer Tools 显示、详细采集、管理员分析分别授权。开启 UI 不隐式采集内容；普通 Chat 和已有运行记录不变。</td></tr><tr><th scope="row">P0 · Run 结束与 Trace 收尾冲突</th><td>将执行租约与诊断写入授权分离。只有合法执行段可开启采集；终态后允许有界 drain ticket 提交已经冻结的缓冲，不能继续执行或添加事件。</td></tr><tr><th scope="row">P0 · 跨机器数据身份不完整</th><td>Run ID 仍是业务权威。一次重新执行或同 Run 重建对应独立 execution/attempt；写入 token 和 generation 固定，旧执行段不能污染新段。</td></tr><tr><th scope="row">P0 · 对象提交/过期竞态</th><td>不可变 chunk → 成功上传 → MySQL 有条件登记。读取只认登记索引；删除先撤销读取和写入授权，再清理对象；失败不阻塞 Run。</td></tr><tr><th scope="row">P1 · 把所有 Runtime 视为可观测同质</th><td>采用 capability/coverage 明确区分可获得、未采集、截断、未提供。不能强行补全 provider 请求、隐藏推理、子调用父关系。</td></tr><tr><th scope="row">P1 · 统计口径不清</th><td>区分 Run 累积 token、单次请求窗口、缓存口径、并行工具 wall time 与累计耗时、重试次数。未知不填 0。</td></tr><tr><th scope="row">P1 · 过早建设存储</th><td>先完成已有事件 Inspector 和基线分析。详细采集需要证据支持的诊断缺口、授权方案与成本样本，P3 作为独立门槛。</td></tr><tr><th scope="row">P1 · 升级/关闭策略</th><td>兼容读取优先；旧实例照常执行，诊断降级。管理员禁用时拒绝新增详细提交和读取；用户偏好默认下次 Run 生效。</td></tr></tbody></table></div>
+
+<h3>V2 · 四项实施缺口与接受条件</h3>
+<div class="table-wrap"><table><thead><tr><th scope="col">缺口</th><th scope="col">决策与实施落点</th></tr></thead><tbody><tr><th scope="row">P0 · Model Request Identity</th><td>第 08 节定义 Run / execution / request / provider attempt 关联；T0 验证真实 Runtime 与现有网关字段，T3 只实现有依据的指标。无法关联时保留独立统计。</td></tr><tr><th scope="row">P0 · 终态读取边界</th><td>第 06 节区分业务终态、基础事件封口和详细 Trace 封口。T2 复用已有等价契约或补最小 cursor/settlement 边界，不能看到 terminal 就立即停读。</td></tr><tr><th scope="row">P1 · 诊断读取成本</th><td>第 06 节增加独立查询预算、活跃页订阅复用、取消与限流。T2 必须证明 Inspector 并发不挤占关键 Chat 操作。</td></tr><tr><th scope="row">P1 · 长期诊断证据</th><td>第 09A 节：有价值的失败样本显式保存成现有受限 Artifact/反馈附件，选择性脱敏与独立生命周期；不无限延长完整 Trace TTL。</td></tr></tbody></table></div>
+<p class="decision"><strong>审核判定：</strong>T0/T1 可立即推进；T2 先落实终态读取边界和资源隔离；T3 依据 request 关联覆盖落地；T4 仍暂缓。只有真实诊断需求证明必要后才建设详细持久化。不得将诊断数据作为运行正确性的依赖。</p></section>
+<section id="benchmark"><h2>02 · 参考产品：借鉴什么，不照搬什么</h2>
+<div class="table-wrap scroll" style="--table-min-width:650px"><table><thead><tr><th scope="col">参考</th><th scope="col">已核实的机制</th><th scope="col">Rook 采用的部分</th></tr></thead><tbody><tr><th scope="row">DSH [U1/U2]</th><td>可选 inspector-profile 默认关闭，通过 Developer Tools 启用 Session Inspector；Raw Log / Chat Group 两视图。SessionPersistence 为现有事件提供单写者 handle、read-only read、flush、压缩与崩溃恢复；有 JSONL 和可选 SQLite。</td><td>借鉴可选工具与同源投影、按序读取和独立持久化抽象。DSH 的 Session 日志负责核心恢复，不能复制其 flush 阻塞语义到 Rook 的可选诊断记录，也不启用未脱敏 host 网络捕获。</td></tr><tr><th scope="row">Codex App Server [U3]</th><td>Thread / Turn / Item，持久历史分页 thread/turns/list 与 thread/items/list；无需 resume 即可读取。</td><td>复用 native ID 和执行事件；历史查看不唤醒 Runtime。不假定本地 rollout 可跨机器访问。</td></tr><tr><th scope="row">OpenAI Agents SDK [U4]</th><td>Run/Span，运行级追踪配置、敏感内容采集配置、批量导出。</td><td>采集与内容策略独立，按 Run 固定；Rook 不把 Trace 上传第三方。</td></tr><tr><th scope="row">Pi / Claude Agent SDK [U5/U6]</th><td>Pi 的公开扩展含上下文、请求前等 hooks；Claude SDK 提供 streaming 与工具 hooks。</td><td>优先消费现有适配器和受支持事件，按安装版本核实字段。不要为获得完整 provider 数据而引入拦截代理。</td></tr><tr><th scope="row">Magpie 界面（用户提供）</th><td>截图有请求路由、失败重试、耗时拆解、上下文分类、缓存命中、内容排行。</td><td>面向开发者的真实分析；能用结构化统计解决的不保存完整正文。截图是需求样本，不证明 Rook 已有所有指标。</td></tr></tbody></table></div>
+<p>现有 Rook 已归档的记录表明：RunEvent 包含工具开始/完成、callId、name、detail、failed、durationMs，摘要经过白名单、脱敏与截断；Claude Code/Codex 适配器已合入原生工具上报；Session 执行归属和租约、共享 MySQL、checkpoint、SSE 重连已有方案。实际 main、线上版本、游标契约和 BOSS 能力仍由 T0 核实。[R1–R5]</p></section>
+<section id="product"><h2>03 · 产品形态与配置</h2><p>在设置中增加独立的「开发者工具」模块。功能开关不是通用动态插件市场；初版仅做按需加载与后端配置控制。关闭入口时不请求诊断接口，不改变原有执行过程展示。</p>
+<div class="sample-grid"><div class="panel"><div class="panel-top"><strong>设置 / 开发者工具</strong><span>用户偏好（示意）</span></div>
+<div class="settings-row"><div><strong>显示 Developer Tools</strong><div class="compact-meta">只影响入口与前端加载</div></div><span class="switch on" aria-label="已开启"></span></div>
+<div class="settings-row"><div><strong>基础 Inspector</strong><div class="compact-meta">使用现有 RunEvent，无额外采集</div></div><span class="ok">可用</span></div>
+<div class="settings-row"><div><strong>详细诊断采集</strong><div class="compact-meta">未来 P3；仅下次执行，需平台允许</div></div><span class="switch" aria-label="已关闭"></span></div>
+<div class="settings-row"><div>详细记录默认保留</div><strong>7 天（建议）</strong></div>
+<p class="muted">界面开启后可查看已有记录。未采集的数据不能补录。管理员配置不等于查看他人的正文授权。</p></div>
+<div class="panel"><div class="panel-top"><strong>开发者视图</strong><span>独立入口</span></div><p><strong>Trace Inspector</strong><br><span class="muted">Run / Turn / Tool / Subagent</span></p><hr><p><strong>Run Analytics</strong><br><span class="muted">Usage / Context / Tool / Runtime</span></p><hr><p><strong>本次采集状态</strong><br>基础记录 · 详细内容关闭</p><p class="compact-meta">普通 Chat 不显示上述模块。</p></div></div>
+<h3>权限与策略</h3>
+<div class="table-wrap"><table><thead><tr><th scope="col">配置</th><th scope="col">规则</th></tr></thead><tbody><tr><th scope="row">平台策略</th><td>默认禁用详细内容；允许的字段分类、保留期、单 Run/实例/用户配额、是否开放导出。平台管理员可管理政策和聚合指标；不默认获得全员正文查看权限。</td></tr><tr><th scope="row">用户偏好</th><td>显示入口与默认采集级别两个独立字段。仅用户自身有权查看的 Session 可开启/读取；服务端鉴权，不依赖 UI。</td></tr><tr><th scope="row">Session / 自动化 / 单 Run</th><td>首版只实现用户默认和单 Run override，后续按需求增加 Session/任务覆盖；上限不可突破平台策略。自动化按执行授权和既有 owner 身份。</td></tr><tr><th scope="row">策略冻结</th><td>Run 开始时从现有授权/配置路径取 effective policy + revision；优先级为平台上限与拒绝 ＞ Run 显式 ＞ 用户默认。无需每个事件查配置。尚未开启的 Run 不补录。</td></tr><tr><th scope="row">关闭与撤销</th><td>用户修改默认采集仅影响后续 Run；关闭显示立即停止 Web 诊断请求。平台紧急禁用立即拒绝新的详细读取与提交，在下次有界控制/提交检查时停止内存采集和清空缓冲；不承诺撤回已下载副本。</td></tr></tbody></table></div>
+<p>详细采集默认关闭；P0/P1 不引入额外内容采集。共享/导出默认只包含原有 Chat 交付，详细诊断不自动进入用户的分享链接。仅经授权的显式诊断导出可包含允许的摘要；原始凭据、认证 headers、环境变量、内部推理不采集。</p></section>
+<section id="architecture"><h2>04 · 架构：共享数据，不同步 Server</h2>
+<figure><svg class="engineering" viewBox="0 0 760 382" role="img" aria-labelledby="arch-title arch-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="arch-title">多实例 Rook 共享持久化</title><desc id="arch-desc">Web 经负载均衡访问任意 Server；执行机器持有临时 Runtime；MySQL 共享业务状态；可选 Trace 写入 BOSS。</desc>
+<defs><marker id="arrow-a" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7Z" fill="var(--muted)"/></marker></defs>
+<g fill="var(--paper-2)" stroke="var(--muted)" stroke-width="1.5"><rect x="12" y="8" width="350" height="46" rx="8"/><rect x="398" y="8" width="350" height="46" rx="8"/><rect x="192" y="77" width="376" height="34" rx="6"/></g>
+<g fill="var(--soft)" font-size="16" text-anchor="middle"><text x="187" y="28" font-weight="600">Web Chat</text><text x="187" y="45" font-size="12">现有体验</text><text x="573" y="28" font-weight="600">Developer Tools</text><text x="573" y="45" font-size="12">按需加载 / 只读</text><text x="380" y="99" font-weight="600">SLB / API</text></g>
+<g stroke="var(--muted)" stroke-width="1.5" fill="none" marker-end="url(#arrow-a)"><path d="M187 54 V65 H380 V76"/><path d="M573 54 V65 H380 V76"/><path d="M380 111 V126 H132 V146"/><path d="M380 111 V146"/><path d="M380 126 H628 V146"/></g>
+<rect x="6" y="133" width="748" height="136" rx="8" fill="none" stroke="var(--muted)" stroke-dasharray="5 4"/><g fill="var(--paper-2)" stroke="var(--muted)" stroke-width="1.5"><rect x="18" y="147" width="228" height="42" rx="8"/><rect x="266" y="147" width="228" height="42" rx="8"/><rect x="514" y="147" width="228" height="42" rx="8"/><rect x="18" y="207" width="228" height="50" rx="8"/><rect x="266" y="207" width="228" height="50" rx="8"/><rect x="514" y="207" width="228" height="50" rx="8"/></g>
+<g fill="var(--soft)" font-size="15" text-anchor="middle"><text x="132" y="171" font-weight="600">Server A</text><text x="380" y="171" font-weight="600">Server B</text><text x="628" y="171" font-weight="600">Server C</text><text x="132" y="226">Runtime Worker</text><text x="132" y="244" font-size="12">临时执行 / 可选 Observer</text><text x="380" y="226">Runtime Worker</text><text x="380" y="244" font-size="12">临时执行 / 可选 Observer</text><text x="628" y="226">Runtime Worker</text><text x="628" y="244" font-size="12">临时执行 / 可选 Observer</text></g>
+<g stroke="var(--muted)" fill="none" stroke-width="1.5" marker-end="url(#arrow-a)"><path d="M132 189 V206"/><path d="M380 189 V206"/><path d="M628 189 V206"/><path d="M132 257 V282 H187 V303"/><path d="M380 257 V282 H187 V303"/><path d="M628 257 V282 H187 V303"/></g>
+<path d="M380 257 V292 H573 V303" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow-a)"/>
+<rect x="12" y="304" width="350" height="66" rx="8" fill="var(--paper-2)" stroke="var(--muted)" stroke-width="1.5"/><rect x="398" y="304" width="350" height="66" rx="8" fill="var(--accent-tint)" stroke="var(--accent)" stroke-width="1.5"/>
+<g fill="var(--soft)" text-anchor="middle"><text x="187" y="326" font-size="16" font-weight="600">共享 MySQL</text><text x="187" y="345" font-size="13">Session / Run / Lease / RunEvent</text><text x="187" y="361" font-size="12">现有 checkpoint / 配置 / 可选索引</text><text x="573" y="326" font-size="16" font-weight="600">共享 BOSS（P3）</text><text x="573" y="345" font-size="13">不可变诊断对象 · 压缩存储</text><text x="573" y="361" font-size="12">仅确有需求且开启详细采集</text></g></svg><figcaption>灰色：已有责任或复用；青色：待验证后引入的可选能力。图不表示每台机器同时执行同一 Session。所有 Server 都可通过共享存储读到有权访问的已提交记录。</figcaption></figure>
+<div class="table-wrap"><table><thead><tr><th scope="col">数据 / 责任</th><th scope="col">权威与恢复</th></tr></thead><tbody><tr><th scope="row">Session / Run / Queue / Lease</th><td>沿用已有 MySQL 与恢复策略；不为 Trace 改动 Run 终态、工具副作用策略或调度。</td></tr><tr><th scope="row">原生 Runtime context</th><td>沿用现有 checkpoint 与原生 resume/handoff；本地 worker、workspace、HOME 不是持久真源。Trace 不参与重建原生 context。</td></tr><tr><th scope="row">基础 RunEvent</th><td>已有共享事件和脱敏摘要；Inspector 派生读视图，不复制全量事件，不新增必需同步写。</td></tr><tr><th scope="row">Detailed Trace</th><td>仅 P3 使用共享 BOSS 和 MySQL 索引；可丢失尚未登记数据，必须标识 partial。已提交对象由所有接入实例读取。</td></tr><tr><th scope="row">Web</th><td>连接、选中记录、滚动、筛选为临时 UI 状态；当前 Session / Run、筛选可用 URL/现有偏好恢复。刷新不启动 Runtime。</td></tr><tr><th scope="row">Server</th><td>进程、内存、缓冲均可丢失；不得依赖本地文件作为历史唯一来源。执行归属使用已有 session affinity 与租约，而非浏览器粘连。</td></tr></tbody></table></div>
+<p class="decision"><strong>同步原则：</strong>只同步观察游标和共享持久化事实，不同步 Server 的内存、缓存或整份本地目录。读端不取得执行租约；旧 Server 不能替换新执行者的 Run 状态。</p></section>
+<section id="state"><h2>05 · 联合状态机与不变式</h2><p>沿用已有 Run / Queue / Lease / NativeBinding / Runtime 生命周期，不将所有状态合并为一个巨型枚举。下面是目标投影，不要求改现有业务枚举。新增诊断状态仅在 P3 出现。</p>
+<div class="table-wrap scroll" style="--table-min-width:650px"><table><thead><tr><th scope="col">状态域</th><th scope="col">状态与来源</th><th scope="col">独立性</th></tr></thead><tbody><tr><th scope="row">Server</th><td>starting → ready → draining → stopped；由实例生命周期/现有 heartbeat 判定</td><td>接入 Server 退出只使 Web 重连；若也是执行机器，则由原有 drain/recovery 接管。</td></tr><tr><th scope="row">执行归属</th><td>未分配 → 已持有 → 丢失 → 重新领取；现有 DB lease、active_run_id、instance identity</td><td>旧 owner 不得写入新执行状态；租约不等于外部副作用 exactly-once。</td></tr><tr><th scope="row">Run / Runtime</th><td>排队为 Queue 投影；running/stopping/现有各 terminal；原生进程和 checkpoint 由现有机制负责</td><td>终态权威为 Run，Trace 绝不改变续跑判断。</td></tr><tr><th scope="row">Web transport</th><td>loading / live / reconnecting / history；网络错误独立于 Run 状态</td><td>重新连接只恢复读取，不能触发 send/resume。</td></tr><tr><th scope="row">Trace capture phase（P3）</th><td>recording → closing → sealed 或 partial；disabled/unsupported 是采集结果，不必创建空 manifest</td><td>seal 只证明采集范围内已确认提交，不证明完整 provider 内部上下文。</td></tr><tr><th scope="row">Trace availability（P3）</th><td>absent / readable / expired / deleting / deleted；可用性与 capture phase 正交</td><td>过期/删除不改变 Run 或既有基础事件。</td></tr><tr><th scope="row">Coverage（诊断属性）</th><td>每个数据分类：available / not_collected / unsupported / truncated / missing；由采集能力与事实产生</td><td>不能用状态未知推断操作成功，不能把缺数据填 0。</td></tr></tbody></table></div>
+<h3>5.1 执行段身份与写入授权</h3>
+<p>Run ID 是业务权威，不假定一次逻辑用户请求永远对应一个 Run。若现有恢复流程创建新 Run，沿用现有 resend/continue 关联（真实字段在 T0 确认）；若同 Run 内发生原生重建，使用该 Run 的独立 execution ID。普通 Session 的后续 Turn 不复用旧执行段身份。</p>
+<pre><code>ExecutionKey = (runId, executionId)
+Writer = (instanceId-with-boot-identity, generation, randomWriterToken)
+ChunkKey = (runId, executionId, chunkNo, contentDigest)
+
+beginCapture:  conditional on actual current Run ownership
+recording:     accept only matching writer + valid current execution
+close:         freeze captured range and closing deadline
+closing:       permit same writer to commit only frozen buffer
+seal:          all admitted records accounted for, no loss
+partial:       known loss / cutoff / unclean shutdown / deadline
+delete:        revoke readability and writer authorization first</code></pre>
+<p>建议 generation 为按执行段分配的不可重用 fencing 标识，或复用已验证的现有 fencing token。开始/登记在事务内核对 Run、execution 身份与有效租约；不把 session affinity 当作写入权限。P3 不要求为了 Trace 给正常 Run 增加一次数据库往返：只有详细采集开启时产生 manifest 及必要登记。</p>
+<h3>5.2 Trace 状态转换（建议协议）</h3>
+<figure><svg class="engineering" viewBox="0 0 720 286" role="img" aria-labelledby="trace-title trace-desc" xmlns="http://www.w3.org/2000/svg"><title id="trace-title">详细诊断采集与可用性状态</title><desc id="trace-desc">正常记录进入 closing 后 sealed；错误进入 partial；任何可读记录到期进入 deleting。</desc><defs><marker id="arr-s" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7Z" fill="var(--muted)"/></marker></defs>
+<g fill="var(--paper-2)" stroke="var(--muted)" stroke-width="1.5"><rect x="15" y="10" width="140" height="40" rx="7"/><rect x="188" y="10" width="152" height="40" rx="7"/><rect x="382" y="10" width="152" height="40" rx="7"/><rect x="565" y="10" width="140" height="40" rx="7"/></g>
+<g fill="var(--soft)" text-anchor="middle" font-size="15"><text x="85" y="35">Disabled</text><text x="264" y="35">Recording</text><text x="458" y="35">Closing</text><text x="635" y="35">Sealed</text></g>
+<g fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr-s)"><path d="M340 30 H381"/><path d="M534 30 H564"/><path d="M264 50 V85 H458 V104"/><path d="M458 50 V104"/><path d="M635 50 V172 H535 V201"/><path d="M458 145 V201"/></g><rect x="382" y="105" width="152" height="40" rx="7" fill="var(--accent-tint)" stroke="var(--planned)" stroke-width="1.5"/><text x="458" y="130" text-anchor="middle" font-size="15" fill="var(--soft)">Partial</text><g font-size="12" fill="var(--soft)"><text x="351" y="21">冻结</text><text x="539" y="21">完成</text><text x="273" y="75">租约丢失 / 丢包</text><text x="468" y="76">超时</text><text x="545" y="167">到期 / 删除</text></g>
+<rect x="382" y="202" width="152" height="36" rx="7" fill="var(--paper-2)" stroke="var(--muted)" stroke-width="1.5"/><rect x="565" y="202" width="140" height="36" rx="7" fill="var(--paper-2)" stroke="var(--muted)" stroke-width="1.5"/><path d="M534 220 H564" stroke="var(--muted)" fill="none" marker-end="url(#arr-s)"/><g text-anchor="middle" font-size="15" fill="var(--soft)"><text x="458" y="225">Deleting</text><text x="635" y="225">Deleted</text><text x="85" y="66" font-size="12">不新增详细写入</text><text x="360" y="270" font-size="13">Run terminal 与 Trace closing 可以并行；历史 Chat 不等待 seal。</text></g></svg><figcaption>示意仅描述诊断分支；过期/删除也能从 recording/closing 立即撤销可用性，不能等待采集完成。</figcaption></figure>
+<div class="table-wrap scroll" style="--table-min-width:710px"><table><thead><tr><th scope="col">触发</th><th scope="col">原状态 / Guard</th><th scope="col">转换与动作</th></tr></thead><tbody><tr><th scope="row">Run 领取成功</th><td>策略允许、当前执行者有效、采集预算可用</td><td>建立独立 manifest，绑定 execution、writer token、policy revision、expiry；失败则仅基础记录，Run 继续。</td></tr><tr><th scope="row">捕获事件</th><td>recording、未超预算</td><td>按采集分类生成最小允许记录，分配本段 sequence；非阻塞入有界队列。丢弃时累加计数和 gap，不补造数据。</td></tr><tr><th scope="row">正常 Run 结束</th><td>当前 owner 完成执行，观察器已冻结</td><td>原业务终态照常写；诊断路径可在失去执行租约之前有条件写 closing ticket，含 frozen high-watermark、writer token 与 DB deadline。若没有取得 ticket，不允许终态后继续登记。</td></tr><tr><th scope="row">Closing 登记</th><td>ticket 有效、writer 匹配、序号在冻结范围、未过期/撤销</td><td>只登记冻结缓冲；不能创建新内容或改变 Run。收尾窗口建议不超过 15 秒，超时由任意健康实例的现有回收循环 CAS 标 partial。</td></tr><tr><th scope="row">租约丢失/故障</th><td>无合法 closing ticket，或执行段被替代</td><td>停止接受旧记录；封存已提交索引为 partial。新段使用新身份；不把丢失尾部视作空成功。</td></tr><tr><th scope="row">完成收尾</th><td>全部已接纳序号与显式 gap accounted、无损失</td><td>sealed；有已知丢失/截断则 partial。无已登记对象也能显示明确未取得记录状态。</td></tr><tr><th scope="row">权限禁用/TTL/删除</th><td>任意阶段；DB time 与权限判断</td><td>先设置不可读/不可写及 generation 失效，后异步删对象；已下载数据不在回收范围。</td></tr></tbody></table></div>
+<p><strong>必要不变式：</strong>读取不执行任务；Run 不等待 Trace；提交数据不因 Server 退出消失；只认共享存储登记的不可变对象；任一重试不覆盖新段；无合法写入授权的旧进程不能提交；过期/撤销优先于写入和读取；数据缺失只降低诊断质量；关闭详细采集不产生额外诊断 I/O。</p></section>
+<section id="read"><h2>06 · Web、Server 切换、恢复与升级</h2><p>现有记录描述了共享 MySQL 的 SSE 读取、执行租约及 Session affinity。T0 必须核对实际 main 的 snapshot/after 参数、事件排序、权限、历史保留与游标是否连续。本方案不引入新的长连接系统。</p>
+<div class="table-wrap scroll" style="--table-min-width:660px"><table><thead><tr><th scope="col">场景</th><th scope="col">动作与结果</th></tr></thead><tbody><tr><th scope="row">首次打开 Inspector</th><td>读取已有 Session/Run 列表和事件页（当前真实接口复用优先）。一致性读取得到当前高水位 H；加载至 H 的可见事件后，从 H 继续订阅/轮询。若现有 API 没有原子快照能力，先核实并补最小 read contract。</td></tr><tr><th scope="row">Web 刷新/断线</th><td>任何接入实例按已有持久 cursor 读取缺失记录；客户端按事件 ID 去重，显式 cursor/hasMore 指示完整性。不能假定被过滤的全局 seq 数字连续；基础事件与详细 chunk cursor 分开。</td></tr><tr><th scope="row">重复/乱序/迟到</th><td>按持久事件顺序投影；有确知缺口时暂停相关增量并补拉。不用 wall clock 排序替代 seq；未完成工具在真实终态时标 unknown，迟到子事件只进入合法执行段。</td></tr><tr><th scope="row">执行实例与接入实例不同</th><td>Server B 不连接 A 的磁盘，也不持有 A 的 Runtime。只读 MySQL/BOSS；打开多个浏览器只是独立读取进度。</td></tr><tr><th scope="row">接入机器重启</th><td>Web 重连，执行不变（除非同机同时承载该 Run）。</td></tr><tr><th scope="row">执行机器 drain / 崩溃</th><td>沿用现有 checkpoint、续跑/中断、租约回收策略。Trace 尽力提交，未登记尾部可丢；展示旧段 partial 与实际新段，不凭 Trace 触发工具重放。</td></tr><tr><th scope="row">全 Cluster 重启</th><td>新实例读共享权威，诊断读取无需唤醒原生 worker；P3 回收器处理过期 recording/closing 与孤儿对象。</td></tr><tr><th scope="row">滚动升级/回滚</th><td>扩展式 schema、兼容读器先发布；旧 Server 照常执行，详细能力显示 unsupported，不因诊断缺能力限制调度。未知诊断格式只在 Inspector 降级，不破坏 Chat。</td></tr></tbody></table></div>
+<h3>6.1 读取一致性与性能</h3><p>基础 Inspector 在打开时才请求有界分页；最近 Run 的摘要与计数从实际事件派生，不能为每条消息展开所有历史。详细内容 P3 只按 manifest/索引页读取，点击调用详情后才取相关 chunk；不将整份上下文随 Chat SSE 下发。使用现有 SSE 或短轮询，连接关闭即取消查询。对于大量历史事件使用虚拟列表和服务端分页；无证据前不新增 Redis、Kafka、搜索集群或 WebSocket 服务。</p>
+<pre><code>readProjection(runId, afterCursor, limit):
+  authorize current caller against existing run/session permissions
+  read committed visible events with deterministic order
+  return events, nextCursor, highWatermark, hasMore
+  // cursor semantics must match existing source; filtered gaps are not loss
+
+readDetailed(runId, executionId, afterChunk):
+  authorize + check policy + expiry (DB time)
+  query committed manifest/index only
+  fetch authorized objects by internal key, verify digest/size
+  return bounded content with explicit coverage/gaps</code></pre>
+<p>读取涉及过期竞态时，在返回前重查短期授权/manifest revision；默认走服务端受控读取而非直接长期签名 BOSS URL。禁止共享链接绕开 Session 权限。客户端已经接收的数据无法被撤回。Web 端若看到历史超期或未知格式，降级提示，不刷新或重新执行任务。</p>
+<h3>6.2 基础事件的终态读取边界（P0）</h3>
+<p>业务 Run 已结束，并不自动证明所有基础事件已被读取。Web 分别观察 Run 终态、基础 RunEvent 的权威结束边界、详细 Trace 的 manifest 状态。优先核实并复用已有串行 append / settlement 链：若已有终态与最后基础事件的稳定提交边界，且保证封口后不可追加本 Run 的基础事件，直接复用；否则在既有收尾/回收事务中记录等价 <code>finalEventCursor</code>（候选字段，不先要求新增表）。</p>
+<pre><code>type BasicReadBoundary =
+  | { state: &quot;open&quot;; highWatermark: Cursor }
+  | { state: &quot;sealed&quot;; finalEventCursor: Cursor }
+  | { state: &quot;legacy_unknown&quot;; highWatermark: Cursor };
+
+type ReadPage = {
+  events: VisibleEvent[];
+  nextCursor: Cursor;
+  hasMore: boolean;
+  boundary: BasicReadBoundary;
+};
+// Cursor: server-certified committed read prefix,
+// not max allocated sequence, event count or wall time.</code></pre>
+<p>结束边界是已提交、稳定且可读取的前缀；分页游标由服务端签发，不能用最后可见事件 ID 推断过滤后的扫描进度。读取终态与边界使用兼容的一致性视图；跨 Server 不能读到比当前游标更旧的副本后错误宣布完整。若副本落后，则重试或沿用权威读取路径。无必要不新增同步写入。</p>
+<div class="table-wrap scroll" style="--table-min-width:700px"><table><thead><tr><th scope="col">Run / 基础边界</th><th scope="col">详细记录</th><th scope="col">Web 行为</th></tr></thead><tbody><tr><th scope="row">Running / open</th><td>任意</td><td>正常 Chat 跟随既有事件；Inspector 打开时读取当前 Run。</td></tr><tr><th scope="row">Terminal / open</th><td>任意</td><td>立即显示权威最终回答；独立补读基础事件，不把终态当作封口。</td></tr><tr><th scope="row">Terminal / sealed</th><td>recording / closing</td><td>基础读取达到 finalEventCursor 且页已耗尽后停止；打开的 Inspector 独立继续详细读取。</td></tr><tr><th scope="row">Terminal / sealed</th><td>sealed / partial</td><td>基础边界及最终已登记 chunk 均读完后结束订阅；partial 的 gap 明确保留。</td></tr><tr><th scope="row">Terminal / legacy_unknown</th><td>任意</td><td>有等价终态保证则适配；否则有界末次补读，标记历史完整性未确认，不无限轮询。</td></tr><tr><th scope="row">任意</th><td>expired / deleted / revoked</td><td>停止详细读取并清除对应 UI 缓存；Chat 与基础事件不受影响。</td></tr></tbody></table></div>
+<p>封口后不能补写被声称已完整的同一基础事件前缀；迟到子工具遵循现有执行段约束，无法确认结果标 unknown，不借 Trace 修正 Run 终态。详细采集有独立 manifest revision 和 chunk cursor；读完最终 revision 对应的已登记索引，或已撤销访问，才结束详细读取。旧实例无新字段则兼容降级，不增加恢复动作。</p>
+<h3>6.3 读取侧资源隔离（P1）</h3>
+<div class="table-wrap"><table><thead><tr><th scope="col">场景</th><th scope="col">默认策略</th></tr></thead><tbody><tr><th scope="row">Developer Tools 关闭</th><td>不加载独立页面和诊断查询；仅关闭 UI 不改变用户明确启用的采集策略。</td></tr><tr><th scope="row">打开当前 Run</th><td>优先复用已订阅事件及客户端投影；不为每个 tool row 建请求或 SSE，详情按需分页。</td></tr><tr><th scope="row">历史 Run</th><td>固定页大小，无持续连接，只读选择的 Run；列表虚拟化，详细内容点击获取。</td></tr><tr><th scope="row">切换 Session、Run、筛选或关闭页面</th><td>取消旧请求；request generation 防止旧响应污染新页面。页面隐藏停止非必要诊断轮询；恢复可见从游标补读，不中断普通 Chat。</td></tr><tr><th scope="row">管理员 Analytics</th><td>有界时间窗、分页及允许维度；重查询受限降级，优先已有聚合能力。禁止无界全表扫描和 N+1。</td></tr></tbody></table></div>
+<p>建议初值：每页最多 100 条基础事件、每浏览器最多 1 条额外活动 Run 诊断订阅、每 Server 最多 2 个并发重分析查询，管理员默认 7 天且最大 30 天查询窗。页大小、响应字节上限、超时和允许延迟增量由 T0/T2 实测确定，不是现有配置。实例级诊断总量随实例数增长，平台保护复用已有 API/数据库配额和连接池余量；没有现成全局限额时按峰值实例数验算 per-instance budget，不新增分布式信号量。超限返回诊断限流并退避，不影响 Chat/Stop/lease 续约。SSE 等待期间不持有数据库连接；诊断查询独立有界并发，无法隔离连接池时进一步限制诊断读，直至证明足够余量。</p></section>
+<section id="capture"><h2>07 · 详细 Trace 持久化（P3 条件性设计）</h2>
+<p>只有 P1/P2 的真实诊断案例表明需要历史详细内容时才实施。优先选结构化元数据；完整模型上下文、工具完整内容和 provider 原始帧不默认采集。每次采集明确范围、上限、保留期，禁止把 Runtime 私有日志目录整体上传。</p>
+<h3>最小持久化模型</h3>
+<pre><code>// Proposed; reuse existing IDs and storage conventions where possible.
+TraceManifest:
+  (runId, executionId) unique
+  writerIdentity, writerToken, generation, policyRevision
+  formatVersion, phase, availability, revision
+  createdAt, expiresAt, closeDeadline?, frozenMaxSeq?
+  observedCount, acceptedCount, droppedCount, coverage
+  committedChunkCount, compressedBytes, lossReason?
+
+TraceChunkIndex:
+  (runId, executionId, chunkNo) unique
+  firstSeq, lastSeq, recordCount, compressedBytes
+  objectKey, sha256, formatVersion, createdAt
+
+// Optional small diagnostic summary only if P2 proves existing facts insufficient:
+RunDiagnosticSummary:
+  runId, executionId, schemaVersion, coverage
+  request/usage/tool summaries (bounded, no raw content)</code></pre>
+<p>Manifest 与索引只是诊断事实，不复制 RunEvent、不重存用户输入与最终回答。BOSS 使用独立受限前缀和不可预测身份。对象键包含 execution、chunkNo 和内容 digest；写入不可变。若 BOSS 不支持条件 put，采用唯一对象键 + DB 唯一索引，禁止覆盖已有键；T0/P3 核实真实 API、一致性和服务账户权限。</p>
+<div class="state-seq" aria-label="提交顺序"><b>有界缓冲</b><i>→</i><b>压缩 + 摘要</b><i>→</i><b>BOSS put</b><i>→</i><b>DB fenced commit</b><i>→</i><b>可读</b></div>
+<div class="table-wrap"><table><thead><tr><th scope="col">提交情形</th><th scope="col">处理</th></tr></thead><tbody><tr><th scope="row">上传失败</th><td>有限重试 + 指数退避；超时丢弃并标 gap。队列满立即停止额外采集，不阻塞模型与工具。</td></tr><tr><th scope="row">上传成功 / 索引成功</th><td>MySQL 事务核对 policy、expiry、availability、writer generation、recording/closing guard；插入唯一 chunk 记录并推进 revision。</td></tr><tr><th scope="row">上传成功 / DB 失败</th><td>对象不可见。重试同一逻辑 chunk，查已提交唯一键；相同 digest 即幂等成功，不同 digest 标冲突，不能覆盖。</td></tr><tr><th scope="row">索引已提交 / ACK 丢失</th><td>重查唯一索引判断是否成功，不重复计数。</td></tr><tr><th scope="row">旧机器迟到 / 已删</th><td>CAS 拒绝，未登记对象列入孤儿清理。不同 execution 对象和索引绝不复用。</td></tr></tbody></table></div>
+<h3>清理与竞态</h3><p>建议以 capture 创建时确定固定 expiresAt（DB 时间），保留 7 天默认、最大 30 天；长 Run 到期时停止详细采集，普通执行继续。管理员可缩短/撤销，不能因重试无限延长保留期。P3 读取、提交均核对到期。</p><p>清理器使用现有定时执行/互斥机制，批量以 DB CAS 标 deleting，失效 writer/closing ticket 并禁止读取；异步删除登记对象与独立对象前缀内未登记的过期对象，完成后标 deleted。删除失败保留 tombstone 及可重试状态。保留 tombstone 至至少超过最大上传重试与对象清理宽限期，防止迟到提交复活。BOSS 生命周期为物理兜底，不是访问权限来源；孤儿清理只能删除已超出最大 in-flight window、且未被有效 manifest 引用的对象。必须验证 BOSS listing、条件写、生命周期与一致性；没有可靠能力就采用受限对象清理任务或降低详细存储范围。</p>
+<p><strong>收尾选择：</strong>如无法在现有 Run 生命周期中无阻塞地取得合法 closing ticket，首版直接在失去执行权时截断并标 partial，不增加正常路径同步 I/O 或伪造完整性。异步任务不是持久执行承诺；故障可损失未登记尾部。</p></section>
+<section id="analytics"><h2>08 · Trace Inspector 与 Magpie Analytics</h2>
+<p>以下示意使用合成数据。三种 Runtime 不保证都有模型请求级事件；只有实际提供的字段才展示对应泳道/时间段。P1 已有事件可呈现工具时间线；没有真实 start time 时只显示事件顺序与已有 duration，不补造绝对时间。</p>
+<div class="panel"><div class="panel-top"><strong>Trace Explorer / Demo Run</strong><span>筛选：全部 · 失败 · 工具 · 模型</span></div><div class="compact-meta">合成示例 · 45 s · 详细采集关闭时，仅展示已有事件</div>
+<figure><svg class="engineering" viewBox="0 0 680 132" role="img" aria-labelledby="timeline-title" xmlns="http://www.w3.org/2000/svg"><title id="timeline-title">并行工具时间线合成样例</title><g fill="var(--soft)" font-size="13"><text x="6" y="24">模型</text><text x="6" y="50">工具 A</text><text x="6" y="76">工具 B</text><text x="6" y="102">工具 C</text></g><g stroke="var(--muted)" opacity=".3"><path d="M91 5 V112 M271 5 V112 M451 5 V112 M631 5 V112"/></g><rect x="139" y="11" width="96" height="16" rx="3" fill="#8b70bf"/><rect x="235" y="37" width="168" height="16" rx="3" fill="#d97706"/><rect x="235" y="63" width="288" height="16" rx="3" fill="#d97706"/><rect x="235" y="89" width="240" height="16" rx="3" fill="#c45f56"/><rect x="523" y="11" width="108" height="16" rx="3" fill="#8b70bf"/><g font-size="12" fill="var(--soft)" text-anchor="middle"><text x="91" y="125">0 s</text><text x="271" y="125">15 s</text><text x="451" y="125">30 s</text><text x="631" y="125">45 s</text></g></svg><figcaption>并行工具区间 union 为 24 秒；累计工具耗时 58 秒。Run 耗时 45 秒，不是各工具耗时相加。</figcaption></figure>
+<div class="sample-grid"><div><div class="trace-line"><span class="kind">Input</span><strong>读取部署配置</strong><span class="duration">—</span></div><div class="trace-line"><span class="kind">Model</span><span>生成工具调用</span><span class="duration">8 s</span></div><div class="trace-line"><span class="kind">Tool</span><span>读取配置 A</span><span class="duration">14 s</span></div><div class="trace-line"><span class="kind">Tool</span><span>读取配置 B</span><span class="duration">24 s</span></div><div class="trace-line selected"><span class="kind">Tool</span><span class="danger">读取配置 C · 超时</span><span class="duration">20 s</span></div><div class="trace-line"><span class="kind">Answer</span><span>最终回答（含缺失说明）</span><span class="duration">9 s</span></div></div><div><h3>Inspector</h3><p class="muted">概述 / 摘要 / 来源</p><p><strong>读取配置 C</strong></p><p class="compact-meta">callId: demo-03<br>状态：失败<br>来源：已提交工具事件</p><p>Timeout · 结果未取得</p><details><summary>已允许的事件字段</summary><pre><code>{
+  &quot;callId&quot;: &quot;demo-03&quot;,
+  &quot;name&quot;: &quot;config.read&quot;,
+  &quot;failed&quot;: true,
+  &quot;durationMs&quot;: 20000
+}</code></pre></details><p class="muted">不展示未授权的原始内容或隐藏推理。</p></div></div></div>
+<h3>8.1 Model Request Identity：请求级分析的前置契约（P0）</h3>
+<p>Run 是业务执行边界，Model Request 是一次逻辑模型请求；同一个 Request 可因路由切换、限流、断线产生多个 Provider Attempt。一个 Run 可以包含多次 Request，子 Agent 也可发起独立请求。不能把流片段视为 Request，或把 Runtime Turn 当作 Provider Attempt。</p>
+<figure><svg class="engineering" viewBox="0 0 760 230" role="img" aria-labelledby="request-title" xmlns="http://www.w3.org/2000/svg"><title id="request-title">请求与重试身份关系</title><defs><marker id="request-arr" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="var(--muted)"/></marker></defs><g fill="var(--paper-2)" stroke="var(--muted)" stroke-width="1.5"><rect x="190" y="8" width="380" height="38" rx="7"/><rect x="12" y="73" width="354" height="48" rx="7"/><rect x="394" y="73" width="354" height="48" rx="7"/></g><g fill="var(--soft)" text-anchor="middle" font-size="16"><text x="380" y="32">Run / Execution</text><text x="189" y="93" font-weight="600">Request 1</text><text x="189" y="111" font-size="12">逻辑模型请求</text><text x="571" y="93" font-weight="600">Request 2</text><text x="571" y="111" font-size="12">下一次模型调用</text></g><g stroke="var(--muted)" fill="none" stroke-width="1.5" marker-end="url(#request-arr)"><path d="M380 46 V60 H189 V72"/><path d="M380 60 H571 V72"/><path d="M189 121 V139 H99 V154"/><path d="M189 139 H281 V154"/><path d="M571 121 V154"/></g><g fill="var(--accent-tint)" stroke="var(--accent)" stroke-width="1.5"><rect x="12" y="155" width="174" height="42" rx="7"/><rect x="194" y="155" width="172" height="42" rx="7"/><rect x="394" y="155" width="354" height="42" rx="7"/></g><g text-anchor="middle" fill="var(--soft)" font-size="14"><text x="99" y="172">Attempt 1</text><text x="99" y="189" font-size="12">失败</text><text x="280" y="172">Attempt 2</text><text x="280" y="189" font-size="12">重试成功</text><text x="571" y="172">Attempt 1</text><text x="571" y="189" font-size="12">成功</text><text x="380" y="222" font-size="12">示意：2 次逻辑 Request / 3 次 Provider Attempt；不重复计量。</text></g></svg><figcaption>关系只有在 Runtime/网关提供明确可信关联标识时才成立。上下文、缓存和耗时按来源明确的 request 或 attempt 口径记录。</figcaption></figure>
+<pre><code>// Proposed projection identity, not a required new API or table.
+ExecutionRef = (runId, executionId)
+RequestRef = (sourceNamespace, sourceRequestId)
+AttemptRef = (RequestRef, sourceAttemptId)
+Correlation = {
+  execution?: ExecutionRef;
+  request?: RequestRef;
+  attempt?: AttemptRef;
+  status: &quot;verified&quot; | &quot;unlinked&quot; | &quot;unsupported&quot;;
+  source: string;
+};
+// IDs from trusted runtime/gateway metadata.
+// Never join by model name, account, tokens or nearby timestamps.</code></pre>
+<div class="table-wrap scroll" style="--table-min-width:680px"><table><thead><tr><th scope="col">T0 核实对象</th><th scope="col">证据及实施规则</th></tr></thead><tbody><tr><th scope="row">Pi / Claude Code / Codex</th><td>固定实际版本。各采集一次多模型调用、一次实际或受控重试的脱敏记录；确认原生请求边界、ID、作用域、重复事件和父子关系。可用才映射，缺失不构造。</td></tr><tr><th scope="row">现有模型网关</th><td>核对是否支持可信 Run/Execution correlation、逻辑 request ID、provider attempt ID 和 retry 关系；明确传播点和身份所有者。只在现有受支持接口传递不含正文的 opaque correlation ID，不改 Prompt、不新增拦截代理、不信任模型自报关联。</td></tr><tr><th scope="row">字段归属</th><td>Run 成败来自 Run；模型 token 来自实际 provider 或经验证的 gateway 计量；context 分类估算标记 tokenizer/版本；路由原因与重试来自网关；工具调用以 Runtime event 为准。</td></tr><tr><th scope="row">聚合</th><td>Run、Request、Attempt 分开计数；同来源同 ID 幂等去重；重试可能产生计费 token 与独立耗时，使用实际用量，不盲目叠加 Run usage 与 request usage。</td></tr><tr><th scope="row">无法可靠关联</th><td>标 unlinked/unsupported，显示独立网关统计及已关联覆盖率；Inspector 不拼接可能属于其他 Run 的请求。证明诊断收益后才评估最小关联补丁。</td></tr></tbody></table></div>
+<p><strong>T3 接受条件：</strong>同一 Run 多次 Request、单 Request 重试、两个并发 Run、不同 namespace 重复 ID 均可复现正确关联；无法关联时明确 unlinked。无请求级真实数据的 Runtime 只交付 Run/Tool/Usage，不阻塞 T1/T2。</p>
+<h3>8.2 Context Window / Cache / Routing</h3>
+<div class="panel"><div class="panel-top"><strong>Model Request Analytics</strong><span>合成示例 · Request 12</span></div><div class="metric-row"><div><div class="compact-meta">当前请求上下文</div><div class="metric-small">108K</div><div class="compact-meta">/ 500K tokens</div></div><div><div class="compact-meta">输入缓存命中</div><div class="metric-small">99.29%</div><div class="compact-meta">同请求口径</div></div><div><div class="compact-meta">请求耗时</div><div class="metric-small">8.9s</div><div class="compact-meta">provider wall time</div></div></div><div class="segment-bar" aria-label="上下文组成合成数据"><span style="flex:8;background:#8b70bf"></span><span style="flex:16;background:#58a9c5"></span><span style="flex:6;background:#8491a3"></span><span style="flex:7;background:#d9a042"></span><span style="flex:38;background:#d97706"></span><span style="flex:33;background:#777ac8"></span><span style="flex:392;background:var(--code-bg)"></span></div><div class="legend"><span><i style="background:#8b70bf"></i>System 8K</span><span><i style="background:#58a9c5"></i>Tools 16K</span><span><i style="background:#8491a3"></i>Skills 6K</span><span><i style="background:#d9a042"></i>Memory 7K</span><span><i style="background:#d97706"></i>Tool results 38K</span><span><i style="background:#777ac8"></i>Conversation 33K</span><span><i style="background:var(--code-bg);border:1px solid var(--line)"></i>Free 392K</span></div><p class="compact-meta">示例分类为估算的互斥分类，不能与 provider token 账单混用；没有实际窗口数据时显示未提供。</p></div>
+<div class="table-wrap scroll" style="--table-min-width:660px"><table><thead><tr><th scope="col">分析</th><th scope="col">口径 / 来源 / 缺失处理</th></tr></thead><tbody><tr><th scope="row">Context Window</th><td>同一次实际模型请求的占用与模型窗口限制。只有来源定义明确时计算 used/limit；不能把 Run 累积 token 当作当前窗口。类别以互斥来源分配，估算单独标记；未覆盖 residual 单列。</td></tr><tr><th scope="row">Prompt Cache</th><td>使用实际 provider 定义的 cached input 和同口径 eligible/total input；分母缺失或为 0 不计算。不把不同 provider 的 cache read/write 指标直接相除或混合排名。</td></tr><tr><th scope="row">请求路由和重试</th><td>仅从已有 gateway 或 Runtime 可见的 request/attempt identity、路由原因、状态与耗时获取；无法跨层可靠关联则独立展示，不按相近时间猜测。账户身份采用允许的别名，不泄露真实认证主体。</td></tr><tr><th scope="row">耗时</th><td>Run wall time = 权威结束−开始；工具总耗时 = 各已知 duration 之和；工具 busy wall time = 已知区间 union。TTFB/模型 generation/网关开销仅从实际边界得出；重叠时间不能直接相加，未知区间标 unknown。</td></tr><tr><th scope="row">Tool / Skill / Harness</th><td>精确登记工具名/版本、Run 维度、实际加载或调用证据。Skill loaded 与 invoked 分开；不能把一个 Run 的成败无条件归因某 Skill。成功率分母、观察窗口、覆盖率同时展示。</td></tr><tr><th scope="row">跨 Run 统计</th><td>先从现有 Run/Usage/工具事件分页或已有指标聚合。仅在证明查询成本/字段缺口时增加有界 summary；按 owner、runtime、model、时间窗、版本聚合；缺覆盖的 Run 与已采集样本分开。</td></tr></tbody></table></div>
+<p>管理员分析以聚合数据为默认，不要求用户开启详细 Trace。个人诊断仅查看现有授权范围。详细内容到期后，允许保留不含正文且有明确统计价值的聚合数据；默认复用现有 retention，新增 summary 若必要可从 90 天建议起步。平台级服务 telemetry 仍由既有监控承担，不复制到每次 Run 的详细 Trace。</p></section>
+<section id="cost"><h2>09 · 实现成本与资源预算</h2>
+<p><strong>先计算新增成本，不用现有 Session 存储量冒充 Trace 成本。</strong> P0/P1 只利用现有事件；P2 优先利用已有指标；P3 才增加存储和写入。详细采集应接受丢失而不降低 Run 可用性。</p>
+<div class="table-wrap scroll" style="--table-min-width:650px"><table><thead><tr><th scope="col">资源</th><th scope="col">默认关闭</th><th scope="col">详细采集开启（建议初值）</th></tr></thead><tbody><tr><th scope="row">模型/执行</th><td>无新增模型调用、无新增 Runtime 启动或原生恢复</td><td>仍为 0；Observer 只读、不得修改模型 payload 或工具行为</td></tr><tr><th scope="row">数据库</th><td>无新增详细采集写入/每事件策略查询</td><td>每个 manifest/chunk 批量登记；不写每个 token delta</td></tr><tr><th scope="row">对象存储</th><td>0 次新增 put</td><td>非空 buffer 到 256 KiB 或 3 s（任一）提交；每实例并发上传上限建议 2，压缩在非主事件处理路径</td></tr><tr><th scope="row">内存</th><td>不构造详细 payload，不保留诊断缓冲</td><td>单 Run 未压缩采集预算建议 8 MiB；全实例额外缓冲建议 64 MiB（含上传中、压缩工作空间、队列），有界退避</td></tr><tr><th scope="row">保留</th><td>现有业务策略</td><td>详细默认 7 天，平台上限 30 天，且受用户/实例日预算约束</td></tr><tr><th scope="row">查询</th><td>未打开 DevTools 无诊断读取</td><td>按 Run/page/chunk 有界读；管理员聚合按范围和实际成本限制。</td></tr></tbody></table></div>
+<h3>容量与请求量估算（假设，不是实测）</h3><p>稳态存储 GiB = 日 Run 数 × 开启比例 × 单 Run 平均压缩后 KiB × 保留天数 ÷ 1,048,576。对象数与 PUT 量还取决于非空 flush 次数，不能用压缩后体积直接推导请求量。</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">情形</th><th scope="col">假设</th><th scope="col">稳态对象正文容量</th></tr></thead><tbody><tr><th scope="row">按需开启</th><td>10,000 Run/日 × 5% × 512 KiB × 7 天</td><td>1.71 GiB</td></tr><tr><th scope="row">全部开启</th><td>10,000 Run/日 × 100% × 512 KiB × 7 天</td><td>34.18 GiB</td></tr><tr><th scope="row">按需且 30 天</th><td>10,000 Run/日 × 5% × 512 KiB × 30 天</td><td>7.32 GiB</td></tr></tbody></table></div>
+<p>若每个开启 Run 平均 10 个非空 chunk，按需示例约 5,000 次 PUT/日 + 索引登记；这是敏感性假设，非实测。额外成本包括对象 GET、删除、索引、备份、压缩 CPU、权限校验与峰值内存。T0/P3 必须用实际 trace 样本测均值/P95/P99、峰值并发和 gateway 口径，不用假设预算直接批准生产详细采集。</p></section>
+<section id="preserve"><h2>09A · 有价值的诊断证据如何沉淀（P1）</h2><p>Trace 默认短期诊断，不因一个有价值的失败案例就无限期保留整段 Trace。先核实现有 Artifact / 反馈任务 / 分享快照接口，再提供「保存诊断证据」；不新增独立证据服务，不自动创建任务。</p><div class="state-seq"><b>已授权 Trace</b><i>→</i><b>选择记录 / 脱敏</b><i>→</i><b>受限 Evidence Artifact</b><i>→</i><b>显式关联反馈任务</b></div>
+<div class="table-wrap"><table><thead><tr><th scope="col">契约</th><th scope="col">设计要求</th></tr></thead><tbody><tr><th scope="row">选择与快照</th><td>用户主动选中有价值的调用、失败原因、指标、复现条件或有限允许摘要；服务端按当前访问权限生成自包含快照，不复制完整原始 Trace、凭据、内部上下文或任意工具结果。</td></tr><tr><th scope="row">来源与可验证性</th><td>记录 Run/Execution（可用时加 Request/Attempt/Call ID）、原始事件/索引定位、采集时间、版本/coverage、允许的证据内容及摘要哈希；标注选定范围、截断/估算。哈希证明快照一致性，不证明结论为真。</td></tr><tr><th scope="row">保留策略</th><td>快照沿用现有受限 Artifact 保留/删除策略；详细 Trace 仍按原 TTL 清理，原文链接过期后仅已授权快照可读。不默认永久保存；显式删除或主体权限撤销按现有 Session/Artifact 契约处理。</td></tr><tr><th scope="row">权限与分享</th><td>创建需原记录读取权和目标写入权；访问按来源与目标授权交集，不自动继承更宽任务/分享范围。共享前仍走已有脱密和授权机制；管理员聚合权限不等于正文导出。</td></tr><tr><th scope="row">反馈闭环</th><td>保存后可选关联反馈任务，记录问题和证据指针；不自动认定 Skill/Harness 缺陷、启动 Agent 或变更执行。现有 Artifact 不满足权限时先提供有界受限导出，延后跨任务共享。</td></tr></tbody></table></div><p>保存与删除并发时，以最终服务端授权检查为接受边界；源已不可读则拒绝新快照；已成功生成且有独立合法保留授权则按 Artifact 生命周期保留。实际审计、删除与体积配额由 T0 核实，不新增独立对象存储。</p></section>
+<section id="tasks"><h2>10 · 实施 Taskbook（可审查的最小增量）</h2><p>优先完成 T0–T2；T3 在真实指标可用时开展，T4 有独立 go/no-go，T5 仅对已启用能力做完整联合验收。任务身份及实际路径以当前 main / AGENTS.md 为准。</p><div class="state-seq"><b>T0 基线</b><i>→</i><b>T1 配置</b><i>→</i><b>T2 Inspector</b><i>→</i><b>T3 Analytics</b><i>→</i><b>T4 详细采集（条件）</b><i>→</i><b>T5 联合验收</b></div>
+<div class="task-list">
+<div id="t0"><h3>T0 · 事实与缺口核对</h3><dl><dt>输入</dt><dd>Rook 当前 main、AGENTS.md、实际部署与已归档资料 R1–R5。</dd><dt>操作</dt><dd>核对现有 src/chat/ store、api、manager、queue、runtime adapter、web/run-events 与 run-output 等实际位置；查字段、Run/attempt 身份、SSE cursor、基础事件终态封口、权限、保留策略、lease/fencing、checkpoint、部署 drain 和 BOSS 能力；检查现有网关与三 Runtime 的 Request/Provider Attempt 关联、可得指标及 Artifact/反馈权限；记录读取负载基线。</dd><dt>产物</dt><dd>baseline.md：commit、版本、真实 schema/路由、现有复用点、三 Runtime 合成 workspace 真实脱敏 trace；记录 native 字段覆盖、未采集项及延迟/存储样本；补 request identity/coverage 矩阵、终态与游标契约、读侧预算建议和 Evidence 保存路径。</dd><dt>完成</dt><dd>至少每种 Runtime 1 个成功与 1 个失败工具 Run，能从现有 API 跨 Server 读取；确认最小差距；每种 Runtime 验证多请求与重试关联或明确不支持；核实最终事件边界与权限，不把历史报告当作当前源码。</dd></dl></div>
+<div id="t1"><h3>T1 · Developer Tools 配置与只读入口</h3><dl><dt>依赖</dt><dd>T0；现有用户配置、鉴权和 Web routing。</dd><dt>改动</dt><dd>显示开关默认 off；按需加载独立 Inspector/Analytics 页面；复用服务端授权范围。当前只提供基础模式，不写详细采集开关的空实现。</dd><dt>产物</dt><dd>可配置入口、配置兼容、权限测试、关闭态 network/bundle 对照。</dd><dt>完成</dt><dd>普通 Chat 不新增诊断网络请求或模型输入；开启入口仍不采集额外内容；他人无权读取。</dd></dl></div>
+<div id="t2"><h3>T2 · 基于现有 RunEvent 的 Trace Inspector</h3><dl><dt>依赖</dt><dd>T0/T1；不依赖 BOSS。</dd><dt>改动</dt><dd>在现有查询与事件投影上增加分页、按 Run/类型/状态筛选、Timeline/列表/Inspector；明确未知 start/parent 不构造关系；已有 tool 摘要继续脱敏；落实 §6.2 基础事件终态边界及 §6.3 分页、取消、并发预算、历史读和可见性规则。</dd><dt>产物</dt><dd>纯投影/游标/terminal boundary 测试，3 Runtime 真实 fixture，独立页面截图、两实例刷新、跨实例读取及诊断读取负载对照。</dd><dt>完成</dt><dd>真实工具开始/完成/失败与展示一致；刷新不创建 Run、历史读取不 resume；不因 Run terminal 提前遗漏已提交事件；无新存储/全量复制；旧事件可读；诊断读受限，Chat/Stop/续租约仍及时执行。</dd></dl></div>
+<div id="t3"><h3>T3 · Analytics：已有事实优先</h3><dl><dt>依赖</dt><dd>T0 字段覆盖与 T2 读取。</dd><dt>改动</dt><dd>Run/Tool/Usage 统计与覆盖率；按 §8.1 验证可信 request/attempt identity；可靠关联时显示 context/cache/timing，否则独立统计或降级。若现有 Artifact/反馈满足 §09A，实现受限证据保存，独立于详细采集。</dd><dt>产物</dt><dd>指标字典（分子分母/单位/来源/覆盖/版本）、同一请求及 retry 样本核对；测查询成本；若实施 Evidence 保存，提供到期/删除/授权复现夹具。</dd><dt>完成</dt><dd>可回答明确诊断问题，统计与来源一致，未关联样本不错误归属；没有完整正文仍能完成基础分析。仅证实缺口后才添加小型聚合投影。证据保存按 §09A 独立验收，不延长完整 Trace TTL。</dd></dl></div>
+<div id="t4"><h3>T4 · 可选详细 Trace 持久化（go/no-go）</h3><dl><dt>依赖</dt><dd>T2/T3 完成，至少有明确诊断问题无法由已存事件和统计解决；实测样本、授权、BOSS 条件写/生命周期/读取契约确认。</dd><dt>改动</dt><dd>有界 Observer、独立 execution writer、manifest/chunk 索引、不可变对象、关闭/撤销/TTL、收尾窗口及回收；只为显式开启的 Run。</dd><dt>产物</dt><dd>有限采集范围、兼容迁移、故障注入夹具、存储/请求量预算。先用一种能力较强的 Runtime 验证，再按真实接口扩大。</dd><dt>完成</dt><dd>通过第 11 节全部相关不变式；证据不足时停在 P1/P2，不建设详细存储。</dd></dl></div>
+<div id="t5"><h3>T5 · 跨实例与滚动升级验收</h3><dl><dt>依赖</dt><dd>已落地的 T1/T2/T3；若 T4 启用则验收其全部状态。</dd><dt>改动</dt><dd>使用两台真实测试实例、三种 Runtime、合成配置文件和可控工具延迟/失败；验证重连、Stop、队列、owner 迁移、drain、版本混合与回滚。</dd><dt>产物</dt><dd>固定 commit/版本、事件序列、故障注入、Web 截图、前后性能、存储计数、通过/失败矩阵与回滚说明。</dd><dt>完成</dt><dd>按 §11 真实证据判定；不因 UI 截图好看宣布通过。T2 就开始两实例验收，不等 T5。</dd></dl></div></div>
+<h3>实现 Agent 入口指令</h3><pre><code>以 Rook main 和项目 AGENTS.md 为事实源，读取本方案与既有 Session/Run 契约。
+先完成 T0，明确实际 Runtime/事件/游标/权限/恢复实现与缺口。
+依次实施 T1、T2；保留原 RunEvent、执行租约和运行语义。
+T2 验证终态读取边界和诊断查询隔离，刷新/升级不漏已提交事件。
+T3 先核实 Model Request Identity，只展示有证据的指标；未知明确 unknown。
+显式 Evidence 保存复用既有 Artifact/反馈权限与独立生命周期。
+T4 为独立条件任务，不因设计中有 BOSS 就直接建设生产采集。
+每个 MR 附实际变更、可重放样本、断言和验证日志。
+普通路径不新增模型调用、同步诊断 I/O 或 Runtime 启动。
+真实验收前不宣布已实现；合入/部署按现有授权执行。</code></pre></section>
+<section id="accept"><h2>11 · 验收：联合状态机的反例优先</h2><p>所有样例使用合成输入与隔离测试环境，不接触生产敏感内容。下列是测试计划，不是已运行结果。必须区分真实 Runtime trace 与人工故障注入。</p>
+<div class="table-wrap scroll" style="--table-min-width:730px"><table><thead><tr><th scope="col">用例</th><th scope="col">刺激 / 故障</th><th scope="col">断言</th></tr></thead><tbody><tr><th scope="row">A · 正常/关闭</th><td>三 Runtime 成功、失败、长任务；DevTools 关闭</td><td>新增诊断 LLM/DB 写入/BOSS put/网络读取为 0；现有 Chat 与终态契约一致。</td></tr><tr><th scope="row">B · 跨实例读取</th><td>A 执行，B 读；浏览器刷新、断线重连、重复页</td><td>同 Run ID；无新增 Runtime/Run；权威事件有序、无重复/丢失；无读者租约。</td></tr><tr><th scope="row">C · 迟到与并发</th><td>工具并行、Claude 非零退出、Codex 子 Agent 迟到 item、Pi parent 关系缺失</td><td>状态与真实事件一致；unknown 不假成功；已知父关系才嵌套；duration 与 union 口径正确。</td></tr><tr><th scope="row">D · 执行迁移</th><td>两实例 drain、kill A、lease 失效、原有续跑与恢复</td><td>既有恢复规则与实际结果不变；Trace 本身不触发工具或任务重跑；旧执行段不可写新段；只提交事实。</td></tr><tr><th scope="row">E · 新旧版本</th><td>旧 writer + 新 reader、新 writer + 旧 Chat、回滚</td><td>普通 Chat 不失败，诊断未知格式降级；无旧实例被诊断能力排除调度。</td></tr><tr><th scope="row">F · 存储故障（P3）</th><td>BOSS 不可用、DB 索引失败、重复 ACK、队列超限</td><td>Run 结算不等待；重复登记幂等；不可见孤儿；有界内存；明确 partial/unknown。</td></tr><tr><th scope="row">G · 收尾竞态（P3）</th><td>终态后迟到上传、租约丢失、closing ticket 超时</td><td>仅合法 ticket 冻结范围内提交；无 ticket 不登记；新执行段不受旧写影响。</td></tr><tr><th scope="row">H · 删除竞态（P3）</th><td>recording/closing 与过期/撤销并发；重试 put；GC 异常重启</td><td>从撤销提交起不新增索引/读取授权；不可复活；孤儿与 tombstone 可重试清理；Chat 数据不变。</td></tr><tr><th scope="row">I · 权限与隔离</th><td>两个用户、管理员聚合、无权导出、配置禁用</td><td>所有请求服务端鉴权；管理员无默认正文读取；敏感字段不进入采集或分享。</td></tr><tr><th scope="row">J · 统计</th><td>同一 request 的 usage 与真实时间点；缺分母/缺字段、并行、重试</td><td>不混用 Run/request；缓存口径正确；缺失明确；聚合包含覆盖率与观察窗。</td></tr></tbody></table></div>
+<h3>V2 补充验收（四项缺口对应反例）</h3>
+<div class="table-wrap scroll" style="--table-min-width:680px"><table><thead><tr><th scope="col">用例</th><th scope="col">刺激 / 故障</th><th scope="col">断言</th></tr></thead><tbody><tr><th scope="row">K · Request 关联</th><td>同一 Run 多次请求；单请求重试/换路由；不同 Run 并发；来源 ID 重复或缺失</td><td>可信命名空间与 ID 正确关联，逻辑请求与 attempt 不重复计数；未知不拼接，显示覆盖率。</td></tr><tr><th scope="row">L · 终态先到</th><td>最后工具事件在后续页；Run terminal 提前可见；刷新/跨 Server；旧版本无封口</td><td>最终回答立即可见；基础读取达到 finalEventCursor 后结束；无封口则有界补读并标未确认；详细 closing 独立读取。</td></tr><tr><th scope="row">M · 诊断读压测</th><td>多用户同时打开 Inspector、历史翻页、管理员大窗查询、页面隐藏/切换、旧响应迟到</td><td>查询有界可取消，无多余订阅；限流只影响诊断；Chat/Stop/续租约无新增错误，延迟达到 T0 确定的预算。</td></tr><tr><th scope="row">N · 证据生命周期（如启用）</th><td>保存允许摘要；源 Trace 过期；源删除与保存竞态；两个用户和权限撤销</td><td>完整 Trace 原 TTL 不变；合法独立快照可读，未授权快照拒绝；来源可追溯、无敏感正文外泄，任务只关联已授权 Evidence。</td></tr></tbody></table></div>
+<h3>建议性能门槛（实测后确定）</h3><div class="table-wrap"><table><thead><tr><th scope="col">目标</th><th scope="col">测量</th></tr></thead><tbody><tr><th scope="row">关闭态新增诊断 I/O 0</th><td>对照同一 fixture 及调用计数；观察无新增诊断模型请求、DB 写入、BOSS 操作、Web 请求。配置复用现有读取路径。</td></tr><tr><th scope="row">基础 Inspector 只读取必要数据</th><td>固定 20 次本地 trace replay，验证分页上限、最大事件数、网络字节、无整历史加载；建议交互 P95 ≤ 200 ms（客户端收到数据至呈现）。</td></tr><tr><th scope="row">详细开启的故障隔离</th><td>对照同 workload 的 Run 吞吐与结算时间；BOSS/索引故障不降低业务成功率。额外 CPU/内存/延迟预算由 P3 实测确定。</td></tr><tr><th scope="row">有界采集</th><td>单 Run/实例/用户预算注入超限；验证 drop、gap、部分提交与重启清理；所有压缩/上传在有界后台路径。</td></tr><tr><th scope="row">真实滚动升级</th><td>两个实例实际 drain 和 reconnect；记录 Run/attempt、lease、cursor 与 snapshot；如 T4 未启用，不声称详细采集通过。</td></tr></tbody></table></div>
+<p>回滚只关闭 Developer Tools 或诊断采集/读入口，保持基础 Chat、RunEvent、恢复流程和已有数据。新增字段以向后兼容迁移上线；诊断对象清理独立继续，不能回滚时删除业务消息或强制重建 Runtime。</p></section>
+<section id="evidence"><h2>12 · 证据、假设与未决事项</h2><h3>项目基线（归档记录）</h3><ul>
+<li>R1 · <a href="../rook-backend-affinity-v3/">Rook 多机执行归属</a>：Session affinity、共享 MySQL、接入/执行机器分离、SSE 读取。</li>
+<li>R2 · <a href="../rook-session-recovery-progress-20261129-v3/">Session 恢复进展</a>：租约、checkpoint、Queue 与跨实例恢复设计。</li>
+<li>R3 · <a href="../rook-session-state-machine-20261129/">Session 状态机</a>：正交状态域和不变式；<a href="../rook-session-plan-status-20261130-v10/">恢复进展 v10</a>：历史合入与验收记录。</li>
+<li>R4 · <a href="../rook-native-tool-events-20261130/">原生 Runtime 工具事件</a>：事件归一、摘要、写链、已知 Claude/Codex 边界。</li>
+<li>R5 · <a href="../rook-native-runtime-status-20261201/">Runtime 支持进度</a>、<a href="../rook-chat-presentation-layer-v1/">Chat 呈现设计</a>：本功能独立，不重复建设。</li>
+</ul><h3>公开原始来源（本轮复核）</h3><ul>
+<li>U1 · <a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/experimental/inspector-profile/README.md">DSH inspector-profile</a>：可选、默认关闭、无模型上下文贡献。</li>
+<li>U2 · <a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/persistence.md">DSH Session Persistence</a>：读写 handle、序列、崩溃恢复与 backend；本方案不复用其核心 Session flush 阻塞语义。</li>
+<li>U3 · <a href="https://learn.chatgpt.com/docs/app-server">Codex App Server</a>：持久历史分页与无需 resume 的读取。</li>
+<li>U4 · <a href="https://openai.github.io/openai-agents-js/guides/tracing/">OpenAI Agents SDK Tracing</a>：采集配置、敏感内容控制与导出。</li>
+<li>U5 · <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/extensions/types.ts">Pi 扩展接口</a>：context/provider hooks，实际部署版本须核实。</li>
+<li>U6 · <a href="https://code.claude.com/docs/en/agent-sdk/streaming-output">Claude Agent SDK streaming</a>：部分与完整消息；工具执行以真实现有 hook 为准。</li></ul>
+<p><strong>未决事实：</strong>本轮未能读取实际 Rook 内部源码与生产 trace，也未验证当前 BOSS 的对象 API、生命周期配置、gateway 关联字段或各 Runtime 实际版本。T0 负责确认。上述预算、closing 方案、详细存储与 schema 均为建议设计，不是已上线能力。V2 的 Model Request Identity、finalEventCursor、读侧预算和 Evidence Artifact 路径也是待验证契约；本轮仅修订方案，未执行真实 Rook、网关或跨实例测试。未将用户提供截图的账号、路径、真实请求内容或原始配置复制到报告；UI 数值明确为合成示例。未核实的其他同类产品内部实现不作为决策证据。</p>
+<p class="decision"><strong>最终决策：</strong>先交付低成本、默认关闭入口的 Developer Tools + 已有事件 Inspector，再补可证实的 Analytics；详细采集短期保存、按需开启且故障隔离。任何时候都不因为 Trace 改变 Rook 正常运行和恢复的权威事实。</p></section>
+<footer>Rook · Developer Tools / Trace &amp; Analytics · 设计审查版 V2 · 单 HTML / CSS / SVG · 无外部加载资源 · 实施及生产验收尚未开始</footer>
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
