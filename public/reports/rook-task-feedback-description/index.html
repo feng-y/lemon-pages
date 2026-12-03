@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook · Kanban Task 正文补全方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+
+<header><p class="eyebrow">ROOK / 技术方案 · 2026-12-03（北京时间）</p><h1>Kanban Task 正文补全方案</h1><p class="muted">评审修订版 · 反馈进入 Kanban · 设计待实施</p><p><strong>结论：恢复既有 Task 正文契约，而非新增上下文系统。</strong> 保留已确认的详情页布局，在标题及元信息下、时间线上方展示可授权访问的任务描述。用户无需进入原始 Chat 就能理解问题；来源仅用于查证。</p><p>本页为脱密发布副本，示例使用合成数据。已核对历史方案，未读取 Rook 当前 main 或生产数据，不宣称已定位代码根因。</p></header>
+<nav class="report-toc" aria-label="目录"><a href="#review">评审</a> · <a href="#ui">页面</a> · <a href="#contract">数据契约</a> · <a href="#flow">流程与抽取</a> · <a href="#auth">权限</a> · <a href="#migration">历史补全</a> · <a href="#implementation">实施与验收</a></nav>
+<section id="review"><h2>01 / 评审：这是契约缺失或回归</h2>
+<p>截图显示反馈任务已经创建，标题有截断，正文区域未显示内容，但时间线和来源链接存在。原始分享中有用户请求和 Rook 回答，包含明确的执行约束和访问失败信息。截图不能证明数据库没有正文，也不能证明当前查看者有权读取正文。</p>
+<p>11 月 25 日《负反馈进入 Kanban 待规划》已约定复用 Task.description，内容为反馈描述、提问和回答摘要，总长不超过 1000 字，完整快照不复制。12 月 1 日《反馈分析与 Task 跟进》要求原问答及私有分析留在反馈域，Task 只承接可共享信息；12 月 3 日《反馈管理重构方案》进一步明确 Feedback 保存证据、Kanban 管理处理生命周期。以这些设计为约束，现状实现以 main 为准。</p>
+<table><thead><tr><th>原方案缺口</th><th>评审后决定</th></tr></thead><tbody>
+<tr><td>直接新增 Extractor，尚未定位断点</td><td>按生成 → 持久化 → 权限投影 → 渲染四段排查；优先修复既有逻辑。</td></tr>
+<tr><td>以实时 Chat 消息定位回答</td><td>以 Feedback 绑定的不可变快照及目标问答为准，不读取会话最后两条。</td></tr>
+<tr><td>摘要可能遗漏用户约束或错误</td><td>原文优先；结论与原始证据分开，保留执行限制、对象、关键错误及未知项；超预算明确节选。</td></tr>
+<tr><td>Task 可见即假定正文可见</td><td>分别校验标题、描述、原始快照及 Bot 的读取权限；待规划受限，后续共享须经现有授权动作审查。</td></tr>
+<tr><td>重试、补全可能覆盖人工编辑</td><td>既有正文不覆盖；空正文写入使用现有 revision/CAS 或事务等价条件；失败可重试。</td></tr>
+<tr><td>创建阶段引入额外远程/模型依赖</td><td>复用已有反馈快照与 Outbox/重试链路；确定性抽取，详情不读取 Chat，不加独立服务。</td></tr>
+</tbody></table>
+</section>
+<section id="ui"><h2>02 / 页面：只补正文，不改现有框架</h2>
+<p>正文直接位于标题、状态和提交元信息下，时间线前；沿用现有 Task Detail 内容列和右栏。以下为静态 UI 示意，并非真实生产界面。</p>
+<div style="border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:16px;min-width:0">
+<p style="color:var(--muted);font-size:12px;margin:0 0 12px">工作 / 反馈组 / TASK-001（合成）</p>
+<div style="display:grid;grid-template-columns:minmax(0,3fr) minmax(105px,1fr);gap:16px;align-items:start">
+<div style="min-width:0"><h3 style="margin:0;font-size:19px">样本血缘咨询：指定代码分支无法读取</h3>
+<p style="font-size:12px;color:var(--muted);margin:8px 0 12px">待规划 · 反馈提交者 · 12/03 21:06</p><hr>
+<h3 style="font-size:15px;margin:12px 0 8px">任务描述 <span style="font-size:12px;font-weight:400;color:var(--muted)">· 编辑（有权限时）</span></h3>
+<p style="font-size:14px"><strong>用户反馈</strong><br>未填写反馈说明（示例）。</p>
+<p style="font-size:14px"><strong>原始需求</strong><br>核查两个代码仓库的指定分支，确认样本标签、正例过滤、上游生产逻辑、事件时间窗与付费归因口径。仅只读查证，不提交查询、不修改作业、不发送通知。</p>
+<p style="font-size:14px"><strong>相关回答</strong><br>Rook 回答称指定分支无法读取，原因是仓库访问受限及连接不可用；部分归因事实已核实，分支实际逻辑未取得，不能视为已验证。</p>
+<p style="font-size:13px;color:var(--muted)">原始回答较长，以上为必要节选。完整证据通过右侧来源查看（需授权）。</p><hr>
+<h3 style="font-size:15px;margin:12px 0 8px">时间线</h3><p style="font-size:12px;color:var(--muted)">系统创建了需求 · 12/03 21:06</p>
+<div style="padding:12px;border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--muted)">评论，或 @ 智能体补充上下文…</div></div>
+<aside style="border-left:1px solid var(--line);padding-left:12px;font-size:13px;min-width:0"><p><strong>来源</strong><br><span style="color:var(--accent)">Chat 反馈 ↗</span></p><hr><p><strong>负责人</strong><br>未指派</p><hr><p><strong>项目</strong><br>反馈组</p><hr><p><strong>标签</strong><br>未设置</p><hr><p><strong>智能体</strong><br>暂无</p></aside>
+</div></div>
+<p>生产标题继续采用现有授权和分诊规则；示意标题不是自动改名要求。原截图没有展示反馈说明，示意中的“未填写”不代表已核实真实反馈为空。正文 Markdown 复用现有安全渲染和编辑组件；不引入独立富文本引擎，不把原始工具日志当正文。</p>
+<table><thead><tr><th>读取结果</th><th>页面行为</th></tr></thead><tbody>
+<tr><td>已授权、有正文</td><td>正文原位展示；短文直接显示，过长才折叠；编辑入口沿用权限。代码、表格安全渲染，移动端允许代码局部横滑。</td></tr>
+<tr><td>已授权、部分上下文</td><td>显示可取得内容及“部分原始上下文不可用”，不伪造缺失事实；有权限时仍可访问来源。</td></tr>
+<tr><td>已授权、正文未生成</td><td>显示“任务正文尚未补全”，保留原有评论和处理操作；不得把待补全伪装为真实无需求。</td></tr>
+<tr><td>没有正文权限</td><td>按既有策略隐藏或显示“正文受限”，不能返回正文、节选、错误细节、字数或隐藏 DOM；不显示会泄露的来源链接。</td></tr>
+<tr><td>详情读取失败</td><td>沿用详情错误及重试，不误报空正文；正文不得独立加载或阻塞其他详情字段。</td></tr>
+</tbody></table></section>
+<section id="contract"><h2>03 / 数据责任与最小改造</h2>
+<p>Feedback 持有原始反馈及绑定快照；Task.description 持有可编辑、可授权共享的工作正文；Source Ref 只指向证据。现有 Feedback–Task 关联和唯一键继续负责身份，不新增快照副本、Task 类型、任务状态或跨会话记忆。</p>
+<table><thead><tr><th>逻辑字段/能力</th><th>契约</th></tr></thead><tbody>
+<tr><td><code>feedbackId / shareId</code></td><td>复用实际稳定关联，定位提交时快照；若有版本或消息标识则复用。不要解析分享 URL 当身份。</td></tr>
+<tr><td><code>description</code></td><td>持久化 Markdown 工作正文。自动生成上限沿用历史设计的 1000 字；实现时核实当前限制及字符计数，手工编辑继续遵循现有契约。</td></tr>
+<tr><td>正文可见性</td><td>服务端按现有角色、分诊阶段及来源权限投影。空、受限、未补全不得混淆；仅在确需区分且现有字段不足时增补非持久化读取状态。</td></tr>
+<tr><td>revision / 更新条件</td><td>复用实际并发控制字段或事务锁；写入前再次判断正文为空且目标关联一致，防止人工编辑丢失。</td></tr>
+<tr><td>补全结果</td><td>复用既有日志/Outbox 观测：成功、部分、不可取、跳过、冲突、失败。不是新增业务状态。</td></tr>
+</tbody></table>
+<p>上述为逻辑契约；历史方案曾记载具体表、方法和唯一键，须在 T0 核实仍有效，不把历史文件名、字段和枚举当成现行代码事实。</p>
+</section>
+<section id="flow"><h2>04 / 创建、抽取与失败恢复</h2>
+<ol class="steps"><li><strong>反馈保存</strong>：沿用现有提交和快照生成逻辑，按反馈稳定 ID 关联目标回答。正常提交不可依赖新增 LLM 或页面请求。</li><li><strong>正文抽取</strong>：复用已保存的反馈材料或既有 Outbox 携带的受授权数据。快照必须与反馈提交版本匹配；多轮会话按目标回答及对应请求定位，无法确定时仅保留明确绑定的反馈信息。</li><li><strong>Task 写入</strong>：在既有幂等建任务链路中持久化描述与关联；如果快照材料尚未就绪，仍按原语义创建/关联任务，已有可靠信息先写入；部分/缺失通过既有重试或人工补充恢复。避免在数据库锁内进行慢远程读取。</li><li><strong>读取与后续编辑</strong>：详情接口一次返回授权后的描述，UI 不另查 Chat。人工修改后以 Task 正文为当前事实；自动重试不得覆盖正文。部分正文后续补充由人工处理，除非实际系统已有可验证的系统生成标记与 CAS 能证明未被编辑。</li></ol>
+<h3>抽取优先级与预算</h3>
+<table><thead><tr><th>内容</th><th>规则</th></tr></thead><tbody>
+<tr><td>反馈意见</td><td>保留用户真实反馈原文；缺失时不从原回答推断。超预算按明确段落节选，标记省略。</td></tr>
+<tr><td>原始需求</td><td>优先保留原文，特别是目标、对象、关键限定与禁止事项。若过长按原文段落选取，不生成未经证实的语义。</td></tr>
+<tr><td>相关回答</td><td>优先定位显式结论、失败原因、待核实项；无显式结论时用连续原文节选，不伪造答案或引用其他轮次。</td></tr>
+<tr><td>关键证据</td><td>保留与问题直接相关且有权复制的错误码、必要对象标识和来源定位；不得复制完整工具回执、凭据或私有分析。</td></tr>
+</tbody></table>
+<p>建议自动正文沿用 1000 字总预算：反馈约 200、需求约 400、回答约 300、关键证据约 100（含标题和省略提示，未用空间可流转）。这只是初始实现参数，不硬性切分每段；执行限制和错误证据优先于重复背景。若不能完整保留关键约束，明确“仅原文节选，约束可能不完整”，Bot 不得把节选当作完整授权。先在真实样本中校验预算与实际字段长度再定稿。</p>
+<pre><code>buildDescription(feedback, boundSnapshot, copyPolicy):
+  select feedback comment
+  resolve exact target Q/A from immutable evidence
+  extract authorized request, conclusion, constraints, errors
+  fit bounded Markdown; label excerpts and missing facts
+  return description + extraction outcome
+
+ensureTask(feedbackId):
+  reuse existing feedback-to-task identity
+  prepare authorized context outside write transaction
+  create or fill empty description with conditional update
+  preserve existing description and lifecycle
+  on retry: reuse identity; never replace edited content</code></pre>
+<p>快照读取/解析失败时不阻塞已有反馈保存；复用既有错误记录和重试机制，部分内容明确标记。没有可授权内容就保留空正文并展示可处理的空态。不得以实时会话补替已经失效的历史证据，不自动重放原请求。</p>
+</section>
+<section id="auth"><h2>05 / 权限与 Bot 边界</h2>
+<p><strong>正文不是访问控制的旁路。</strong> 原方案历史契约：待规划阶段正文仅反馈管理员、处理人和验收人可见，确认计划后共享背景，原始快照始终受限。当前实际角色规则以 main 为准；必须先确认截图查看者是否具备正文权限。已授权的 Task 正文可以独立使用；原快照、私有分析和完整工具记录仍通过原授权入口。</p>
+<p>如待规划背景在确认计划后扩大可见范围，自动正文不能直接把私密 Chat 内容变成全组可见。沿用现有分诊/确认计划动作，在共享前由有权限的处理者确认可共享正文；若当前实现没有足够授权边界，先保持正文受限，不静默放开。标题、列表摘要、搜索、导出、评论引用和 Bot 输入同样使用服务端授权投影。</p>
+<p>一期 Bot 保持独立于 Chat，以 Kanban Task 为业务交互面。多个 Bot 各有职责与执行上下文，均通过现有授权读取同一 Task 工作正文。原始证据仅当具体 Bot 身份有权限时读取；正文中的历史请求是分析材料，不是自动执行指令。创建、回填、显示正文均不新增 Bot 触发事件或执行原请求，既有显式指派与审批行为不变。</p>
+</section>
+<section id="migration"><h2>06 / 历史空正文补全</h2>
+<p>先修复新反馈链路和授权读视图，再对已存在且 description 真正为空的反馈来源 Task 做一次幂等补全。数据库真实为空与 API 因权限返回空字符串必须严格区分。</p>
+<ol><li>以服务端授权的维护入口按稳定 ID 分批 dry-run，统计空正文、已有正文、可补、部分可补、证据不可取、权限限制及不适用项；不打印原始内容。</li><li>按原 Task/Feedback 关联取历史快照，使用与新建一致的抽取及权限规则；不为无 Task 的旧反馈创建新任务。</li><li>更新时以空正文、版本/更新时间和关联一致为条件；并发编辑、状态变化导致可见范围变化时重新评估或跳过，绝不覆盖。</li><li>保持状态、负责人、创建时间、关联和已有活动不变；记录批次结果，避免通过通用编辑事件触发 Bot 或通知。重复运行只处理仍符合条件的记录。</li></ol>
+<p>已完成、关闭或明确清除正文的任务不得自动重新暴露内容：只有实际契约可区分系统遗漏与人为清空，并确认仍有保留授权时才纳入；不能区分的记录列为人工确认。迁移不触发原请求执行。回滚只针对本批次写入且仍未修改的正文，不批量清空人工编辑。</p>
+</section>
+<section id="implementation"><h2>07 / 实施与验收</h2>
+<table><thead><tr><th>阶段</th><th>动作与可检查产物</th></tr></thead><tbody>
+<tr><td>T0 · 定位断点</td><td>读 AGENTS.md 与现行 Feedback/Task 契约。用一条已授权真实反馈关联核对原快照、生成输出、数据库 description、管理员/普通成员详情 API 和 UI；记录每段是否存在正文、权限结果和实际代码位置。确认 1000 字限制、关联基数、现有 Outbox、编辑版本及共享动作。</td></tr>
+<tr><td>T1 · 最小修复</td><td>若存储有正文且 API 已返回，只修渲染；若被错误过滤，修权限投影而不扩大授权；若生成或持久化缺失，修现有抽取及创建链路。仅在实际需要时改多个层次。</td></tr>
+<tr><td>T2 · 详情与 Bot</td><td>按第 02 节补正文、编辑和空态；复用同一授权投影检查 Bot。交付桌面、窄屏截图及 API 请求证据。</td></tr>
+<tr><td>T3 · 历史修复</td><td>交付 dry-run 和实际补全统计、未处理原因、重复运行及并发保护证据。先小批验证再扩大。</td></tr>
+</tbody></table>
+<h3>验收矩阵</h3>
+<table><thead><tr><th>场景</th><th>通过标准 / 验证方式</th></tr></thead><tbody>
+<tr><td>真实缺正文案例</td><td>有权查看的处理者不打开来源即可准确理解需求、反馈及回答结果；未知项显式保留，逐条对照绑定快照。无权查看者仍不能取得正文。</td></tr>
+<tr><td>多轮和超长请求</td><td>目标问答正确，执行限制和关键错误优先保留；无法确定或超预算时标明缺失/节选，不误用相邻轮次。使用真实脱密样本回放。</td></tr>
+<tr><td>快照失效 / 重试 / 并发</td><td>部分可用、完全不可用、创建重试均不丢反馈、不重复建 Task；人工编辑与后台写入并发时保留人工内容。核对存储和活动记录。</td></tr>
+<tr><td>权限与共享阶段</td><td>至少覆盖管理员、处理人、普通成员、无权访问者及实际 Bot 身份；待规划、确认计划、关闭各阶段核对 API、页面、搜索/导出和 Bot 输入；越权无正文泄露。</td></tr>
+<tr><td>页面与反馈性能</td><td>Task 详情新增 Chat 请求为 0，新增同步 LLM 调用为 0。对同一数据集采集变更前后反馈提交与详情 p50/p95、快照读取次数和失败率；先锁定基线，再据项目现行 SLO 评判，不虚构毫秒门槛或实测收益。</td></tr>
+<tr><td>历史补全</td><td>符合条件且来源可读的空正文任务完成补全，其他记录均有明确分类；已有正文不变，重复运行无重复写入，不新增任务、Bot Run 或通知。</td></tr>
+<tr><td>持久化及 UI</td><td>刷新、跨实例或重启后显示同一存储正文；桌面与窄屏标题、正文、时间线和右栏顺序正常，Markdown 代码不撑宽页面。</td></tr>
+</tbody></table>
+<p><strong>完成定义：</strong> 一条实际反馈从提交到任务详情可独立理解和处理，且授权、历史证据、人工编辑和既有业务流程不受破坏。不是以新增模块数、生成摘要数或页面截图本身作为完成依据。</p>
+<h3>待核实与非目标</h3>
+<p>未核实当前 main 的实际根因、数据库空值比例、反馈提交版本关联、当前权限矩阵和性能基线。T0 是进入实现的前置，不应以另建系统来掩盖这些未知。1000 字预算分配、部分正文不自动覆盖及分批补全为本次建议决定，实施时依据现有契约确认。无需重构 Kanban、Feedback 管理页、Bot 产品或新增模型调用；不补建无 Task 的历史反馈。</p>
+<p>依据（历史设计，不等于现行代码）：<a href="/reports/feedback-planning-design/">负反馈进入 Kanban 待规划</a> · <a href="/reports/rook-feedback-analysis-task/">反馈分析与 Task 跟进</a> · <a href="/reports/rook-feedback-admin/">Rook 反馈管理重构方案</a>。另依据本次用户提供的详情页与分享截图，公开副本不上传截图或真实问答。</p>
+</section><p><a href="/">← 返回导航</a></p>
+</main>
+</body>
+</html>
