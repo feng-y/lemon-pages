@@ -1,0 +1,812 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rook Rich Answer V2 实施方案</title><style>
+:root{color-scheme:light;--ground:#faf8f4;--surface:#fff;--ink:#1b1c1a;--ink-strong:#0e0f0e;--muted:#62665f;--line:#e5e1d8;--code-bg:#efede7;--accent:#0f6e75;--ok:#247044;--warn:#925a0d;--diagram-muted:#64748b;--diagram-accent:#0d9488;--diagram-planned:#d97706;--chart-1:#0f6e75;--chart-2:#4a5ba8;--chart-3:#8c4a7a;--measure:880px;--sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root[data-theme="dark"]{color-scheme:dark;--ground:#141614;--surface:#1c1f1d;--ink:#e6e8e4;--ink-strong:#f5f7f3;--muted:#a5aaa4;--line:#2d332e;--code-bg:#252a26;--accent:#5fc6cc;--ok:#79ce9b;--warn:#e0ac55;--diagram-muted:#94a3b8;--diagram-accent:#2dd4bf;--diagram-planned:#fbbf24;--chart-1:#5fc6cc;--chart-2:#9aa9e8;--chart-3:#d79ac4}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--ground:#141614;--surface:#1c1f1d;--ink:#e6e8e4;--ink-strong:#f5f7f3;--muted:#a5aaa4;--line:#2d332e;--code-bg:#252a26;--accent:#5fc6cc;--ok:#79ce9b;--warn:#e0ac55;--diagram-muted:#94a3b8;--diagram-accent:#2dd4bf;--diagram-planned:#fbbf24;--chart-1:#5fc6cc;--chart-2:#9aa9e8;--chart-3:#d79ac4}}
+*{box-sizing:border-box}body{margin:0;padding:48px 24px 72px;background:var(--ground);color:var(--ink);font:15px/1.65 var(--sans)}.report{max-width:var(--measure);min-width:0;margin:auto;overflow-wrap:anywhere}.report header{margin-bottom:28px}.report section{margin:36px 0;min-width:0;scroll-margin-top:20px}.report h1,.report h2,.report h3{color:var(--ink-strong);line-height:1.35;font-weight:650}.report h1{font-size:30px;letter-spacing:-.02em;margin:0 0 8px}.report h2{font-size:22px;margin:0 0 12px}.report h3{font-size:17px;margin:22px 0 8px}.report p{margin:0 0 12px}.report footer{margin-top:32px;padding-top:14px;border-block-start:1px solid var(--line);color:var(--muted);font-size:13px}.report .subtitle,.report .muted,.report figcaption{color:var(--muted);font-size:13px}.report a{color:var(--accent);text-underline-offset:3px}.report :focus-visible{outline:2px solid var(--accent);outline-offset:3px}.report ul,.report ol{margin:8px 0 12px;padding-inline-start:1.4em}.report li+li{margin-top:4px}.report code{font-family:var(--mono);font-size:.9em;background:var(--code-bg);border-radius:3px;padding:.06em .22em;overflow-wrap:anywhere}.report pre{font:13px/1.55 var(--mono);padding:14px;margin:12px 0;background:var(--code-bg);border-radius:6px;overflow-x:auto;max-width:100%}.report pre code{padding:0;background:none;font-size:inherit;overflow-wrap:normal}.report .summary{margin:20px 0 28px;padding:0 0 0 14px;border-inline-start:2px solid var(--accent)}.report .callout{border-inline-start:2px solid var(--warn);padding:6px 12px;margin:14px 0}.report .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:16px;margin:16px 0}.report .metric{min-width:0}.report .metric strong{display:block;font-size:28px;line-height:1.2;font-variant-numeric:tabular-nums}.report .metric span{color:var(--muted);font-size:13px}.report details{border-block-start:1px solid var(--line);padding:12px 0}.report summary{cursor:pointer;font-weight:600}.report details[open] summary{margin-bottom:8px}.report figure{margin:16px 0;min-width:0}.report figcaption{margin-top:8px}.report .report-toc{margin:12px 0 24px}.report .report-toc ul{display:flex;flex-wrap:wrap;gap:6px 16px;padding:0;list-style:none;margin:4px 0}.report .report-toc li{margin:0}.report .report-toc a{font-size:13px;color:var(--muted);text-decoration:none}.report .report-toc a:hover{text-decoration:underline;color:var(--accent)}.report table{border-collapse:collapse;width:100%;margin:12px 0;color:var(--ink);font-size:14px;line-height:1.5}.report table th,.report table td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left;overflow-wrap:anywhere}.report table thead th{font-weight:600;color:var(--ink-strong)}.report table tr>*:first-child{padding-inline-start:0}.report table tr>*:last-child{padding-inline-end:0}.report table tbody tr:last-child>*{border-bottom:0}.table-wrap{min-width:0;max-width:100%;overflow-x:auto}.table-wrap table{min-width:520px}.report .mock{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:20px;margin:16px 0}.mock .file{border:1px solid var(--line);padding:12px;border-radius:6px;margin:12px 0}.mock h3{margin-top:12px}.mock .label{font-size:12px;color:var(--muted);letter-spacing:.04em}.chart-legend{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:13px;color:var(--muted)}.chart-legend span:before{content:"";display:inline-block;width:12px;height:3px;vertical-align:middle;margin-right:5px;background:var(--c)}.svg-viewport{overflow-x:auto;max-width:100%;min-width:0}.engineering{display:block;width:100%;height:auto;min-width:500px}.engineering text{fill:var(--ink);font-family:var(--sans);font-size:14px}.engineering .small{font-size:12px;fill:var(--muted)}.engineering .node{fill:var(--surface);stroke:var(--diagram-muted);stroke-width:1.5}.engineering .new{fill:color-mix(in srgb,var(--diagram-accent) 7%,var(--surface));stroke:var(--diagram-accent);stroke-width:1.5}.engineering .planned{fill:color-mix(in srgb,var(--diagram-planned) 7%,var(--surface));stroke:var(--diagram-planned);stroke-width:1.5}.engineering .link{fill:none;stroke:var(--diagram-muted);stroke-width:1.5}.engineering .highlight{fill:none;stroke:var(--diagram-accent);stroke-width:1.5}.engineering .caption{font-weight:600;fill:var(--ink-strong)}.engineering .gridline{stroke:var(--line);stroke-width:1}.engineering .chart-label{font-size:12px;fill:var(--muted)}.engineering .trace{fill:none;stroke-width:2.5;stroke-linejoin:round}.section-rule{border-top:1px solid var(--line);padding-top:20px}.status-line{font-size:13px;color:var(--muted)}
+@media(min-width:1320px){.report .report-toc{position:fixed;left:calc(50% + var(--measure)/2 + 30px);top:48px;width:160px;max-height:calc(100vh - 96px);overflow-y:auto;margin:0}.report .report-toc ul{display:block}.report .report-toc li{margin:6px 0}}
+@media(max-width:600px){body{padding:24px 16px 48px}.report h1{font-size:26px}.report h2{font-size:20px}.report .mock{padding:14px}.report .metrics{gap:12px}.report .metric strong{font-size:24px}.report table th,.report table td{padding:8px}.report .engineering{min-width:0}.engineering text{font-size:16px}.engineering .small,.engineering .chart-label{font-size:14px}}
+@media print{body{padding:0;background:#fff;color:#111}.report .report-toc{display:none}.report section{break-inside:auto}.mock,figure{break-inside:avoid}}
+
+.report svg.engineering{max-width:640px;margin-inline:auto}.report .svg-viewport .engineering{min-width:0}.report .engineering text{font-size:12px}.report .engineering .small,.report .engineering .chart-label{font-size:10px}@media(max-width:600px){.report .engineering text{font-size:12px}.report .engineering .small,.report .engineering .chart-label{font-size:10px}}</style></head><body><main class="report"><header><p class="subtitle">ROOK / 技术方案 · 2026-12-03（北京时间）</p><h1>Rook Rich Answer V2 实施方案</h1><p class="subtitle">统一 Pi、Claude Code、Codex 的富回答协议、增量呈现、数据引用与性能验收 · T0 设计收敛修订版</p></header><div class="summary"><p><strong>核心决策：</strong>在现有 RunEvent、消息与 Share 基础上增强 Rich Answer。原 Runtime 直接生成 Markdown + 局部组件，不增加串行模型调用；稳定块复用、引用异步加载、三 Runtime 共用一套组件与协议。</p><p class="muted">设计版本，非开发完成报告。性能门槛是目标，不是实测结果。</p></div><nav aria-label="目录" class="report-toc"><ul><li><a href="#goal">01 · 目标与决策</a></li><li><a href="#architecture">02 · 整体架构</a></li><li><a href="#components">03 · 组件与 UI</a></li><li><a href="#runtime">04 · 三 Runtime 接入</a></li><li><a href="#protocol">05 · rook-view V2 协议</a></li><li><a href="#harness">06 · 公共 Harness</a></li><li><a href="#performance">07 · 流式渲染与性能</a></li><li><a href="#storage">08 · 数据引用、持久化与 Share</a></li><li><a href="#frontend">09 · 前端选型</a></li><li><a href="#tasks">10 · 实施 Taskbook</a></li><li><a href="#acceptance">11 · 验收设计</a></li><li><a href="#next">12 · 后续交互扩展</a></li><li><a href="#prompt">13 · 开发执行 Prompt</a></li></ul></nav><section class="section-rule" id="goal"><h2>01 · 目标与决策</h2><p>Rook 的 Rich Answer V2 应作为独立于 Runtime 的公共呈现能力：<strong>一套富回答协议、一套生成约定、一套渲染引擎，Pi、Claude Code、Codex 共用。</strong> 面向知识问答、系统分析、故障运维、技术调研和报告交付，而不是把 Chat 建成 Dashboard。</p>
+<p>此前方案与开发报告描述了 RunEventProjection、RunOutput、ChatMarkdown、rook-view 和 Share 的基础。现阶段沿用已有流式事件、最终消息、历史与恢复机制，扩展富回答能力；这些代码入口及版本需在 T0 以 main 核实。</p>
+<p><strong>实施状态：</strong>已核对原设计、开发报告与三种 Runtime 公开接口；尚未检查 Rook 当前 main，也未执行 V2 性能测试。本报告的十类组件、协议预算、目录划分、性能门槛是候选实施决策，不是仓库现状或已验收结论。T0 必须根据真实代码与同环境测量收敛为可执行设计基线，之后才能进入 T1。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>决策项</th>
+<th>推荐方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>模型生成</td>
+<td>原 Runtime 直接输出，无独立美化模型调用</td>
+</tr>
+<tr>
+<td>输出协议</td>
+<td>Markdown + <code>rook-view V2</code>，保持 V1 兼容</td>
+</tr>
+<tr>
+<td>UI</td>
+<td>Component Registry + 增量渲染；普通内容直接显示</td>
+</tr>
+<tr>
+<td>数据</td>
+<td>小数据内联；大数据通过已登记的 <code>dataRef</code> 引用</td>
+</tr>
+<tr>
+<td>持久化</td>
+<td>现有消息存储 + BOSS；不保存独立 DOM 事实源</td>
+</tr>
+<tr>
+<td>Share</td>
+<td>同一内容契约，静态降级与冻结数据</td>
+</tr>
+<tr>
+<td>扩展</td>
+<td>注册组件，不修改三种 Runtime</td>
+</tr>
+<tr>
+<td>交互</td>
+<td>受控客户端状态、Rook 原生权限与操作</td>
+</tr>
+</tbody>
+</table></div>
+<p>本期不引入独立富回答服务，不新增串行 LLM 调用，不为三个 Runtime 分别建设 Renderer，不允许模型生成任意 JS 直接运行于 Chat 主页面。</p>
+</section><section class="section-rule" id="architecture"><h2>02 · 整体架构</h2><figure><div class="svg-viewport"><svg aria-label="现有 Runtime 与 RunEvent 层保持独立；Teal 标记 Rich Answer 增量能力。底层共享存储不依赖 Server 本地文件。" class="engineering" role="img" viewbox="0 0 360 558" xmlns="http://www.w3.org/2000/svg"><defs><marker id="arch-arrow" markerheight="7" markerwidth="7" orient="auto" refx="6" refy="3.5"><path d="M0 0 L7 3.5 L0 7" fill="var(--diagram-muted)"></path></marker><marker id="arch-teal" markerheight="7" markerwidth="7" orient="auto" refx="6" refy="3.5"><path d="M0 0 L7 3.5 L0 7" fill="var(--diagram-accent)"></path></marker></defs><g><rect class="node" height="40" rx="8" width="104" x="8" y="6"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="60.0" y="26.0">Pi</text></g><path class="link" d="M60 46 V58"></path><g><rect class="node" height="40" rx="8" width="104" x="128" y="6"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="180.0" y="26.0">Claude Code</text></g><path class="link" d="M180 46 V58"></path><g><rect class="node" height="40" rx="8" width="104" x="248" y="6"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="300.0" y="26.0">Codex</text></g><path class="link" d="M300 46 V58"></path><path class="link" d="M60 58 H300 M180 58 V72" marker-end="url(#arch-arrow)"></path><g><rect class="node" height="48" rx="8" width="344" x="8" y="74"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="180.0" y="89.0">Runtime Adapter / RunEvent</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="180.0" y="107.0">统一事件、消息身份、最终状态</text></g><path class="link" d="M180 122 V139" marker-end="url(#arch-arrow)"></path><g><rect class="node" height="46" rx="8" width="344" x="8" y="141"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="180.0" y="155.0">RunEventProjection / RunOutput</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="180.0" y="173.0">实时投影、重放、恢复</text></g><path class="link" d="M180 187 V204" marker-end="url(#arch-arrow)"></path><rect class="new" height="202" rx="8" width="352" x="4" y="206"></rect><text class="caption" text-anchor="middle" x="180" y="225">Rich Answer Engine</text><g><rect class="new" height="43" rx="8" width="332" x="14" y="239"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="180.0" y="251.5">Incremental Parser</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="180.0" y="269.5">Stable Blocks / Active Tail</text></g><path class="highlight" d="M180 282 V294 H94 V307" marker-end="url(#arch-teal)"></path><path class="highlight" d="M180 294 H266 V307" marker-end="url(#arch-teal)"></path><g><rect class="new" height="45" rx="8" width="160" x="14" y="309"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="94.0" y="322.5">Component Registry</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="94.0" y="340.5">Schema / Renderer</text></g><g><rect class="new" height="45" rx="8" width="160" x="186" y="309"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="266.0" y="322.5">Reference Resolver</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="266.0" y="340.5">Data / Artifact / Source</text></g><path class="highlight" d="M94 354 V365 H180 V377" marker-end="url(#arch-teal)"></path><path class="highlight" d="M266 354 V365 H180"></path><g><rect class="new" height="20" rx="8" width="332" x="14" y="379"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="180.0" y="389.0">Presentation Blocks</text></g><path class="link" d="M180 408 V424 H60 V439" marker-end="url(#arch-arrow)"></path><path class="link" d="M180 424 V439" marker-end="url(#arch-arrow)"></path><path class="link" d="M180 424 H300 V439" marker-end="url(#arch-arrow)"></path><g><rect class="node" height="33" rx="8" width="104" x="8" y="441"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="60.0" y="457.5">Live Chat</text></g><g><rect class="node" height="33" rx="8" width="104" x="128" y="441"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="180.0" y="457.5">History</text></g><g><rect class="node" height="33" rx="8" width="104" x="248" y="441"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="300.0" y="457.5">Share / Export</text></g><path class="link" d="M60 474 V487 H300 M180 474 V487 M300 474 V487 M90 487 V501" marker-end="url(#arch-arrow)"></path><path class="link" d="M270 487 V501" marker-end="url(#arch-arrow)"></path><g><rect class="node" height="49" rx="8" width="164" x="8" y="503"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="90.0" y="518.5">Message Store</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="90.0" y="536.5">消息、版本与引用</text></g><g><rect class="node" height="49" rx="8" width="164" x="188" y="503"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="270.0" y="518.5">BOSS</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="270.0" y="536.5">数据集、文件、快照</text></g></svg></div><figcaption>现有 Runtime 与 RunEvent 层保持独立；Teal 标记 Rich Answer 增量能力。底层共享存储不依赖 Server 本地文件。</figcaption></figure>
+<p>公共 Harness 中的 Rich Answer Contract 决定生成约定。Runtime Adapter 只转换原生事件，投影层负责消息身份与结算，富回答层消费可见文本并完成解析、引用解析与呈现。历史、Share 与实时 Chat 复用同一协议和校验逻辑。</p>
+</section><section class="section-rule" id="components"><h2>03 · 组件与 UI</h2><p>下表是首批候选能力，不等于十项都必须新建。T0 按实际实现、场景价值、三 Runtime 适用性、静态降级及性能成本，逐项决定复用、扩展、新建或暂缓。T2 仅实施已收敛的范围；未选组件须记录原因与替代呈现，不得丢失核心场景。</p><div class="table-wrap"><table>
+<thead>
+<tr>
+<th>组件</th>
+<th>能力</th>
+<th>实施</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>metric</code></td>
+<td>多指标、单位、变化量、状态</td>
+<td>扩展 V1</td>
+</tr>
+<tr>
+<td><code>chart</code></td>
+<td>折线、柱状、面积、散点、饼图、多序列</td>
+<td>扩展 V1</td>
+</tr>
+<tr>
+<td><code>table</code></td>
+<td>排序、搜索、分页、复制、导出</td>
+<td>新增</td>
+</tr>
+<tr>
+<td><code>citation</code></td>
+<td>内联引用、证据预览及来源详情</td>
+<td>复用知识库引用</td>
+</tr>
+<tr>
+<td><code>artifact</code></td>
+<td>文件卡片、预览、下载</td>
+<td>复用文件能力</td>
+</tr>
+<tr>
+<td><code>timeline</code></td>
+<td>时间、事件、状态、来源</td>
+<td>新增</td>
+</tr>
+<tr>
+<td><code>diagram</code></td>
+<td>架构、流程、依赖</td>
+<td>复用已有图能力，补工程图</td>
+</tr>
+<tr>
+<td><code>image</code></td>
+<td>图片组、放大预览</td>
+<td>复用附件</td>
+</tr>
+<tr>
+<td><code>details</code></td>
+<td>可展开细节</td>
+<td>轻量新增</td>
+</tr>
+<tr>
+<td><code>layout</code></td>
+<td>指标组、分栏、响应式组合</td>
+<td>轻量新增</td>
+</tr>
+</tbody>
+</table></div>
+<p>普通标题、段落、列表、对比表格、代码与公式继续使用 Markdown。正文 16px，层级清晰、默认融入正文；状态色只用于必要信息。移动端单列和表格局部滚动；深浅主题统一 CSS Variables；时间显示默认北京时间。</p>
+<div class="mock"><div class="label">ROOK CHAT · 系统分析 UI 原型</div><h3>精排服务资源使用分析</h3><p>部署 B 资源利用率最高，建议先检查负载分布；尚不能认定模型计算是根因。</p><div class="metrics"><div class="metric"><span>部署 B CPU</span><strong>87.2%</strong><span>较昨日 +12.4 pp</span></div><div class="metric"><span>P99 延迟</span><strong>42 ms</strong><span>较昨日 +8 ms</span></div><div class="metric"><span>实例数</span><strong>128</strong><span>数量不变</span></div></div><h3>CPU 趋势</h3><div class="chart-legend"><span style="--c:var(--chart-1)">部署 A</span><span style="--c:var(--chart-2)">部署 B</span><span style="--c:var(--chart-3)">部署 C</span></div><figure><div class="svg-viewport"><svg aria-label="合成监控数据；图表仅说明目标 UI，不代表生产观测。" class="engineering" role="img" viewbox="0 0 360 204" xmlns="http://www.w3.org/2000/svg"><defs><marker id="chart-arrow" markerheight="7" markerwidth="7" orient="auto" refx="6" refy="3.5"><path d="M0 0 L7 3.5 L0 7" fill="var(--diagram-muted)"></path></marker><marker id="chart-teal" markerheight="7" markerwidth="7" orient="auto" refx="6" refy="3.5"><path d="M0 0 L7 3.5 L0 7" fill="var(--diagram-accent)"></path></marker></defs><path class="gridline" d="M40 172.0 H340"></path><text class="chart-label" text-anchor="end" x="31" y="176.0">40%</text><path class="gridline" d="M40 125.0 H340"></path><text class="chart-label" text-anchor="end" x="31" y="129.0">60%</text><path class="gridline" d="M40 78.0 H340"></path><text class="chart-label" text-anchor="end" x="31" y="82.0">80%</text><path class="gridline" d="M40 31.0 H340"></path><text class="chart-label" text-anchor="end" x="31" y="35.0">100%</text><text class="chart-label" text-anchor="middle" x="40" y="190">10:00</text><text class="chart-label" text-anchor="middle" x="100" y="190">11:00</text><text class="chart-label" text-anchor="middle" x="160" y="190">12:00</text><text class="chart-label" text-anchor="middle" x="220" y="190">13:00</text><text class="chart-label" text-anchor="middle" x="280" y="190">14:00</text><text class="chart-label" text-anchor="middle" x="340" y="190">15:00</text><polyline class="trace" points="40,143.8 100,132.05 160,115.6 220,125.0 280,117.94999999999999 340,113.25" stroke="var(--chart-1)"></polyline><polyline class="trace" points="40,120.3 100,108.55 160,73.3 220,61.55 280,52.14999999999999 340,61.079999999999984" stroke="var(--chart-2)"></polyline><polyline class="trace" points="40,167.3 100,153.2 160,160.25 220,143.8 280,150.85 340,139.1" stroke="var(--chart-3)"></polyline></svg></div><figcaption>合成监控数据；图表仅说明目标 UI，不代表生产观测。</figcaption></figure><details><summary>查看原始数据</summary><div class="table-wrap"><table><thead><tr><th>北京时间</th><th>A</th><th>B</th><th>C</th></tr></thead><tbody><tr><td>10:00</td><td>52%</td><td>62%</td><td>42%</td></tr><tr><td>11:00</td><td>57%</td><td>67%</td><td>48%</td></tr><tr><td>12:00</td><td>64%</td><td>82%</td><td>45%</td></tr><tr><td>13:00</td><td>60%</td><td>87%</td><td>52%</td></tr><tr><td>14:00</td><td>63%</td><td>91%</td><td>49%</td></tr><tr><td>15:00</td><td>65%</td><td>87.2%</td><td>54%</td></tr></tbody></table></div></details><h3>分析结论</h3><p>继续结合线程调度、请求分布和模型耗时判断。报告文件卡片可连接到已有 Artifact 系统。</p><div class="file"><strong>resource-analysis.html</strong><br/><span class="muted">文件预览与下载入口示意（非真实文件）</span></div></div><div class="mock"><div class="label">ROOK CHAT · 知识问答 UI 原型</div><h3>在线推理为什么需要 NUMA 绑核？</h3><p>使执行线程与主要数据尽可能位于同一内存域，减少远端内存访问。绑核本身不保证内存分配也位于目标 NUMA 节点。</p><figure><div class="svg-viewport"><svg aria-label="本地访问和跨 NUMA 内存访问的关系示意。" class="engineering" role="img" viewbox="0 0 360 158" xmlns="http://www.w3.org/2000/svg"><defs><marker id="numa-arrow" markerheight="7" markerwidth="7" orient="auto" refx="6" refy="3.5"><path d="M0 0 L7 3.5 L0 7" fill="var(--diagram-muted)"></path></marker><marker id="numa-teal" markerheight="7" markerwidth="7" orient="auto" refx="6" refy="3.5"><path d="M0 0 L7 3.5 L0 7" fill="var(--diagram-accent)"></path></marker></defs><g><rect class="node" height="42" rx="8" width="150" x="8" y="8"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="83.0" y="29.0">NUMA 0 / Threads</text></g><g><rect class="node" height="42" rx="8" width="150" x="202" y="8"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="277.0" y="29.0">NUMA 1 / Threads</text></g><g><rect class="new" height="42" rx="8" width="150" x="8" y="108"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="83.0" y="129.0">Local Memory</text></g><g><rect class="new" height="42" rx="8" width="150" x="202" y="108"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="277.0" y="129.0">Local Memory</text></g><path class="highlight" d="M83 50 V106" marker-end="url(#numa-teal)"></path><path class="highlight" d="M277 50 V106" marker-end="url(#numa-teal)"></path><path class="link" d="M158 30 H180 V128 H200" marker-end="url(#numa-arrow)"></path></svg></div><figcaption>本地访问和跨 NUMA 内存访问的关系示意。</figcaption></figure><details><summary>查看验证命令</summary><pre><code>numactl --hardware
+numastat -p &lt;pid&gt;
+cat /proc/&lt;pid&gt;/numa_maps</code></pre></details><p class="muted">实际回答可以附内部知识库证据；这里没有模拟真实引用。</p></div></section><section class="section-rule" id="runtime"><h2>04 · 三 Runtime 接入</h2><p>富回答建立在可见 assistant 文本流上，不依赖模型原生 Structured Output。下表为待按 Rook 安装版本核实的公开接口接入点。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Runtime</th>
+<th>增量</th>
+<th>消息结算</th>
+<th>Contract 注入候选</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pi SDK / RPC</td>
+<td><code>message_update</code> → <code>text_delta</code></td>
+<td><code>message_end</code></td>
+<td><code>append-system-prompt</code> 或 Extension</td>
+</tr>
+<tr>
+<td>Claude Code</td>
+<td><code>stream_event</code> → <code>content_block_delta</code></td>
+<td>完整 <code>AssistantMessage</code> 内容块</td>
+<td>preset append 或等价 CLI 参数</td>
+</tr>
+<tr>
+<td>Codex</td>
+<td><code>item/agentMessage/delta</code></td>
+<td><code>item/completed</code></td>
+<td>App Server <code>developerInstructions</code> 或现有 Harness</td>
+</tr>
+</tbody>
+</table></div>
+<p>Pi 的消息结束不等于 Run 结束；Claude Code 完整内容块用于结算，不能重复追加流式内容，子 Agent 未必提供逐 token 增量；Codex item 完成不等于整个 Turn 结束。Runtime 生命周期以权威事件为准，不通过模型文字推测。不将不同 item 的未闭合组件拼接。</p>
+<pre><code class="language-ts">// 富回答引擎输入，不是新的持久化事件协议
+interface AnswerInput {
+  runId: string;
+  itemKey: string;
+  text: string;
+  settled: boolean;
+  revision: number;
+}
+</code></pre>
+<p>T0 对三个 Runtime 分别记录实际版本、消息增量与结算的原生事件样本、公共 Contract 注入与恢复入口、现有 Adapter 文件和函数，以及缺失能力和最小修改方案。已有 Adapter 能完整传递文本时只补公共 Contract 接入，不改变事件协议或普通 Chat 路由。保持 Markdown 作为通用承载，避免整个回答必须先满足大型 JSON Schema。</p>
+</section><section class="section-rule" id="protocol"><h2>05 · rook-view V2 协议</h2><p>V2 保持 V1 可读，不迁移历史消息。正文与局部 JSON 块自然混排。</p>
+<pre><code class="language-markdown">目前部署 B 的 CPU 利用率最高，建议优先排查。
+
+```rook-view
+{
+  "v": 2,
+  "type": "metric",
+  "items": [
+    {"label": "CPU", "value": 87.2, "unit": "%"},
+    {"label": "P99", "value": 42, "unit": "ms"},
+    {"label": "实例数", "value": 128}
+  ]
+}
+```
+
+```rook-view
+{
+  "v": 2,
+  "type": "chart",
+  "kind": "line",
+  "dataRef": "result_001",
+  "xKey": "timestamp",
+  "series": [
+    {"key": "a", "label": "部署 A"},
+    {"key": "b", "label": "部署 B"}
+  ],
+  "unit": "%"
+}
+```
+</code></pre>
+<pre><code class="language-ts">type ViewType = "metric" | "chart" | "table" | "citation"
+  | "artifact" | "timeline" | "diagram" | "image" | "details" | "layout";
+type DataSource =
+  | { data: Row[]; dataRef?: never }
+  | { dataRef: string; data?: never };
+interface ViewBase { v: 2; title?: string; fallback?: string }
+type ChartView = ViewBase &amp; DataSource &amp; {
+  type: "chart";
+  kind: "line" | "bar" | "area" | "scatter" | "pie";
+  xKey: string;
+  series: { key: string; label: string; unit?: string }[];
+  unit?: string;
+};
+interface ComponentDefinition&lt;T&gt; {
+  type: string;
+  version: number;
+  validate(input: unknown): ValidationResult&lt;T&gt;;
+  render: ComponentType&lt;{ value: T }&gt;;
+  renderStatic(value: T): string;
+  fallback(value: T): string;
+}
+</code></pre>
+<p>使用 discriminated union 与运行时校验；组件 ID 由 Rook 根据消息身份、块位置和版本确定，不要求模型生成 UUID。每种组件提供校验、在线渲染、静态渲染及可读降级。未知版本或单块错误不破坏整条消息，保留原始声明的查看入口。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>初始预算</th>
+<th style="text-align:right">值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>单个内联组件</td>
+<td style="text-align:right">16 KiB</td>
+</tr>
+<tr>
+<td>单图序列</td>
+<td style="text-align:right">8</td>
+</tr>
+<tr>
+<td>单序列默认显示点数</td>
+<td style="text-align:right">300</td>
+</tr>
+<tr>
+<td>内联数据表</td>
+<td style="text-align:right">100 行</td>
+</tr>
+<tr>
+<td>布局</td>
+<td style="text-align:right">1–3 列，最多一层嵌套</td>
+</tr>
+<tr>
+<td>单回答活跃组件</td>
+<td style="text-align:right">32</td>
+</tr>
+<tr>
+<td>大型数据集</td>
+<td style="text-align:right"><code>dataRef</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>以上是初始建议预算。T0 根据当前 V1 Schema、工具数据规模、浏览器成本和 Share 限制收敛 V2 Schema 与预算，并给出各限制的依据、兼容行为和验证样本；T1 按冻结版本实现，T6 验证真实负载。超限时分页、聚合、延迟挂载或文本降级，不截断原始事实数据。</p>
+</section><section class="section-rule" id="harness"><h2>06 · 公共 Harness</h2><p>系统级精简 Contract 自动加载，复杂示例和 Schema 按需提供。仅依赖 Agent 主动调用 Skill 无法保证普通回答稳定使用富组件。</p>
+<pre><code class="language-text">harness/rich-answer/
+  contract.md
+  components.json
+  examples/
+    monitoring.md
+    diagnosis.md
+    knowledge.md
+    architecture.md
+  SKILL.md
+</code></pre>
+<p>这是目标职责结构，不是已核实源码路径。三个 Runtime 复用同一 Contract；Run 或 Session 记录 <code>contractVersion</code>，创建和恢复时保持稳定，避免每个 Turn 动态重写系统前缀。精简约定建议 600–1000 tokens，详细 Schema 不全部注入。T0 对照三种 Runtime 的实际注入点、上下文缓存及恢复方式，确定 Contract 版本和实际 token 预算。是否使用组件由任务需要决定，不因为未生成组件而重新调用模型。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>场景</th>
+<th>优先表达</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>简单解释</td>
+<td>Markdown</td>
+</tr>
+<tr>
+<td>多对象配置对比</td>
+<td>Table</td>
+</tr>
+<tr>
+<td>监控趋势</td>
+<td>Metric + Chart</td>
+</tr>
+<tr>
+<td>故障诊断</td>
+<td>Metric + Chart + Timeline</td>
+</tr>
+<tr>
+<td>系统设计</td>
+<td>Diagram + Markdown</td>
+</tr>
+<tr>
+<td>知识库问答</td>
+<td>Citation</td>
+</tr>
+<tr>
+<td>文件交付</td>
+<td>Artifact</td>
+</tr>
+<tr>
+<td>大量附加细节</td>
+<td>Details</td>
+</tr>
+<tr>
+<td>参数探索</td>
+<td>后续受控交互</td>
+</tr>
+</tbody>
+</table></div>
+</section><section class="section-rule" id="performance"><h2>07 · 流式渲染与性能</h2><h3>稳定块与活跃尾部</h3>
+<p>复用现有 <code>presentStreaming</code> 的稳定区思路，仅解析和绘制新增尾部，稳定组件不因无关 token 重新渲染。<figure><div class="svg-viewport"><svg aria-label="增量渲染的主要单位是消息内的内容块，而不是整条消息。" class="engineering" role="img" viewbox="0 0 360 226" xmlns="http://www.w3.org/2000/svg"><defs><marker id="stream-arrow" markerheight="7" markerwidth="7" orient="auto" refx="6" refy="3.5"><path d="M0 0 L7 3.5 L0 7" fill="var(--diagram-muted)"></path></marker><marker id="stream-teal" markerheight="7" markerwidth="7" orient="auto" refx="6" refy="3.5"><path d="M0 0 L7 3.5 L0 7" fill="var(--diagram-accent)"></path></marker></defs><g><rect class="node" height="36" rx="8" width="344" x="8" y="6"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="180.0" y="24.0">Block 1 · 结论正文</text></g><g><rect class="node" height="36" rx="8" width="344" x="8" y="48"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="180.0" y="66.0">Block 2 · 指标组件</text></g><g><rect class="node" height="36" rx="8" width="344" x="8" y="90"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="180.0" y="108.0">Block 3 · 分析段落</text></g><g><rect class="new" height="44" rx="8" width="344" x="8" y="132"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="180.0" y="145.0">Active Tail</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="180.0" y="163.0">正在生成的组件声明</text></g><path class="highlight" d="M180 204 V178" marker-end="url(#stream-teal)"></path><text class="small" text-anchor="middle" x="180" y="218">New Delta · 仅更新活跃尾部</text></svg></div><figcaption>增量渲染的主要单位是消息内的内容块，而不是整条消息。</figcaption></figure></p>
+<pre><code class="language-ts">function onTextDelta(itemKey: string, delta: string) {
+  const state = getItemState(itemKey);
+  state.parser.append(delta);
+  for (const block of state.parser.takeCompletedBlocks()) {
+    state.committedBlocks.append(validateBlock(block));
+  }
+  state.activeTail = state.parser.getTail();
+  schedulePaint(itemKey);
+}
+</code></pre>
+<p>代码围栏、列表、引用定义、表格等存在语法上下文依赖；不能只匹配三个反引号就认为已经稳定。无法确认稳定时保留活跃区，最终由权威消息完整结算。</p>
+<h3>富组件状态机</h3>
+<figure><div class="svg-viewport"><svg aria-label="组件闭合后校验，引用就绪后挂载；校验或引用失败局部降级。" class="engineering" role="img" viewbox="0 0 360 209" xmlns="http://www.w3.org/2000/svg"><defs><marker id="state-arrow" markerheight="7" markerwidth="7" orient="auto" refx="6" refy="3.5"><path d="M0 0 L7 3.5 L0 7" fill="var(--diagram-muted)"></path></marker><marker id="state-teal" markerheight="7" markerwidth="7" orient="auto" refx="6" refy="3.5"><path d="M0 0 L7 3.5 L0 7" fill="var(--diagram-accent)"></path></marker></defs><g><rect class="new" height="37" rx="8" width="215" x="8" y="4"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="115.5" y="22.5">Receiving</text></g><g><rect class="new" height="37" rx="8" width="215" x="8" y="55"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="115.5" y="73.5">Validating</text></g><g><rect class="new" height="37" rx="8" width="215" x="8" y="106"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="115.5" y="124.5">Resolving Reference</text></g><g><rect class="new" height="37" rx="8" width="215" x="8" y="165"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="115.5" y="183.5">Ready</text></g><path class="highlight" d="M115 41 V53" marker-end="url(#state-teal)"></path><path class="highlight" d="M115 92 V104" marker-end="url(#state-teal)"></path><path class="highlight" d="M115 143 V163" marker-end="url(#state-teal)"></path><g><rect class="planned" height="37" rx="8" width="108" x="244" y="106"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="298.0" y="124.5">Fallback</text></g><path class="link" d="M223 73 H298 V104" marker-end="url(#state-arrow)"></path><path class="link" d="M223 125 H242" marker-end="url(#state-arrow)"></path></svg></div><figcaption>组件闭合后校验，引用就绪后挂载；校验或引用失败局部降级。</figcaption></figure>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>状态</th>
+<th>UI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Receiving</td>
+<td>简短占位，不展示半截 JSON</td>
+</tr>
+<tr>
+<td>Validating</td>
+<td>完整块只校验一次</td>
+</tr>
+<tr>
+<td>Resolving Reference</td>
+<td>局部加载，不阻塞正文</td>
+</tr>
+<tr>
+<td>Ready</td>
+<td>挂载真实组件</td>
+</tr>
+<tr>
+<td>Fallback</td>
+<td>可读文本、数据或原始声明入口</td>
+</tr>
+</tbody>
+</table></div>
+<p>Stop、重试和最终替换应使旧 revision 请求失效，防止迟到结果覆盖新回答。</p>
+<h3>工程措施</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>环节</th>
+<th>实施措施</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>模型</td>
+<td>不增加串行美化模型调用；不重复生成大型数据</td>
+</tr>
+<tr>
+<td>Prompt</td>
+<td>稳定前缀、控制注入长度</td>
+</tr>
+<tr>
+<td>传输/持久化</td>
+<td>沿用现有事件传输；不逐 token 新增组件事件；不重复写渲染树</td>
+</tr>
+<tr>
+<td>Markdown / React</td>
+<td>增量解析、stable key、memo、局部订阅</td>
+</tr>
+<tr>
+<td>UI 调度</td>
+<td>活跃流按 16–33 ms 合并绘制</td>
+</tr>
+<tr>
+<td>图表</td>
+<td>Lazy import，可见区域按需挂载</td>
+</tr>
+<tr>
+<td>数据</td>
+<td>相同 dataRef 合并请求、会话内缓存</td>
+</tr>
+<tr>
+<td>大表及长会话</td>
+<td>分页或虚拟化，优先复用已有优化</td>
+</tr>
+<tr>
+<td>结算</td>
+<td>内容相同复用稳定组件，不无条件重建 DOM</td>
+</tr>
+<tr>
+<td>Share</td>
+<td>静态 HTML/SVG，不要求加载交互运行时</td>
+</tr>
+</tbody>
+</table></div>
+<h3>性能预算与上线门槛</h3>
+<p>开发报告记录的本地回放基线：工具事件至绘制 P95 33.5 ms；长回答累计 UI 时间 P95 365.7 ms（优化前 892.1 ms）。这些不是生产性能，也不是 V2 的测量结果。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>指标</th>
+<th style="text-align:right">V2 建议目标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>新增串行 LLM 调用</td>
+<td style="text-align:right">0 次</td>
+</tr>
+<tr>
+<td>普通回答额外请求</td>
+<td style="text-align:right">0 次</td>
+</tr>
+<tr>
+<td>普通回答首段可见延迟</td>
+<td style="text-align:right">增加 ≤20 ms</td>
+</tr>
+<tr>
+<td>工具事件至绘制 P95</td>
+<td style="text-align:right">≤50 ms</td>
+</tr>
+<tr>
+<td>普通长回答累计 UI 时间 P95</td>
+<td style="text-align:right">≤440 ms</td>
+</tr>
+<tr>
+<td>完整小型组件至绘制 P95</td>
+<td style="text-align:right">≤100 ms</td>
+</tr>
+<tr>
+<td>单次常规增量渲染 P95</td>
+<td style="text-align:right">≤16 ms</td>
+</tr>
+<tr>
+<td>额外首屏 JS（gzip）</td>
+<td style="text-align:right">≤30 KiB</td>
+</tr>
+<tr>
+<td>已完成组件无关重渲染</td>
+<td style="text-align:right">0 次</td>
+</tr>
+</tbody>
+</table></div>
+<p>440 ms 来自相对 365.7 ms 基线约 20% 的回归预算。T0 须固定 main 版本、输入回放、浏览器、机器、构建和 Provider 设置，复测当前基线；依据同口径数据冻结绝对阈值、相对回归预算和测量方法。表中数值不是已经确定的上线 SLA。普通回答零新增请求、零新增串行 LLM 调用是本方案约束，不因基线差异而放宽。若其他建议阈值需要调整，记录实测依据、影响及替代约束，不得仅因 V2 未达标而事后放宽。引用网络时间、图表库冷启动单独记录；测量真实 Provider 的首 token、完整回答时间和输入/输出 token 开销。若 JSON 过大，先优化生成和引用方式，而不只优化 UI。</p>
+</section><section class="section-rule" id="storage"><h2>08 · 数据引用、持久化与 Share</h2><figure><div class="svg-viewport"><svg aria-label="共享存储提供跨 Server 的一致恢复；不要求 Server 同步浏览器渲染状态。" class="engineering" role="img" viewbox="0 0 360 216" xmlns="http://www.w3.org/2000/svg"><defs><marker id="store-arrow" markerheight="7" markerwidth="7" orient="auto" refx="6" refy="3.5"><path d="M0 0 L7 3.5 L0 7" fill="var(--diagram-muted)"></path></marker><marker id="store-teal" markerheight="7" markerwidth="7" orient="auto" refx="6" refy="3.5"><path d="M0 0 L7 3.5 L0 7" fill="var(--diagram-accent)"></path></marker></defs><g><rect class="node" height="34" rx="8" width="148" x="106" y="4"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="180.0" y="21.0">Web Chat</text></g><path class="link" d="M180 38 V51 H92 V65" marker-end="url(#store-arrow)"></path><path class="link" d="M180 51 H268 V65" marker-end="url(#store-arrow)"></path><g><rect class="node" height="44" rx="8" width="168" x="8" y="67"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="92.0" y="80.0">Rook Server A</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="92.0" y="98.0">无本地持久化依赖</text></g><g><rect class="node" height="44" rx="8" width="168" x="184" y="67"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="268.0" y="80.0">Rook Server B</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="268.0" y="98.0">无本地持久化依赖</text></g><path class="link" d="M92 111 V127 H268 M268 111 V127 M92 127 V145" marker-end="url(#store-arrow)"></path><path class="link" d="M268 127 V145" marker-end="url(#store-arrow)"></path><g><rect class="new" height="61" rx="8" width="168" x="8" y="147"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="92.0" y="159.5">Message Store</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="92.0" y="177.5">RunEvent / Message</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="92.0" y="195.5">版本、引用</text></g><g><rect class="new" height="61" rx="8" width="168" x="184" y="147"></rect><text class="caption" dominant-baseline="middle" text-anchor="middle" x="268.0" y="159.5">BOSS</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="268.0" y="177.5">Dataset / Artifact</text><text class="small" dominant-baseline="middle" text-anchor="middle" x="268.0" y="195.5">Share Snapshot</text></g></svg></div><figcaption>共享存储提供跨 Server 的一致恢复；不要求 Server 同步浏览器渲染状态。</figcaption></figure>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>数据</th>
+<th>保存方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Markdown 与组件声明</td>
+<td>现有 Assistant Message</td>
+</tr>
+<tr>
+<td>流式事件</td>
+<td>现有 RunEvent</td>
+</tr>
+<tr>
+<td>Schema 版本</td>
+<td><code>v</code></td>
+</tr>
+<tr>
+<td>Contract 版本</td>
+<td>Run 或 Session 元数据</td>
+</tr>
+<tr>
+<td>小型数据</td>
+<td>内联</td>
+</tr>
+<tr>
+<td>大型数据</td>
+<td>BOSS 与已有资源元数据</td>
+</tr>
+<tr>
+<td>渲染结果</td>
+<td>可重建缓存，不保存第二份事实源</td>
+</tr>
+<tr>
+<td>展开/筛选/排序</td>
+<td>默认客户端临时状态</td>
+</tr>
+<tr>
+<td>Share</td>
+<td>冻结消息版本及授权后的引用数据</td>
+</tr>
+</tbody>
+</table></div>
+<h3>DataRef</h3>
+<p>监控查询、配置查询、SQL 查询在产生结构化数据时先通过已有结果或 Artifact 能力登记，成功后才向模型返回可引用 ID。</p>
+<pre><code class="language-json">{
+  "summary": "查询成功，共 360 个采样点",
+  "dataRef": "result_001",
+  "columns": ["timestamp", "p50", "p99"],
+  "preview": [["14:00", 12, 36], ["14:01", 13, 38]]
+}
+</code></pre>
+<p>引用应包含稳定版本、所属 Session/Run、权限、数据摘要。先接入监控和配置查询，不强制改造所有 MCP 工具。没有 dataRef 的工具可以使用小型内联数据，普通问答不新增网络请求。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>场景</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>刷新</td>
+<td>Message 与 RunEvent 重建</td>
+</tr>
+<tr>
+<td>重连</td>
+<td>cursor 重放</td>
+</tr>
+<tr>
+<td>Server 切换</td>
+<td>从共享存储读取消息与引用</td>
+</tr>
+<tr>
+<td>Runtime 重试</td>
+<td>旧 attempt 组件与异步结果失效</td>
+</tr>
+<tr>
+<td>滚动升级</td>
+<td>保留 V1、V2 解码</td>
+</tr>
+<tr>
+<td>旧客户端</td>
+<td>未知 V2 可读降级</td>
+</tr>
+<tr>
+<td>Share</td>
+<td>冻结授权数据及静态呈现</td>
+</tr>
+<tr>
+<td>关闭富组件</td>
+<td>原文及可读降级仍可读</td>
+</tr>
+</tbody>
+</table></div>
+<p>开发报告描述 Share 存在 4 MiB 限制，T0 核实后继续遵守预算。优先保留正文、必要静态图及数据摘要，较大原始数据通过既有授权文件交付。</p>
+</section><section class="section-rule" id="frontend"><h2>09 · 前端选型</h2><div class="table-wrap"><table>
+<thead>
+<tr>
+<th>模块</th>
+<th>推荐路径</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Markdown</td>
+<td>复用 ChatMarkdown</td>
+</tr>
+<tr>
+<td>Schema</td>
+<td>现有库；缺失时考虑 Zod</td>
+</tr>
+<tr>
+<td>布局及指标</td>
+<td>React + CSS</td>
+</tr>
+<tr>
+<td>图表</td>
+<td>先评估已有依赖；Recharts 为候选</td>
+</tr>
+<tr>
+<td>大时序</td>
+<td>实际负载需要时评估 Canvas</td>
+</tr>
+<tr>
+<td>表格</td>
+<td>基础 React；复杂需求再引入库</td>
+</tr>
+<tr>
+<td>虚拟化</td>
+<td>现有实现优先，必要时 TanStack Virtual</td>
+</tr>
+<tr>
+<td>架构图</td>
+<td>原生 SVG / 已有 Mermaid</td>
+</tr>
+<tr>
+<td>静态导出</td>
+<td>共享 Schema 与确定性 HTML/SVG</td>
+</tr>
+</tbody>
+</table></div>
+<p>不在依赖审计及性能比较前决定全量引入大型图表库。普通知识问答不能下载图表相关代码。</p>
+</section><section class="section-rule" id="tasks"><h2>10 · 实施 Taskbook</h2><div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>实际开发内容</th>
+<th>验收产物</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T0</td>
+<td>现状核实与实施设计收敛：以 main、真实 Runtime 和同环境测量校正方案</td>
+<td>可执行设计基线、六项交付物及修订后的 Taskbook</td>
+</tr>
+<tr>
+<td>T1</td>
+<td>V2 Schema、Registry、增量解析、V1 兼容</td>
+<td>Parser、Registry、流式回放</td>
+</tr>
+<tr>
+<td>T2</td>
+<td>T0 确认的组件集合、响应式布局、深浅主题</td>
+<td>可操作 UI fixture</td>
+</tr>
+<tr>
+<td>T3</td>
+<td>公共 Contract、三 Runtime 注入及恢复</td>
+<td>三种 Runtime 实际请求和输出证据</td>
+</tr>
+<tr>
+<td>T4</td>
+<td>DataRef 登记、权限解析、缓存</td>
+<td>监控与配置端到端样本</td>
+</tr>
+<tr>
+<td>T5</td>
+<td>历史、跨 Server、Share</td>
+<td>静态快照与一致性结果</td>
+</tr>
+<tr>
+<td>T6</td>
+<td>真实 Provider、浏览器性能及场景质量</td>
+<td>对照报告、trace、性能数据</td>
+</tr>
+<tr>
+<td>T7</td>
+<td>独立开关、兼容发布</td>
+<td>灰度及回滚结果</td>
+</tr>
+</tbody>
+</table></div>
+<p>T0（设计基线成立）→ T1（协议与引擎）；T2、T3 在协议确定后独立推进；T4、T5 与已有基础设施集成；T6 按 T0 冻结的指标统一验收；T7 在通过门槛后发布。共享状态、最终结算和验收由主 Agent 统一负责。</p>
+<h3>T0 · 现状核实与实施设计收敛</h3>
+<p>T0 的目标不是再写一份源码调研报告，而是消除本方案中影响实施的假设，将候选设计变为后续开发 Agent 不依赖原对话即可执行的设计基线。以当前 main 的固定版本、项目 AGENTS.md、真实 Runtime 安装与测试结果为依据；代码事实优先于本报告中的示意路径和历史材料。</p>
+<div class="table-wrap"><table style="min-width:0;table-layout:fixed"><colgroup><col style="width:28%"><col style="width:72%"></colgroup><thead><tr><th>交付物</th><th>完成判据与必要证据</th></tr></thead><tbody>
+<tr><td>1. 现有能力差异矩阵</td><td>逐项核对十类候选组件及已有 Markdown、附件、知识库能力；记录实际代码入口、已实现程度、目标场景、复用／扩展／新建／暂缓决策及理由。暂缓项说明替代呈现与影响。</td></tr>
+<tr><td>2. 三 Runtime 接入契约</td><td>Pi、Claude Code、Codex 各自实际版本、原生事件样本、文本增量与权威结算、Contract 注入及恢复入口，均映射到真实 Adapter 文件与函数；给出 Stop、重试、多 item 和非流式场景的处理边界。</td></tr>
+<tr><td>3. 最终 V2 协议设计</td><td>在现有 V1 契约基础上形成可实现的 Schema、组件标识、版本兼容、异常降级、DataRef 权限与生命周期及预算；明确合法、非法、超限与旧版本样例及预期行为。确认 Share、存储与前端预算，不将候选 TypeScript 示例当作最终 Schema。</td></tr>
+<tr><td>4. 实际代码变更清单</td><td>列出真实文件、函数／接口、复用或改动方式、必要新增模块和依赖，逐项映射 T1–T5；明确哪些现有模块不修改。已有等价实现不得重复建设。</td></tr>
+<tr><td>5. 性能基线与验收阈值</td><td>同环境复测现有文本与工具事件回放；记录版本、输入、运行次数、测量口径、P50/P95 及原始证据。冻结绝对门槛与相对回归预算，区分 UI、Provider 生成和 DataRef 网络耗时。不能测得的项列为阻塞或明确限定验收范围，不得用历史数据冒充当前基线。</td></tr>
+<tr><td>6. 修订后的实施 Taskbook</td><td>依据前五项更新组件范围、协议、实际代码落点、依赖关系、各任务输入输出和验收样本；逐项处理本报告中的未确认假设，标明保留、修改或删除及证据。后续任务能直接据此开发和验证。</td></tr>
+</tbody></table></div>
+<h3>T0 完成判定与后续执行</h3>
+<p><strong>完成条件：</strong>上述六项产物已落在项目实际工作区，彼此一致，能够从固定源码版本和原始测量复核；每个实施相关假设都有明确决策，剩余非阻塞问题有归属与验证方式。影响协议兼容、Runtime 接入、核心场景或性能验收的阻塞未解决时，T0 不标记完成，T1 不进入依赖该缺失决策的实现。可独立完成的工作继续推进，无须额外增加人工审批环节。</p>
+<p>主 Agent 将收敛后的方案作为 T1–T7 的共同输入；后续如实测推翻 T0 假设，记录差异并同步更新 Schema、Taskbook 和验收依据，避免方案与实际实现分叉。T0 是设计收敛，不表示 V2 已实现或通过验收。</p>
+<h3>建议代码落点</h3>
+<pre><code class="language-text">web/
+  run-events.ts      # 原则上不改变事件协议
+  run-output.tsx     # 接入富回答呈现
+  chat-markdown.tsx  # 接入组件解析
+  rich-answer/
+    renderer.tsx
+    streaming.ts
+    registry.ts
+    components/
+    styles.css
+shared/rich-answer/
+  schema.ts
+  parser.ts
+  references.ts
+  static-renderer.ts
+src/runtime/         # 公共 Contract 接入
+</code></pre>
+<p>以上为建议的职责划分，不代表仓库路径已确认。T0 应以实际文件和函数变更清单替换该示意；已有等价模块直接扩展。</p>
+</section><section class="section-rule" id="acceptance"><h2>11 · 验收设计</h2><h3>三 Runtime 真实场景矩阵</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>任务</th>
+<th>Pi</th>
+<th>Claude Code</th>
+<th>Codex</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>普通知识问答</td>
+<td>正文</td>
+<td>正文</td>
+<td>正文</td>
+</tr>
+<tr>
+<td>知识库问答</td>
+<td>Citation</td>
+<td>Citation</td>
+<td>Citation</td>
+</tr>
+<tr>
+<td>部署配置分析</td>
+<td>Table</td>
+<td>Table</td>
+<td>Table</td>
+</tr>
+<tr>
+<td>监控趋势</td>
+<td>Chart</td>
+<td>Chart</td>
+<td>Chart</td>
+</tr>
+<tr>
+<td>故障诊断</td>
+<td>Timeline + Metric</td>
+<td>Timeline + Metric</td>
+<td>Timeline + Metric</td>
+</tr>
+<tr>
+<td>架构设计</td>
+<td>Diagram</td>
+<td>Diagram</td>
+<td>Diagram</td>
+</tr>
+<tr>
+<td>报告交付</td>
+<td>Artifact</td>
+<td>Artifact</td>
+<td>Artifact</td>
+</tr>
+<tr>
+<td>长回答</td>
+<td>混合组件</td>
+<td>混合组件</td>
+<td>混合组件</td>
+</tr>
+</tbody>
+</table></div>
+<p>每个 Runtime × 场景运行三个真实模型样本：24 个组合、72 次 V2 样本；如对照组同样运行三次，则总计 144 次。固定输入、工具结果和各 Runtime 的模型设置。确定性 Provider 仅用于协议回归，不代替真实模型生成能力。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>产品质量</th>
+<th style="text-align:right">建议目标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>已闭合组件 Schema 合法率</td>
+<td style="text-align:right">≥99%</td>
+</tr>
+<tr>
+<td>富组件与任务匹配率</td>
+<td style="text-align:right">≥90%</td>
+</tr>
+<tr>
+<td>数值与源数据一致率</td>
+<td style="text-align:right">100%</td>
+</tr>
+<tr>
+<td>虚假引用</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>普通问答无不必要卡片的比例</td>
+<td style="text-align:right">≥95%</td>
+</tr>
+<tr>
+<td>刷新及重放内容一致率</td>
+<td style="text-align:right">100%</td>
+</tr>
+<tr>
+<td>Share 正文和授权数据一致率</td>
+<td style="text-align:right">100%</td>
+</tr>
+</tbody>
+</table></div>
+<p>场景匹配率按预先定义的判据人工复核，不以组件数量为目标。以上为初始验收阈值，并非实测。T0 根据实际组件范围冻结场景判据与阈值；核心知识问答、分析、诊断、架构与文件交付场景须保留。T6 使用冻结后的口径核实，不得用调整样本或降低门槛掩盖失败。</p>
+<h3>性能及恢复验收</h3>
+<p>复用开发报告的 192 段回答回放，并补充富组件、多数据引用、长会话和超大数据集四类负载。固定机器、构建、浏览器和输入事件，交替运行基线与 V2。T0 保存同环境 main 回放及 Provider 对照基线；T6 按相同设置复测并比较，单列冷启动、引用网络和输出 token 增量。</p>
+<ul>
+<li>首个可见文本至绘制、流式主线程占用、Long Task 和重复渲染。</li>
+<li>组件冷/热加载、数据解析、远端读取。</li>
+<li>真实 Provider 首 token、完整回答时间、输入/输出 token 数。</li>
+<li>Server CPU、内存、写入量、额外请求数。</li>
+<li>多 Server 切换、Stop、重试和滚动升级的一致性。</li>
+</ul>
+<p>性能回归须定位至模型生成、传输、解析、React 绘制或数据读取环节。</p>
+</section><section class="section-rule" id="next"><h2>12 · 后续交互扩展</h2><p>本期优先建设富回答基础。后续引入受控参数绑定与预注册计算函数、筛选器及选项提交，领域操作走既有业务接口和权限体系，不提供任意 JS 执行能力。</p>
+<p>下方为容量估算的静态原型，展示后续组件所需输入与即时计算结果。<div class="mock"><div class="label">ROOK CHAT · 参数计算原型</div><h3>在线推理容量估算</h3><p>目标 QPS：120,000 · 单实例最大 QPS：1,500 · 目标负载率：70%</p><div class="metrics"><div class="metric"><span>建议实例数</span><strong>115 台</strong></div><div class="metric"><span>预估最大容量</span><strong>172,500</strong><span>QPS</span></div></div><p><code>ceil(qps / (capacity × utilization))</code></p><p class="muted">简化模型，不考虑故障冗余或负载倾斜。本 HTML 为静态发布原型，非在线计算应用。</p></div></p>
+</section><section class="section-rule" id="prompt"><h2>13 · 开发执行 Prompt</h2><details open=""><summary>开发 Agent 执行指令</summary>
+<p>基于当前 Rook main 和项目 AGENTS.md，实施 Rich Answer V2，使 Rook 在 Pi、Claude Code、Codex 下具备接近 ChatGPT 的富回答呈现能力，同时保持现有响应性能。</p>
+<ol><li>先完成 T0「现状核实与实施设计收敛」，检查当前 main、AGENTS.md、实际 Runtime 版本、rook-view V1、ChatMarkdown、RunEventProjection、RunOutput、存储及 Share。产出 §10 的六项可审查交付物：能力差异矩阵、三 Runtime 接入契约、最终 V2 Schema 与预算、实际文件变更清单、同环境性能基线与验收阈值、修订后的 Taskbook。逐项消除方案中的待确认假设，固定后续开发所需的设计基线；有影响后续实现的阻塞时不得将 T0 标记完成。</li><li>按 T0 确定的范围扩展 V2，保持 V1 兼容。候选 metric、chart、table、citation、artifact、timeline、diagram、image、details、layout 逐项决定复用、扩展、新建或暂缓，不机械建设全部组件。</li><li>三个 Runtime 共用协议与生成约定，不另建 Renderer，不改变普通 Chat 路由和 Runtime 生命周期。</li><li>复用稳定正文和活跃尾部，实现增量解析；完整组件只校验一次；稳定组件不随无关 token 重渲染；以权威消息结算。</li><li>使用现有消息存储和 BOSS 实现数据引用、恢复，不依赖 Server 本地持久化，不新增独立渲染服务。</li><li>优先复用已有依赖。图表、复杂组件延迟加载，不增加普通回答网络请求或串行 LLM 调用。</li><li>完成监控查询、配置分析、知识问答、故障诊断、架构设计和报告交付的真实场景验收。</li><li>对比真实 Provider 生成耗时、token 开销、浏览器性能、Server 成本与恢复一致性。</li></ol>
+<p>性能约束：新增串行 LLM 调用 0，普通回答额外请求 0。初始建议门槛：普通回答首段可见延迟增加 ≤20 ms；工具事件至绘制 P95 ≤50 ms；普通长回答累计 UI 时间 P95 ≤440 ms；完整小组件至绘制 P95 ≤100 ms。T0 基于同环境 main 实测确认绝对门槛与回归预算，T6 按已冻结指标验收，不事后放宽。</p>
+<p>先交付 T0 的可执行设计基线，再以它为输入持续推进 T1–T7，产出实际代码、Schema、可交互 fixture、三 Runtime 真实运行证据、持久化与 Share 验收，以及性能对比。禁止重复建设已有能力，禁止仅以设计稿、手写 JSON 或确定性 Provider 宣称完成。以实际源码为准，记录方案差异，采用最小修改；性能结论附测量口径和实测数据。</p></details>
+<h3>边界与来源</h3>
+<p>依据当前对话中的原始方案、开发报告及上一轮设计。上述基线来自开发报告的本地回放描述；V2 组件、存储分层、目录、协议预算和性能阈值均为方案建议。尚未读取 Rook main，未进行 V2 性能测试或工程验收。接口字段、Runtime 版本、组件范围、协议预算、目录划分及性能门槛须在 T0 根据真实代码与同环境测量形成可执行设计基线；T6 再验证 V2 结果。ChatGPT 内部实现未作为已知事实使用。UI 中所有监控数据均为合成示例。为避免把限时访问凭证嵌入报告，不包含原始受限分享 URL。</p>
+</section><footer>Rook · Rich Answer V2 · 技术方案 / 设计基线待核实</footer></main></body></html>
