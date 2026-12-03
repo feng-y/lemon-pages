@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Developer Tools · Trace 与 Analytics：V2 的修订版 V6</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<header>
+<p class="eyebrow">ROOK / DEVELOPER TOOLS · 方案 V6</p>
+<h1>Rook Developer Tools · Trace 与 Analytics：V2 的修订版</h1>
+<p>2026-12-03 · 以 V2 为基线 · 对照源码 <code>1e01e4d</code> · 待评审，未改代码</p>
+</header>
+
+<nav class="report-toc" aria-label="本文目录">
+<a href="#verdict">结论</a>
+<a href="#drift">V5 偏在哪</a>
+<a href="#t0">T0 核对结果</a>
+<a href="#changes">对 V2 的三处修改</a>
+<a href="#product">产品形态</a>
+<a href="#inspector">Trace Inspector</a>
+<a href="#analytics">Run Analytics</a>
+<a href="#later">T4 与证据沉淀</a>
+<a href="#taskbook">Taskbook</a>
+<a href="#accept">验收</a>
+<a href="#open">未核对</a>
+</nav>
+
+<section id="verdict">
+<h2>01 · 结论</h2>
+<div class="summary">
+<p>V6 回到 V2。V2 的范围、两个视图、T0 到 T5 的顺序、不变式和验收用例都保留。</p>
+<p>V6 只做三件事。第一，把 V2 交给 T0 核对的事项按源码填上结果。第二，写入你的两条调整：Run 要分类，第一期只看智能体的 Run 并且只给管理员。第三，指出 V2 里一处按现状做不了的设计。</p>
+</div>
+<p>V5 作废。V5 里的智能体 Run 索引表保留，它是「Run 要分类」的落点。</p>
+</section>
+
+<section id="drift">
+<h2>02 · V5 偏在哪</h2>
+<p>V2 的 T0 写的是「核对事实与缺口」。我在 V3 把核对结果直接当成了删除理由，之后每一轮提问又把最小的选项标成推荐。偏差是这样累积出来的。下表列出 V5 丢掉的 V2 内容。</p>
+<table class="report-table fixed">
+<colgroup><col style="width:30%"><col style="width:34%"><col style="width:36%"></colgroup>
+<thead><tr><th scope="col">V2 的内容</th><th scope="col">V5 的做法</th><th scope="col">V6 的处理</th></tr></thead>
+<tbody>
+<tr><th scope="row">Run Analytics 视图</th><td>整个删掉，只在单个 Run 里留一张汇总表</td><td>恢复。见第 07 节</td></tr>
+<tr><th scope="row">Trace Inspector 的时间线</th><td>删掉，只留步骤列表</td><td>恢复。见第 06 节</td></tr>
+<tr><th scope="row">「开发者工具」独立模块</th><td>缩成「系统管理」里一个叫「智能体 Run」的列表</td><td>恢复为模块，含两个视图</td></tr>
+<tr><th scope="row">T4 详细 Trace，条件性建设</th><td>从方案里删掉</td><td>恢复为 go/no-go 任务</td></tr>
+<tr><th scope="row">§09A 诊断证据沉淀</th><td>删掉</td><td>恢复为 T3 的可选项</td></tr>
+<tr><th scope="row">Model Request Identity、coverage</th><td>删掉</td><td>保留契约，按 T0 结果填覆盖情况</td></tr>
+<tr><th scope="row">读取侧资源隔离</th><td>删掉</td><td>恢复 V2 的规则和初值</td></tr>
+<tr><th scope="row">T0 到 T5 和 A 到 N 验收</th><td>换成一次性交付和 12 条新用例</td><td>恢复 V2 的编号和内容</td></tr>
+<tr><th scope="row">普通用户查看自己的 Run</th><td>列为不做</td><td>排到第二期，不删除</td></tr>
+</tbody>
+</table>
+<p>V3 还加了一项 V2 没有的工作：让 Claude Code 和 Codex 上报用量。V2 的规则是缺失的数据标「未提供」。V6 按 V2 的规则，不加这项工作。</p>
+</section>
+
+<section id="t0">
+<h2>03 · T0 核对结果</h2>
+<p>V2 的多数设计自带条件，例如「已有等价契约就复用」。下表给出每个条件在源码里的答案。答案落在 V2 自己写的分支上，不算修改 V2。</p>
+<div class="table-wrap scroll" style="--table-min-width:760px" tabindex="0" role="region" aria-label="T0 核对结果">
+<table class="report-table fixed">
+<colgroup><col style="width:22%"><col style="width:42%"><col style="width:36%"></colgroup>
+<thead><tr><th scope="col">V2 的条件</th><th scope="col">源码现状</th><th scope="col">落在 V2 的哪个分支</th></tr></thead>
+<tbody>
+<tr><th scope="row">§6.2 终态读取边界</th><td><code>appendEvents</code> 在锁住 Run 行的事务里拒绝终态 Run。<code>finishRun</code> 在同一把锁里写终态。</td><td>「已有稳定边界就直接复用」。不加 <code>finalEventCursor</code>。Run 到终态后读到空页即读完。</td></tr>
+<tr><th scope="row">§04 跨 Server 读取</th><td>所有实例只从 MySQL 读 RunEvent。SSE 每 200 毫秒查一次。</td><td>已满足。没有要建的东西。</td></tr>
+<tr><th scope="row">§8.1 Request 关联</th><td>Pi 的 <code>usage</code> 按 <code>outputId</code> 一次模型请求一条。Claude Code 和 Codex 不上报 <code>usage</code>。</td><td>Pi 为 verified。另两个 Runtime 为 unsupported，「只交付 Run、Tool」。</td></tr>
+<tr><th scope="row">§8.1 Provider Attempt、路由</th><td>Rook 没有模型网关。<code>startModelRelay</code> 只给 Codex 做本机转发，不记录请求。三个 Runtime 都有 <code>auto_retry_start</code> 和 <code>auto_retry_end</code>。</td><td>Attempt 和路由为 unsupported。重试次数用现有事件统计。</td></tr>
+<tr><th scope="row">§5.1 执行段身份</th><td>同一个 Run 内的原生重建已用 <code>compaction_*</code>（<code>reason: rebuild</code>）标出。Rook 没有 fencing token。</td><td>Trace Inspector 在重建处分段。<code>executionId</code> 只有 T4 需要，留到 T4。</td></tr>
+<tr><th scope="row">§8.2 上下文分类</th><td>三个 Runtime 都不给 System、Tools、Skills 的拆分。Pi 有 <code>context_usage</code>，给已用和窗口两个数。</td><td>「没有实际数据时显示未提供」。显示已用和窗口，分类标未提供。</td></tr>
+<tr><th scope="row">子 Agent 父子关系</th><td>RunEvent 没有父调用字段。</td><td>「已知父关系才嵌套」。平铺显示。</td></tr>
+<tr><th scope="row">事件时间</th><td>RunEvent 的 <code>at</code> 是这批事件写入数据库的时间。工具事件有 <code>durationMs</code>。</td><td>「不补造绝对时间」。时间线注明用的是写入时间。</td></tr>
+<tr><th scope="row">工具内容</th><td>工具输入和结果只存白名单摘要，每条最多 1,200 字符。</td><td>Trace Inspector 只显示摘要。这是 T4 是否要做的主要依据。</td></tr>
+<tr><th scope="row">§09A Artifact</th><td>Rook 没有 Artifact 概念。Kanban 的 Task 有 evidence 字段。</td><td>「先核实现有接口」。候选落点是 Task 的 evidence，细节未核对。</td></tr>
+<tr><th scope="row">T1 按需加载</th><td>Web 没有路由库，没有用过 <code>React.lazy</code>，Vite 不分包。</td><td>V2 的要求不变。用 <code>React.lazy</code> 加动态 import 实现，构建结果未验证。</td></tr>
+<tr><th scope="row">§03 用户偏好</th><td>Rook 没有用户偏好存储。「功能开放」能按仅管理员、指定用户、所有人控制入口。</td><td>第二期向用户开放时用「功能开放」。见第 04 节。</td></tr>
+</tbody>
+</table>
+</div>
+<p>行号和文件位置见 V3 报告的依据表。它们由只读 agent 给出，我没有逐条复核。</p>
+</section>
+
+<section id="changes">
+<h2>04 · 对 V2 的三处修改</h2>
+<h3>修改一：Run 要分类（你的要求）</h3>
+<p>智能体的 Run 和 Chat 的 Run 是两类。Rook 现在的 Run 和 Session 上没有分类字段。V6 新建智能体 Run 索引表 <code>rook_agent_run_v1</code>，一行一个智能体 Run，记智能体、来源、Task 和执行身份。这是我新起的名字。</p>
+<ul>
+<li>索引行由智能体侧的代码在准入事务里写入。五种来源的三个写入点都已存在：<code>AgentTasks.admitAssignment</code>、<code>AgentTasks.admitReview</code>、<code>BotConversations</code> 的 <code>onAdmitted</code>。</li>
+<li><code>ChatManager</code> 和 <code>rook_chat_run_v2</code> 不改。RunEvent 仍在现有的内容表里。</li>
+<li>建表 SQL 草稿和五个来源取值沿用 V5 的第 03 节，这里不重复。</li>
+</ul>
+
+<h3>修改二：第一期只看智能体的 Run，只给管理员（你的要求）</h3>
+<p>V2 的第一期面向每个用户自己的 Session。V6 的第一期改成管理员查看智能体的 Run。V2 的用户入口、用户偏好和单 Run 采集级别排到第二期。</p>
+<p>这带来一次权限变化。V2 写的是「管理员配置不等于查看他人正文的授权」。第一期的管理员能读智能体 Run 的输入、回复和 RunEvent。其中智能体对话、告警、反馈分析今天只有 <code>owner</code> 或发起人能读。普通用户 Chat 的 RunEvent 仍然只有 owner 能读，这一条不变。</p>
+
+<h3>修改三：T4 的对象清理按现状做不了（源码事实）</h3>
+<p>V2 的 §07 要求过期清理、孤儿清理和 tombstone。Rook 对 BOSS 只有 Put 和 Get，没有删除和列举。应用的数据库账号也没有 DELETE。V2 已经写了退路：「没有可靠能力就降低详细存储范围」。T4 仍是条件任务，它的 go 条件增加一条：先解决清理由谁执行。</p>
+</section>
+
+<section id="product">
+<h2>05 · 产品形态</h2>
+<p>「开发者工具」是独立模块，含 V2 的两个视图：Trace Inspector 和 Run Analytics。</p>
+<table class="report-table fixed">
+<colgroup><col style="width:22%"><col style="width:39%"><col style="width:39%"></colgroup>
+<thead><tr><th scope="col">项目</th><th scope="col">第一期</th><th scope="col">第二期</th></tr></thead>
+<tbody>
+<tr><th scope="row">能看的 Run</th><td>全部智能体的 Run，五种来源</td><td>加上用户自己的 Chat Run</td></tr>
+<tr><th scope="row">谁能看</th><td>管理员</td><td>加上 Session 的 owner，用「功能开放」控制范围</td></tr>
+<tr><th scope="row">入口</th><td>「系统管理」的「开发者工具」tab。URL 参数 <code>agentRun=&lt;runId&gt;</code> 直接打开一个 Run</td><td>设置里的「开发者工具」和 Chat 里每个 Run 的入口</td></tr>
+<tr><th scope="row">采集</th><td>只用现有 RunEvent，不新增采集</td><td>T4 通过 go/no-go 后才有详细采集开关</td></tr>
+</tbody>
+</table>
+<p>V2 的规则照旧。入口关闭或没打开时，Web 不请求诊断接口。模块代码按需加载，不进主包。普通 Chat 的界面和网络请求不变。</p>
+</section>
+
+<section id="inspector">
+<h2>06 · Trace Inspector（T2）</h2>
+<p>左侧是智能体 Run 的列表，按智能体、来源、状态、时间窗过滤，默认 7 天。选中一个 Run 后显示 V2 的三部分：时间线、列表、检查面板。</p>
+<table class="report-table fixed">
+<colgroup><col style="width:20%"><col style="width:80%"></colgroup>
+<thead><tr><th scope="col">部分</th><th scope="col">内容</th></tr></thead>
+<tbody>
+<tr><th scope="row">头部</th><td>智能体、来源、Runtime 和模型、状态、错误、耗时。SuperAgent 的处置和原因从现有文档读。带到 Task 的链接。</td></tr>
+<tr><th scope="row">时间线</th><td>一行一个工具调用或模型 Step。条的终点是完成事件的写入时间，长度是 <code>durationMs</code>。没有耗时的事件画成一个点。并行工具的 busy 时间按区间并集算，累计耗时按各条相加算，两个数分开显示。原生重建处画分段线。</td></tr>
+<tr><th scope="row">列表</th><td>按 <code>seq</code> 排列的步骤，可按全部、失败、工具、模型筛选。复用 Chat「执行过程」的步骤行组件。</td></tr>
+<tr><th scope="row">检查面板</th><td>选中一项后显示它的 <code>callId</code>、名称、状态、耗时、输入摘要、结果摘要和原始 RunEvent。Run 一级显示输入正文和回复正文。</td></tr>
+</tbody>
+</table>
+<p><strong>读取。</strong>新增管理员只读接口，按索引行里的执行身份读取现有 RunEvent。索引表里没有的 Run 返回 404，所以这些接口读不到普通 Chat 的 Run。读取不创建 Run，不唤醒 Runtime。</p>
+<p><strong>资源隔离。</strong>沿用 V2 §6.3。每页最多 100 条事件，这是现有接口的上限。每个浏览器最多一个运行中 Run 的轮询。切换 Run 或关闭页面时取消旧请求，旧响应不能写进新页面。页面隐藏时停止轮询，恢复后从游标补读。</p>
+<p><strong>各 Runtime 的覆盖。</strong>每个数据分类标 available 或 unsupported，不填 0。Pi 有 Step 耗时、思考、用量、上下文占用。Claude Code 和 Codex 只有工具事件和重试。</p>
+</section>
+
+<section id="analytics">
+<h2>07 · Run Analytics（T3）</h2>
+<p>管理员按时间窗看智能体 Run 的聚合。时间窗默认 7 天，最大 30 天。可按智能体、来源、Runtime、模型分组。</p>
+<table class="report-table fixed">
+<colgroup><col style="width:22%"><col style="width:44%"><col style="width:34%"></colgroup>
+<thead><tr><th scope="col">指标</th><th scope="col">口径</th><th scope="col">覆盖</th></tr></thead>
+<tbody>
+<tr><th scope="row">Run 数和成功率</th><td>按 Run 的终态计数。运行中的 Run 不进分母。</td><td>三个 Runtime</td></tr>
+<tr><th scope="row">Run 耗时</th><td>结束时间减创建时间，给中位数和 P95。含排队时间，界面写明。</td><td>三个 Runtime</td></tr>
+<tr><th scope="row">工具</th><td>按工具名给调用次数、失败率、累计耗时。排行可按失败数或耗时排序。</td><td>三个 Runtime</td></tr>
+<tr><th scope="row">重试</th><td><code>auto_retry_start</code> 的次数。</td><td>三个 Runtime</td></tr>
+<tr><th scope="row">token、缓存命中率、费用</th><td>按 <code>outputId</code> 去重后求和。缓存命中率的分子分母取同一次请求的口径，分母为 0 不计算。</td><td>只有 Pi</td></tr>
+<tr><th scope="row">上下文占用</th><td>单次请求的已用和窗口，取 Run 内的峰值。不拿 Run 累计 token 当窗口占用。</td><td>只有 Pi</td></tr>
+<tr><th scope="row">处置分布</th><td>SuperAgent 的处置计数。</td><td>待定，见下</td></tr>
+</tbody>
+</table>
+<p>每个指标同时显示覆盖率，即有这项数据的 Run 占多少。没有数据的 Run 与有数据的 Run 分开计数。</p>
+<p><strong>计算方式。</strong>「使用统计」今天按时间窗扫描 RunEvent 来算用量。Run Analytics 先用同样的扫描，范围限定在索引表里的 Run。每个 Server 最多两个并发的分析查询，这是 V2 的初值。扫描成本实测后不够用，再按 V2 的规则加一张小的汇总表。</p>
+<p><strong>处置分布待定。</strong>处置存在加密的配置文档里，SQL 不能按它聚合。要做就得在索引表上加处置列，并在每次状态转换时更新。这会让索引表从只写一次变成跟随状态机。我建议第一期不做，只在单个 Run 的头部显示处置。</p>
+</section>
+
+<section id="later">
+<h2>08 · T4 详细 Trace 与证据沉淀</h2>
+<p><strong>T4 详细 Trace。</strong>保持 V2 的判定：T2 和 T3 完成后，有明确的诊断问题答不了，才建设。V2 的 §05 状态机、§07 持久化模型和 F、G、H 验收用例届时原样使用。T0 给 T4 补了两条前置事实。第一，工具内容现在只有 1,200 字符的摘要，这是最可能触发 T4 的缺口。第二，对象清理做不了，见第 04 节的修改三。</p>
+<p><strong>证据沉淀。</strong>保持 V2 §09A 的契约：用户主动选择、服务端生成快照、不延长完整 Trace 的保存期。Rook 没有 Artifact，候选落点是 Kanban Task 的 evidence 字段。它是 T3 的可选项，做之前先核对 evidence 字段的权限和容量。</p>
+</section>
+
+<section id="taskbook">
+<h2>09 · Taskbook</h2>
+<table class="report-table fixed">
+<colgroup><col style="width:12%"><col style="width:52%"><col style="width:36%"></colgroup>
+<thead><tr><th scope="col">任务</th><th scope="col">内容</th><th scope="col">状态</th></tr></thead>
+<tbody>
+<tr><th scope="row">T0</th><td>事实与缺口核对</td><td>源码部分已完成，见第 03 节。V2 要求的三 Runtime 真实 trace 样本和读取负载基线还没做。</td></tr>
+<tr><th scope="row">T1</th><td>「开发者工具」入口，管理员可见，按需加载。智能体 Run 索引表和三处写入。</td><td>待评审</td></tr>
+<tr><th scope="row">T2</th><td>Trace Inspector：Run 列表、时间线、列表、检查面板。管理员读取接口。资源隔离。</td><td>待评审</td></tr>
+<tr><th scope="row">T3</th><td>Run Analytics 和指标字典。可选的证据保存。</td><td>待评审</td></tr>
+<tr><th scope="row">T4</th><td>详细 Trace 持久化</td><td>条件任务，暂缓</td></tr>
+<tr><th scope="row">T5</th><td>两实例、三 Runtime、滚动升级的联合验收</td><td>T2 起就做两实例验收</td></tr>
+</tbody>
+</table>
+<p>建表要先于代码发布。我先跑 <code>npm run rds:check</code> 和目标库的 <code>sql_check</code>，把最终 SQL 给你看，你同意后再提交审批。按你的习惯，T1 到 T3 归成一个开发 MR 和一次发布验收，除非你要分开。</p>
+</section>
+
+<section id="accept">
+<h2>10 · 验收</h2>
+<p>沿用 V2 第 11 节的 A 到 N。下表只列有变化的用例。其余用例原样使用。这是测试计划，不是已运行的结果。</p>
+<table class="report-table fixed">
+<colgroup><col style="width:22%"><col style="width:78%"></colgroup>
+<thead><tr><th scope="col">用例</th><th scope="col">V6 的变化</th></tr></thead>
+<tbody>
+<tr><th scope="row">A · 正常和关闭</th><td>不变。另加一条：用户发 Chat 消息和自动化投递都不写索引行。</td></tr>
+<tr><th scope="row">B · 跨实例读取</th><td>读的对象换成智能体 Run，读的人换成管理员。</td></tr>
+<tr><th scope="row">I · 权限与隔离</th><td>改为：非管理员请求任何诊断接口得到 403。管理员用普通 Chat Run 的标识请求得到 404。管理员能读 owner 不是自己的智能体 Run。</td></tr>
+<tr><th scope="row">K · Request 关联</th><td>Pi 按 <code>outputId</code> 验证多请求去重。Claude Code 和 Codex 断言显示 unsupported。换路由的部分不适用。</td></tr>
+<tr><th scope="row">L · 终态先到</th><td>断言改为：Run 到终态后读到空页即结束，最后一页的工具事件不丢。没有 <code>finalEventCursor</code>。</td></tr>
+<tr><th scope="row">F、G、H、N</th><td>属于 T4 和证据保存，启用后才验收。</td></tr>
+<tr><th scope="row">新增 · 索引写入</th><td>五种来源各触发一个 Run，索引表各有一行。重复写同一个 Run 只有一行。索引写入失败时 Run 照常执行并留下日志。</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="open">
+<h2>11 · 未核对和待你定</h2>
+<h3>待你定</h3>
+<ul>
+<li>第 04 节的权限变化是否接受。</li>
+<li>处置分布是否进第一期的 Run Analytics。我建议不进。</li>
+<li>索引写入失败时不阻断准入。这是我的决定，代价是列表可能缺行。</li>
+</ul>
+<h3>未核对</h3>
+<ul>
+<li>我对「第一期只看系统的 bot」的理解是：能看的 Run 只有智能体的 Run，能看的人只有管理员。理解错了的话，第 04 节和第 05 节要改。</li>
+<li>V2 的 T0 要求的三 Runtime 真实 trace 样本、读取负载基线没有采集。</li>
+<li>Run Analytics 的扫描成本没有测。线上智能体 Run 的日均数量没有查。</li>
+<li><code>React.lazy</code> 分包在当前 Vite 配置下的构建结果没有验证。</li>
+<li><code>AgentTasks.admitReview</code> 怎么拿到智能体标识，我没有读函数体。</li>
+<li>Kanban Task 的 evidence 字段的权限和容量没有核对。</li>
+<li>本轮没有运行任何测试，没有访问 Multica 或生产数据。</li>
+</ul>
+</section>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
