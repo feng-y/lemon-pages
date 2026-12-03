@@ -59,6 +59,9 @@ test("private original URL, homepage share control, raw machine bytes",async()=>
   assert.match(home,/<header class="topbar">[\s\S]*id="lp-owner-tools" class="lp-home-tools"[\s\S]*id="sidebar-toggle"[\s\S]*<\/header>/);
   const a=await(await get("/reports/a/",cookie)).text();assert.match(a,/PRIVATE_A/);assert.match(a,/__lp\/share\?path=reports%2Fa/);
   assert.match(a,/返回首页/);assert.doesNotMatch(a,/返回导航|分享管理|退出|window.oldNav|to-pages-back-link/);
+  const fragment=await(await get("/reports/b/",cookie)).text();
+  assert.match(fragment,/<nav id="lp-owner-tools"[^]*?<\/nav><main>/);
+  assert.equal((fragment.match(/id="lp-owner-tools"/g)||[]).length,1);
   const raw=await get("/reports/a/index.html","",{Authorization:"Basic "+Buffer.from("lemon:"+PW).toString("base64")});
   assert.equal(raw.status,200);assert.equal(await raw.text(),fixture);
   assert.equal((await get("/__lp/shares","",{Authorization:"Basic "+Buffer.from("lemon:"+PW).toString("base64")})).status,403);

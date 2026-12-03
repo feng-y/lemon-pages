@@ -163,18 +163,24 @@ async function privateAsset(req,env,url,raw=false){
   const toolbar=ownerToolbar(isHome?"home":configuredReport(reportPath)?reportPath:null,ownerOrigin(env));
   let integrated=false;
   const rewrite=new HTMLRewriter().on("body",{element(e){
-    if(!isHome)e.prepend(toolbar,{html:true});
+    if(!isHome){if(!integrated)e.prepend(toolbar,{html:true});integrated=true;}
     else e.onEndTag(end=>{if(!integrated)end.before(toolbar,{html:true});});
   }});
   // Omit the publisher-owned fallback on authenticated pages only. Raw assets
   // and share renderers retain their original bytes and version bindings.
   if(!isHome){
+    // Older documents omit the optional body start tag. Place their toolbar
+    // before the first report landmark, or at the end for a plain fragment.
+    const landmark={element(e){
+      if(!integrated){e.before(toolbar,{html:true});integrated=true;}
+    }};
+    rewrite.on("header",landmark).on("main",landmark);
     let fallback=false;
     rewrite.onDocument({comments(comment){
       const marker=comment.text.trim();
       if(marker==="to-pages:back-link:start"){fallback=true;comment.remove();}
       if(marker==="to-pages:back-link:end"){fallback=false;comment.remove();}
-    }});
+    },end(end){if(!integrated)end.append(toolbar,{html:true});}});
     for(const tag of ["style","a","script"])
       rewrite.on(tag,{element(e){if(fallback)e.remove();}});
   }
