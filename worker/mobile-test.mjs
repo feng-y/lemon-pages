@@ -96,6 +96,8 @@ try{
  await v.getByLabel("访问密码").fill(PW);await v.getByRole("button",{name:"进入知识空间"}).click();
  await v.getByRole("heading",{name:"PRIVATE_A"}).waitFor();assert.equal(v.url(),OWNER+"/reports/a/");
  console.log("Shared report original link: anonymous login gate and authenticated navigation passed");
+ await p.goto(OWNER+"/");
+ await p.getByLabel("更多操作").click();
  await p.getByRole("link",{name:"分享管理",exact:true}).click();
  await p.getByRole("button",{name:"撤销链接"}).click();
  await p.getByText("已撤销",{exact:false}).waitFor();await width(p);

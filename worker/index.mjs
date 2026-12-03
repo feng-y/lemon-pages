@@ -160,16 +160,28 @@ async function privateAsset(req,env,url,raw=false){
   if(!/^(text\/html)(;|$)/i.test(res.headers.get("content-type")||""))return common(res);
   const reportPath=p.endsWith("/index.html")?p.slice(0,-"/index.html".length):"";
   const isHome=p==="index.html";
-  const toolbar=ownerToolbar(isHome?"home":configuredReport(reportPath)?reportPath:null);
+  const toolbar=ownerToolbar(isHome?"home":configuredReport(reportPath)?reportPath:null,ownerOrigin(env));
   let integrated=false;
   const rewrite=new HTMLRewriter().on("body",{element(e){
     if(!isHome)e.prepend(toolbar,{html:true});
     else e.onEndTag(end=>{if(!integrated)end.before(toolbar,{html:true});});
   }});
+  // Omit the publisher-owned fallback on authenticated pages only. Raw assets
+  // and share renderers retain their original bytes and version bindings.
+  if(!isHome){
+    let fallback=false;
+    rewrite.onDocument({comments(comment){
+      const marker=comment.text.trim();
+      if(marker==="to-pages:back-link:start"){fallback=true;comment.remove();}
+      if(marker==="to-pages:back-link:end"){fallback=false;comment.remove();}
+    }});
+    for(const tag of ["style","a","script"])
+      rewrite.on(tag,{element(e){if(fallback)e.remove();}});
+  }
   // The managed homepage already has a header; keep owner actions in that
   // header instead of adding a second full-width toolbar.
   if(isHome)rewrite.on(".topbar-inner #sidebar-toggle",{element(e){
-    if(!integrated){e.before(ownerToolbar("home",true),{html:true});integrated=true;}
+    if(!integrated){e.before(toolbar,{html:true});integrated=true;}
   }});
   // Only the authenticated homepage gets the current lightweight catalog.
   // The committed managed HTML, static fallback, and full-text index keep
