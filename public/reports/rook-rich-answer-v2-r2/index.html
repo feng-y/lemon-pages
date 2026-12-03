@@ -1,0 +1,1426 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Rich Answer V2 实施方案（修订版 R2 · 已实现）</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+.report .code-block .c { color: #3D7B7B; font-style: italic } /* Comment */
+.report .code-block .err { border: 1px solid #F00 } /* Error */
+.report .code-block .k { color: #008000; font-weight: bold } /* Keyword */
+.report .code-block .o { color: #666 } /* Operator */
+.report .code-block .ch { color: #3D7B7B; font-style: italic } /* Comment.Hashbang */
+.report .code-block .cm { color: #3D7B7B; font-style: italic } /* Comment.Multiline */
+.report .code-block .cp { color: #9C6500 } /* Comment.Preproc */
+.report .code-block .cpf { color: #3D7B7B; font-style: italic } /* Comment.PreprocFile */
+.report .code-block .c1 { color: #3D7B7B; font-style: italic } /* Comment.Single */
+.report .code-block .cs { color: #3D7B7B; font-style: italic } /* Comment.Special */
+.report .code-block .gd { color: #A00000 } /* Generic.Deleted */
+.report .code-block .ge { font-style: italic } /* Generic.Emph */
+.report .code-block .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.report .code-block .gr { color: #E40000 } /* Generic.Error */
+.report .code-block .gh { color: #000080; font-weight: bold } /* Generic.Heading */
+.report .code-block .gi { color: #008400 } /* Generic.Inserted */
+.report .code-block .go { color: #717171 } /* Generic.Output */
+.report .code-block .gp { color: #000080; font-weight: bold } /* Generic.Prompt */
+.report .code-block .gs { font-weight: bold } /* Generic.Strong */
+.report .code-block .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
+.report .code-block .gt { color: #04D } /* Generic.Traceback */
+.report .code-block .kc { color: #008000; font-weight: bold } /* Keyword.Constant */
+.report .code-block .kd { color: #008000; font-weight: bold } /* Keyword.Declaration */
+.report .code-block .kn { color: #008000; font-weight: bold } /* Keyword.Namespace */
+.report .code-block .kp { color: #008000 } /* Keyword.Pseudo */
+.report .code-block .kr { color: #008000; font-weight: bold } /* Keyword.Reserved */
+.report .code-block .kt { color: #B00040 } /* Keyword.Type */
+.report .code-block .m { color: #666 } /* Literal.Number */
+.report .code-block .s { color: #BA2121 } /* Literal.String */
+.report .code-block .na { color: #687822 } /* Name.Attribute */
+.report .code-block .nb { color: #008000 } /* Name.Builtin */
+.report .code-block .nc { color: #00F; font-weight: bold } /* Name.Class */
+.report .code-block .no { color: #800 } /* Name.Constant */
+.report .code-block .nd { color: #A2F } /* Name.Decorator */
+.report .code-block .ni { color: #717171; font-weight: bold } /* Name.Entity */
+.report .code-block .ne { color: #CB3F38; font-weight: bold } /* Name.Exception */
+.report .code-block .nf { color: #00F } /* Name.Function */
+.report .code-block .nl { color: #767600 } /* Name.Label */
+.report .code-block .nn { color: #00F; font-weight: bold } /* Name.Namespace */
+.report .code-block .nt { color: #008000; font-weight: bold } /* Name.Tag */
+.report .code-block .nv { color: #19177C } /* Name.Variable */
+.report .code-block .ow { color: #A2F; font-weight: bold } /* Operator.Word */
+.report .code-block .w { color: #BBB } /* Text.Whitespace */
+.report .code-block .mb { color: #666 } /* Literal.Number.Bin */
+.report .code-block .mf { color: #666 } /* Literal.Number.Float */
+.report .code-block .mh { color: #666 } /* Literal.Number.Hex */
+.report .code-block .mi { color: #666 } /* Literal.Number.Integer */
+.report .code-block .mo { color: #666 } /* Literal.Number.Oct */
+.report .code-block .sa { color: #BA2121 } /* Literal.String.Affix */
+.report .code-block .sb { color: #BA2121 } /* Literal.String.Backtick */
+.report .code-block .sc { color: #BA2121 } /* Literal.String.Char */
+.report .code-block .dl { color: #BA2121 } /* Literal.String.Delimiter */
+.report .code-block .sd { color: #BA2121; font-style: italic } /* Literal.String.Doc */
+.report .code-block .s2 { color: #BA2121 } /* Literal.String.Double */
+.report .code-block .se { color: #AA5D1F; font-weight: bold } /* Literal.String.Escape */
+.report .code-block .sh { color: #BA2121 } /* Literal.String.Heredoc */
+.report .code-block .si { color: #A45A77; font-weight: bold } /* Literal.String.Interpol */
+.report .code-block .sx { color: #008000 } /* Literal.String.Other */
+.report .code-block .sr { color: #A45A77 } /* Literal.String.Regex */
+.report .code-block .s1 { color: #BA2121 } /* Literal.String.Single */
+.report .code-block .ss { color: #19177C } /* Literal.String.Symbol */
+.report .code-block .bp { color: #008000 } /* Name.Builtin.Pseudo */
+.report .code-block .fm { color: #00F } /* Name.Function.Magic */
+.report .code-block .vc { color: #19177C } /* Name.Variable.Class */
+.report .code-block .vg { color: #19177C } /* Name.Variable.Global */
+.report .code-block .vi { color: #19177C } /* Name.Variable.Instance */
+.report .code-block .vm { color: #19177C } /* Name.Variable.Magic */
+.report .code-block .il { color: #666 } /* Literal.Number.Integer.Long */
+@media(prefers-color-scheme:dark){
+:root:not([data-theme="light"]) .report .code-block .c { color: #959077 } /* Comment */
+:root:not([data-theme="light"]) .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root:not([data-theme="light"]) .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root:not([data-theme="light"]) .report .code-block .k { color: #66D9EF } /* Keyword */
+:root:not([data-theme="light"]) .report .code-block .l { color: #AE81FF } /* Literal */
+:root:not([data-theme="light"]) .report .code-block .n { color: #F8F8F2 } /* Name */
+:root:not([data-theme="light"]) .report .code-block .o { color: #FF4689 } /* Operator */
+:root:not([data-theme="light"]) .report .code-block .x { color: #F8F8F2 } /* Other */
+:root:not([data-theme="light"]) .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root:not([data-theme="light"]) .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root:not([data-theme="light"]) .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root:not([data-theme="light"]) .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root:not([data-theme="light"]) .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root:not([data-theme="light"]) .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root:not([data-theme="light"]) .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root:not([data-theme="light"]) .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root:not([data-theme="light"]) .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root:not([data-theme="light"]) .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root:not([data-theme="light"]) .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root:not([data-theme="light"]) .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root:not([data-theme="light"]) .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root:not([data-theme="light"]) .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root:not([data-theme="light"]) .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root:not([data-theme="light"]) .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root:not([data-theme="light"]) .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root:not([data-theme="light"]) .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root:not([data-theme="light"]) .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root:not([data-theme="light"]) .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root:not([data-theme="light"]) .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root:not([data-theme="light"]) .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root:not([data-theme="light"]) .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root:not([data-theme="light"]) .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root:not([data-theme="light"]) .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root:not([data-theme="light"]) .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root:not([data-theme="light"]) .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root:not([data-theme="light"]) .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root:not([data-theme="light"]) .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root:not([data-theme="light"]) .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root:not([data-theme="light"]) .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root:not([data-theme="light"]) .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root:not([data-theme="light"]) .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root:not([data-theme="light"]) .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root:not([data-theme="light"]) .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root:not([data-theme="light"]) .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root:not([data-theme="light"]) .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root:not([data-theme="light"]) .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root:not([data-theme="light"]) .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root:not([data-theme="light"]) .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root:not([data-theme="light"]) .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root:not([data-theme="light"]) .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root:not([data-theme="light"]) .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root:not([data-theme="light"]) .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root:not([data-theme="light"]) .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root:not([data-theme="light"]) .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root:not([data-theme="light"]) .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root:not([data-theme="light"]) .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root:not([data-theme="light"]) .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root:not([data-theme="light"]) .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root:not([data-theme="light"]) .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root:not([data-theme="light"]) .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root:not([data-theme="light"]) .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root:not([data-theme="light"]) .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root:not([data-theme="light"]) .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root:not([data-theme="light"]) .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root:not([data-theme="light"]) .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root:not([data-theme="light"]) .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root:not([data-theme="light"]) .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root:not([data-theme="light"]) .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root:not([data-theme="light"]) .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root:not([data-theme="light"]) .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root:not([data-theme="light"]) .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root:not([data-theme="light"]) .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root:not([data-theme="light"]) .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root:not([data-theme="light"]) .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root:not([data-theme="light"]) .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+}
+:root[data-theme="dark"] .report .code-block .c { color: #959077 } /* Comment */
+:root[data-theme="dark"] .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root[data-theme="dark"] .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root[data-theme="dark"] .report .code-block .k { color: #66D9EF } /* Keyword */
+:root[data-theme="dark"] .report .code-block .l { color: #AE81FF } /* Literal */
+:root[data-theme="dark"] .report .code-block .n { color: #F8F8F2 } /* Name */
+:root[data-theme="dark"] .report .code-block .o { color: #FF4689 } /* Operator */
+:root[data-theme="dark"] .report .code-block .x { color: #F8F8F2 } /* Other */
+:root[data-theme="dark"] .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root[data-theme="dark"] .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root[data-theme="dark"] .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root[data-theme="dark"] .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root[data-theme="dark"] .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root[data-theme="dark"] .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root[data-theme="dark"] .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root[data-theme="dark"] .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root[data-theme="dark"] .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root[data-theme="dark"] .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root[data-theme="dark"] .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root[data-theme="dark"] .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root[data-theme="dark"] .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root[data-theme="dark"] .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root[data-theme="dark"] .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root[data-theme="dark"] .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root[data-theme="dark"] .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root[data-theme="dark"] .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root[data-theme="dark"] .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root[data-theme="dark"] .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root[data-theme="dark"] .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root[data-theme="dark"] .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root[data-theme="dark"] .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root[data-theme="dark"] .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root[data-theme="dark"] .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root[data-theme="dark"] .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root[data-theme="dark"] .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root[data-theme="dark"] .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root[data-theme="dark"] .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root[data-theme="dark"] .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root[data-theme="dark"] .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root[data-theme="dark"] .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root[data-theme="dark"] .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root[data-theme="dark"] .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root[data-theme="dark"] .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root[data-theme="dark"] .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root[data-theme="dark"] .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root[data-theme="dark"] .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root[data-theme="dark"] .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root[data-theme="dark"] .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root[data-theme="dark"] .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root[data-theme="dark"] .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root[data-theme="dark"] .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root[data-theme="dark"] .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root[data-theme="dark"] .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root[data-theme="dark"] .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root[data-theme="dark"] .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root[data-theme="dark"] .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root[data-theme="dark"] .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root[data-theme="dark"] .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root[data-theme="dark"] .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root[data-theme="dark"] .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root[data-theme="dark"] .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root[data-theme="dark"] .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root[data-theme="dark"] .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root[data-theme="dark"] .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root[data-theme="dark"] .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root[data-theme="dark"] .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root[data-theme="dark"] .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root[data-theme="dark"] .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root[data-theme="dark"] .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root[data-theme="dark"] .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root[data-theme="dark"] .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root[data-theme="dark"] .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root[data-theme="dark"] .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root[data-theme="dark"] .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root[data-theme="dark"] .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root[data-theme="dark"] .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root[data-theme="dark"] .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="section-1">Rook Rich Answer V2 实施方案（修订版 R2 · 已实现）</h1>
+<p>本版以原方案《Rook Rich Answer V2 实施方案 · T0 设计收敛修订版》为基线，保留原方案的范围、结构和编号。每处改动都标出类型和依据。</p>
+<ul>
+<li><strong>〔核实〕</strong>：用当前代码填写原方案中“T0 核实”的分支。决策不变。</li>
+<li><strong>〔修订〕</strong>：改变了原方案的设计。依据是代码事实或用户的决定。</li>
+<li><strong>〔保留〕</strong>：原方案内容不变。</li>
+</ul>
+<p>源码基线是 <code>main</code> 的 <code>fe45b43</code>，实现在分支 <code>release_fix/chat-render-optimization-20261203</code>（尚未提交和开 MR）。</p>
+<p><strong>R2 相对 R1 的变化</strong>：R1 的设计已全部实现。§14 的待决策项给出了结论，§15 列出实施偏差，§16 记录实现落点、测试、代码审核和性能实测。R1 的正文（§01–§13）保持不变，作为设计依据。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">交付状态</th>
+<th scope="col">结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>方案实现</td>
+<td>已完成：十类组件、两阶段呈现、单份规则、终态即时读取、<code>dataRef</code>、Share 冻结</td>
+</tr>
+<tr>
+<td>代码审核</td>
+<td>通过（三轮；第三轮 PASS）</td>
+</tr>
+<tr>
+<td>性能门槛</td>
+<td>全部通过（20 轮交替回放，见 §16.4）</td>
+</tr>
+<tr>
+<td>测试</td>
+<td><code>npm run check</code>、<code>npm run build</code> 通过；<code>npm test</code> 547 通过、0 失败、249 跳过（需 MySQL）</td>
+</tr>
+<tr>
+<td>未验收</td>
+<td>真实 Provider 的 72 样本矩阵、三 Runtime 端到端调用 <code>data_register</code>、Multica 部署、citation 与知识库来源</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-2">本版改动摘要</h2>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">#</th>
+<th scope="col">改动</th>
+<th scope="col">类型</th>
+<th scope="col">依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>流式阶段只呈现文本，富组件用占位表示。回答结算后，最终回答一次性渲染富组件。</td>
+<td>修订</td>
+<td>用户决定：体感接近 ChatGPT，先输出过程，完成后再渲染。</td>
+</tr>
+<tr>
+<td>2</td>
+<td>最终渲染替换流式内容，任何时刻页面上只有一份回答。</td>
+<td>修订</td>
+<td>用户决定：不能保留两份。</td>
+</tr>
+<tr>
+<td>3</td>
+<td>堵住一个缺口：现有代码在终态到达后会把流式回答切到 <code>complete</code> 模式。</td>
+<td>修订</td>
+<td><code>web/run-output.tsx:336</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>SSE <code>terminal</code> 帧到达时立即读取已保存的回答，不再等 1 秒轮询。</td>
+<td>修订</td>
+<td><code>web/main.tsx:777-795</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>富组件状态机去掉流式阶段的 Validating 和 Resolving Reference，校验和引用解析只在结算后做一次。</td>
+<td>修订</td>
+<td>由第 1 项推出</td>
+</tr>
+<tr>
+<td>6</td>
+<td>公共 Contract 的注入点已经统一为 <code>rookSystemPrompt</code>，T3 改这个常量即可。</td>
+<td>核实</td>
+<td><code>src/chat/project-context.ts</code>、<code>native.ts:330</code>、<code>pi-sdk-runtime.ts:249</code></td>
+</tr>
+<tr>
+<td>7</td>
+<td>V2 Schema 与 V1 形状不兼容，所以按 <code>v</code> 分派到独立的 validator。V1 保持原样。</td>
+<td>核实</td>
+<td><code>src/chat/rook-view.tsx:20-29</code></td>
+</tr>
+<tr>
+<td>8</td>
+<td>图表优先扩展现有手写 SVG <code>ChartView</code>。Recharts 降为备选。</td>
+<td>核实</td>
+<td><code>src/chat/rook-view.tsx:62-82</code>；<code>package.json</code> 没有图表库</td>
+</tr>
+<tr>
+<td>9</td>
+<td>建议代码落点换成真实文件，不新建 <code>web/rich-answer/</code> 和 <code>shared/rich-answer/</code>。</td>
+<td>核实</td>
+<td>§10</td>
+</tr>
+<tr>
+<td>10</td>
+<td>性能基线改用仓库记录的数字，并新增富回答回放样本。</td>
+<td>核实</td>
+<td><code>CHAT_UI_BASELINE.md</code> §8.3；<code>scripts/benchmark-chat-presentation.py:224</code></td>
+</tr>
+<tr>
+<td>11</td>
+<td>性能指标“完整小型组件至绘制”改为“结算至最终回答绘制”，并拆成网络和 UI 两段。</td>
+<td>修订</td>
+<td>由第 1、4 项推出</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code>dataRef</code>、十类组件、Share、T0–T7 和验收矩阵都保留原方案的范围，没有删减。</p>
+<h2 id="section-3">01 · 目标与决策</h2>
+<p>〔保留〕Rich Answer V2 是独立于 Runtime 的公共呈现能力。Pi、Claude Code、Codex 共用一套富回答协议、生成约定和渲染引擎。</p>
+<p>〔修订〕决策表增加一行，并改写其中一行：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">决策项</th>
+<th scope="col">方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UI</td>
+<td>Component Registry。流式阶段显示文本和组件占位，结算后一次渲染富组件。</td>
+</tr>
+<tr>
+<td>呈现份数（新增）</td>
+<td>最终回答替换流式回答。同一个回答、同一个组件，在 DOM 中始终只有一份。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>其余决策项保留：不新增串行 LLM 调用，Markdown 加 rook-view V2 并兼容 V1，数据用内联或 <code>dataRef</code>，持久化用现有消息存储和 BOSS，Share 使用同一内容契约。</p>
+<h2 id="section-4">02 · 整体架构</h2>
+<p>〔保留〕Runtime Adapter、RunEvent、<code>RunEventProjection</code>、<code>RunOutput</code> 的分层不变。</p>
+<p>〔核实〕原方案中的 Rich Answer Engine 落到以下现有模块：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">原方案职责</th>
+<th scope="col">现有实现</th>
+<th scope="col">V2 做法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Incremental Parser，区分 Stable Blocks 与 Active Tail</td>
+<td><code>web/run-events.ts</code> 的 <code>presentStreaming</code>；<code>web/markdown-render-model.ts</code> 的 <code>markdownRenderModel</code></td>
+<td>沿用。未闭合的围栏已经留在 tail。</td>
+</tr>
+<tr>
+<td>Component Registry 和 Schema</td>
+<td><code>src/chat/rook-view.tsx</code> 的 <code>rookViewBlocks</code>、<code>valid</code>、<code>renderRookView</code></td>
+<td>改成按 <code>v</code> 和 <code>type</code> 查注册表。</td>
+</tr>
+<tr>
+<td>Live Chat 渲染</td>
+<td><code>web/chat-markdown.tsx</code> 的 <code>ChatMarkdown</code>、<code>MarkdownContent</code></td>
+<td>流式分支渲染占位，complete 分支渲染组件。</td>
+</tr>
+<tr>
+<td>Share 和导出</td>
+<td><code>src/chat/shares.ts</code> 的 <code>renderShare</code></td>
+<td>与 Chat 调用同一个渲染函数，现状已是如此。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-5">03 · 组件与 UI</h2>
+<p>〔保留〕十类候选组件的范围不变。T0 逐项决定复用、扩展、新建或暂缓。</p>
+<p>〔核实〕现状填写如下：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">组件</th>
+<th scope="col">现状</th>
+<th scope="col">实施</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>metric</td>
+<td>V1 只有单值：<code>value</code>、<code>unit</code>、<code>observedAt</code></td>
+<td>扩展，V2 支持 <code>items</code> 多指标、变化量和状态</td>
+</tr>
+<tr>
+<td>chart</td>
+<td>V1 只支持 <code>bar</code> 和 <code>line</code>，每图 1–60 点，单序列。手写 SVG，并附可访问的数据表</td>
+<td>扩展，增加多序列、<code>area</code>、<code>scatter</code>、<code>pie</code></td>
+</tr>
+<tr>
+<td>table</td>
+<td>Markdown GFM 表格已有横向滚动容器（<code>tableComponents</code>）</td>
+<td>新增 rook-view <code>table</code>，提供排序、搜索、分页、复制和导出</td>
+</tr>
+<tr>
+<td>citation</td>
+<td>Chat 代码中没有找到引用组件</td>
+<td>T0 确认知识库引用的数据来源，然后新建</td>
+</tr>
+<tr>
+<td>artifact</td>
+<td><code>web/</code> 中没有找到 artifact 卡片</td>
+<td>T0 确认文件能力的入口，然后复用或新建</td>
+</tr>
+<tr>
+<td>timeline</td>
+<td>无</td>
+<td>新增</td>
+</tr>
+<tr>
+<td>diagram</td>
+<td>Mermaid 已有，在 iframe 中渲染（<code>MermaidDiagram</code>）</td>
+<td>复用</td>
+</tr>
+<tr>
+<td>image</td>
+<td>附件能力已有（<code>web/attachments.tsx</code>）</td>
+<td>T0 确认后复用</td>
+</tr>
+<tr>
+<td>details</td>
+<td><code>ChatMarkdown</code> 设置了 <code>skipHtml</code>，模型输出的 <code>&lt;details&gt;</code> 不会渲染</td>
+<td>轻量新增 rook-view <code>details</code></td>
+</tr>
+<tr>
+<td>layout</td>
+<td>无</td>
+<td>轻量新增</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>〔修订〕新增一项 UI 规则：流式阶段的组件占位要写明组件类型和“回答完成后显示”，并按组件类型预留高度。这样做是为了减少最终渲染时的布局跳动。</p>
+<h2 id="section-6">04 · 三 Runtime 接入</h2>
+<p>〔核实〕<code>CHAT_UI_BASELINE.md</code> 的 T0 已经记录了版本和事件语义：</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">Runtime</th>
+<th scope="col">版本</th>
+<th scope="col">增量身份</th>
+<th scope="col">结算</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pi</td>
+<td><code>1.7.0</code></td>
+<td><code>PiEvents</code> 为每次回复分配 <code>outputId</code></td>
+<td>最后一个成功、无工具调用的回复正文</td>
+</tr>
+<tr>
+<td>Claude Code</td>
+<td><code>2.1.332</code></td>
+<td>message ID 加 block index 对应到 <code>outputId</code></td>
+<td>成功 <code>result</code> 的 <code>result</code> 字段</td>
+</tr>
+<tr>
+<td>Codex</td>
+<td><code>0.169.0</code></td>
+<td><code>agentMessage</code> 的 item ID 对应到 <code>outputId</code></td>
+<td>同一 Turn 内完成的非 <code>commentary</code> item，带 <code>coveredByResponse</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>〔核实〕三个 Runtime 已经共用一个 Contract 注入点 <code>rookSystemPrompt</code>：</p>
+<ul>
+<li><code>src/chat/native.ts:330</code> 为 Claude Code 和 Codex 注入。</li>
+<li><code>src/chat/pi-sdk-runtime.ts:249</code> 通过 <code>appendSystemPrompt</code> 为 Pi 注入，<code>:294</code> 是另一条路径。</li>
+</ul>
+<p>〔保留〕原方案的 <code>AnswerInput</code> 接口不需要新建。<code>RunEventProjection</code> 输出的 <code>ProcessStep</code>（<code>kind: 'assistant'</code>）已经带 <code>id</code>、<code>text</code>、<code>phase</code> 和结算状态。事件协议不变。</p>
+<h2 id="section-7">05 · rook-view V2 协议</h2>
+<p>〔保留〕V2 保持 V1 可读，历史消息不迁移。V2 使用 discriminated union 加运行时校验。每个组件都提供校验、在线渲染、静态渲染和可读降级。</p>
+<p>〔核实〕V1 的实际约束（<code>src/chat/rook-view.tsx</code>）：</p>
+<ul>
+<li><code>v</code> 必须等于 <code>1</code>，字段采用严格白名单，多一个字段就判为无效。</li>
+<li>围栏内容不超过 16384 字节。<code>title</code> 不超过 120 字符，<code>unit</code> 不超过 24 字符。</li>
+<li>数值必须是有限数或 <code>null</code>，<code>null</code> 显示为“未知”。</li>
+<li>校验不通过时，围栏按普通代码块显示。</li>
+</ul>
+<p>〔修订〕V2 的 <code>metric.items</code>、<code>chart.series</code>、<code>chart.xKey</code> 和 <code>dataRef</code> 不是 V1 字段的超集，所以 V2 不在 V1 的 <code>valid()</code> 上扩展。实现方式如下：</p>
+<ul>
+<li><code>rookViewBlocks</code> 解析 JSON 后读取 <code>v</code>。<code>v: 1</code> 走现有校验，<code>v: 2</code> 走 V2 注册表，其他值保持代码块。</li>
+<li>V2 Schema 用 <code>zod</code> 定义。<code>package.json</code> 已有这个依赖。</li>
+<li>旧版本的前端见到 <code>v: 2</code> 时显示代码块，回滚是安全的。</li>
+</ul>
+<p>〔核实〕预算对照：原方案的“单个内联组件 16 KiB”与 V1 一致。原方案的“单序列 300 点”高于 V1 的 60 点，T0 用浏览器成本测量后定值。这些预算只限制呈现方式，不截断模型输出：超出预算时降级为代码块或分页，原文完整保留。这一点符合 AGENTS.md 中“不自行设置截断上限”的约定。</p>
+<h2 id="section-8">06 · 公共 Harness</h2>
+<p>〔保留〕精简 Contract 由系统自动加载。复杂示例和 Schema 通过 skill 按需提供。</p>
+<p>〔核实〕精简 Contract 的载体是 <code>rookSystemPrompt</code>，不需要新建注入通道。当前 V1 约定只有一句话，由 <code>rookViewEnabled</code> 控制，按构建生效。</p>
+<p>〔保留，待决策〕<code>contractVersion</code> 记在哪里，见 §14 第 3 项。</p>
+<h2 id="section-9">07 · 流式渲染与性能</h2>
+<h3 id="section-10">7.1 两阶段呈现 〔修订〕</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">阶段</th>
+<th scope="col">呈现</th>
+<th scope="col">组件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>流式（Run 运行中）</td>
+<td>文本按现有 stable 和 tail 增量显示</td>
+<td>已闭合的围栏显示占位。未闭合的围栏在 tail 中，也显示占位，不显示半截 JSON。</td>
+</tr>
+<tr>
+<td>结算（已保存的回答到达）</td>
+<td>已保存的回答替换流式回答</td>
+<td>完整原文解析一次。每个组件只校验一次，然后挂载；需要 <code>dataRef</code> 的组件异步解析。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>现状与改动：</p>
+<ul>
+<li>现状：<code>chat-markdown.tsx</code> 的 streaming 分支调用 <code>renderRookView</code>，流式阶段就会挂载已闭合的组件。改动：streaming 分支改为渲染占位。</li>
+<li>现状：tail 用 <code>&lt;div className=&quot;stream-tail&quot;&gt;</code> 显示原始文本。改动：tail 以 rook-view 围栏开头时显示占位。</li>
+</ul>
+<h3 id="section-11">7.2 单份规则 〔修订〕</h3>
+<p>用户的要求是最终渲染覆盖流式过程，不能保留两份。现有替换机制如下：</p>
+<ul>
+<li><code>web/run-output.tsx:333</code>：<code>hasResponse</code> 为真时，流式回答的 <code>article.streaming</code> 不再渲染，改由已保存的消息渲染。</li>
+<li>有 <code>coveredByResponse</code> 标记的文本也会被隐藏。</li>
+</ul>
+<p>需要堵住的缺口：</p>
+<ul>
+<li><code>run-output.tsx:336</code> 的模式是 <code>!stage &amp;&amp; running ? 'streaming' : 'complete'</code>。终态到达后 <code>running</code> 变为假，流式回答切换到 <code>complete</code> 模式。</li>
+<li>如果组件在 <code>complete</code> 模式下挂载，那么从终态到已保存回答到达之间，组件会在流式回答上挂载一次，被替换后又挂载一次。</li>
+</ul>
+<p>规则：流式回答只有在它是唯一一份时才渲染组件，也就是 Run 的终态是 <code>stopped</code>、<code>failed</code> 或 <code>interrupted</code>，并且没有已保存的回答。其他情况一律渲染占位。</p>
+<p>阶段性回答（<code>stage-answer</code>）是已结算的独立内容，不会被替换，因此可以挂载组件。这一点保持现状。</p>
+<h3 id="section-12">7.3 终态即时读取 〔修订〕</h3>
+<p>现状（根据代码推断，未实测）：</p>
+<ul>
+<li><code>web/main.tsx:777-795</code> 每 1000 ms 轮询一次 <code>/runs/:id</code>，读到终态后再调用 <code>readSessionHistory</code> 取已保存的回答。</li>
+<li>SSE 的 <code>terminal</code> 帧（<code>web/run-output.tsx:110</code>）不会触发这次读取。</li>
+<li>所以从终态到最终回答绘制，最长约 1 秒加一次历史请求。在这段时间里，组件只显示占位。</li>
+</ul>
+<p>改动：<code>terminal</code> 帧到达时立即执行一次现有的轮询函数，不新增接口。原方案要求“普通回答额外请求 0”。这次读取本来就会发生，只是提前了，所以请求数不变。</p>
+<h3 id="section-13">7.4 富组件状态机 〔修订〕</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">状态</th>
+<th scope="col">时机</th>
+<th scope="col">UI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Placeholder</td>
+<td>流式阶段</td>
+<td>组件类型，加“回答完成后显示”，并预留高度</td>
+</tr>
+<tr>
+<td>Resolving Reference</td>
+<td>结算后，仅限带 <code>dataRef</code> 的组件</td>
+<td>局部加载，不阻塞正文</td>
+</tr>
+<tr>
+<td>Ready</td>
+<td>结算后校验通过</td>
+<td>挂载真实组件</td>
+</tr>
+<tr>
+<td>Fallback</td>
+<td>校验失败、引用失败或超出预算</td>
+<td>可读文本，加原始声明入口</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>〔保留〕Stop、重试和最终替换会让旧 revision 的请求失效，防止迟到的结果覆盖新回答。</p>
+<h3 id="section-14">7.5 工程措施</h3>
+<p>〔保留〕不增加串行模型调用，Prompt 前缀保持稳定，沿用现有事件传输，图表 lazy import，相同的 <code>dataRef</code> 合并请求，Share 输出静态 HTML/SVG。</p>
+<p>〔修订〕两行改动：</p>
+<ul>
+<li>“稳定组件不因无关 token 重新渲染”：流式阶段不挂载组件，所以这一项自然满足。</li>
+<li>“结算时内容相同则复用稳定组件”：最终回答用 complete 模式渲染一次。要求是结算时的长任务不超过 50 ms，不要求跨阶段复用 DOM。</li>
+</ul>
+<p>〔核实〕现状备注：<code>markdownRenderModel</code> 遇到第一行非普通段落后，剩余内容合并为一个 block，每次增量都整段重新解析。这是现有行为，不是 V2 带来的回归。V2 的占位必须足够轻，保证流式阶段与基线相比不回归。</p>
+<h3 id="section-15">7.6 性能预算与上线门槛 〔核实 + 修订〕</h3>
+<p>〔核实〕仓库记录的本地回放基线（<code>CHAT_UI_BASELINE.md</code> §8.3，Chrome 149，1440×850，各 20 次，192 段、21,120 字节）：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">指标</th>
+<th style="text-align:right" scope="col">基线 <code>74245ee</code></th>
+<th style="text-align:right" scope="col">优化后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>工具开始至绘制 P95</td>
+<td style="text-align:right" class="num">16.9 ms</td>
+<td style="text-align:right" class="num">33.7 ms</td>
+</tr>
+<tr>
+<td><code>commentary</code> 至绘制 P95</td>
+<td style="text-align:right">—</td>
+<td style="text-align:right" class="num">33.5 ms</td>
+</tr>
+<tr>
+<td>长回答累计 UI 时间 P95</td>
+<td style="text-align:right" class="num">911.5 ms</td>
+<td style="text-align:right" class="num">357.7 ms</td>
+</tr>
+<tr>
+<td>终态 DOM 更新所在任务 P95</td>
+<td style="text-align:right" class="num">25.1 ms</td>
+<td style="text-align:right" class="num">3.9 ms</td>
+</tr>
+<tr>
+<td>超过 50 ms 的主线程任务</td>
+<td style="text-align:right" class="num">0</td>
+<td style="text-align:right" class="num">0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>原方案引用的 365.7 ms 和 892.1 ms 与仓库记录不一致，本版以仓库为准。440 ms 的门槛由 T0 按复测值重新计算。</p>
+<p>〔修订〕V2 的门槛：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">指标</th>
+<th scope="col">门槛</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>新增串行 LLM 调用</td>
+<td>0</td>
+</tr>
+<tr>
+<td>普通回答额外请求</td>
+<td>0</td>
+</tr>
+<tr>
+<td>纯文本回放：累计 UI 时间 P95</td>
+<td>不劣于同环境复测的 <code>main</code></td>
+</tr>
+<tr>
+<td>富回答回放·流式阶段：累计 UI 时间 P95</td>
+<td>不劣于同一输入在 <code>main</code> 上的结果</td>
+</tr>
+<tr>
+<td>工具事件至绘制 P95</td>
+<td>≤ 50 ms</td>
+</tr>
+<tr>
+<td>结算至最终回答绘制·UI 段 P95（回答到达至绘制，替代原“完整小型组件至绘制”）</td>
+<td>≤ 100 ms</td>
+</tr>
+<tr>
+<td>结算至最终回答绘制·网络段 P95（terminal 帧至回答到达）</td>
+<td>单独记录，T0 复测后定门槛</td>
+</tr>
+<tr>
+<td>结算渲染所在任务中超过 50 ms 的次数</td>
+<td>0</td>
+</tr>
+<tr>
+<td>生命周期内同一组件的 DOM 实例数</td>
+<td>≤ 1</td>
+</tr>
+<tr>
+<td>额外首屏 JS（gzip）</td>
+<td>≤ 30 KiB</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-16">08 · 数据引用、持久化与 Share</h2>
+<p>〔保留〕<code>dataRef</code> 的设计不变：先登记，再向模型返回 ID，引用带版本、Session/Run 归属、权限和摘要。先接入监控查询和配置查询。</p>
+<p>〔核实〕仓库中目前没有 <code>dataRef</code> 的登记或解析代码，T4 需要新建。按 §7 的设计，引用只在结算后异步解析，不进入普通回答和流式的路径。</p>
+<p>〔核实〕Share 的现状（<code>src/chat/shares.ts</code>）：</p>
+<ul>
+<li>HTML 上限是 4 MiB（<code>:23</code>）。</li>
+<li>SVG 和表格使 Share 超限时，用原 Markdown 代码块保留数据。原格式仍然超限时，返回 <code>413 share_too_large</code>。</li>
+<li>Share 保存创建时的 HTML 快照。</li>
+</ul>
+<p>V2 沿用这套规则，<code>dataRef</code> 的数据在创建 Share 时冻结进快照。</p>
+<h2 id="section-17">09 · 前端选型</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">模块</th>
+<th scope="col">原方案</th>
+<th scope="col">本版</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Markdown</td>
+<td>复用 ChatMarkdown</td>
+<td>〔核实〕<code>react-markdown</code> + <code>remark-gfm</code>，设置了 <code>skipHtml</code></td>
+</tr>
+<tr>
+<td>Schema</td>
+<td>现有库，缺失时用 Zod</td>
+<td>〔核实〕已有 <code>zod</code></td>
+</tr>
+<tr>
+<td>图表</td>
+<td>先评估已有依赖，Recharts 候选</td>
+<td>〔核实〕已有手写 SVG <code>ChartView</code>，零依赖，Chat 和 Share 共用。先扩展它，图表类型超出 SVG 的合理范围时再评估库。</td>
+</tr>
+<tr>
+<td>架构图</td>
+<td>SVG / Mermaid</td>
+<td>〔核实〕Mermaid 已在 iframe 中渲染</td>
+</tr>
+<tr>
+<td>虚拟化</td>
+<td>现有实现优先</td>
+<td>〔核实〕<code>web/</code> 中没有虚拟化实现，需要时引入</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-18">10 · 实施 Taskbook</h2>
+<p>〔保留〕T0–T7 的划分和依赖顺序不变。</p>
+<p>〔核实〕本次评审已经完成的 T0 内容：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">T0 交付物</th>
+<th scope="col">状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 能力差异矩阵</td>
+<td>已完成初稿（§03）。citation、artifact、image 三项待确认数据来源。</td>
+</tr>
+<tr>
+<td>2 三 Runtime 接入契约</td>
+<td>版本、事件语义和注入点已核实（§04）</td>
+</tr>
+<tr>
+<td>3 V2 协议</td>
+<td>分派方式已确定（§05）。字段级 Schema 待定。</td>
+</tr>
+<tr>
+<td>4 代码变更清单</td>
+<td>见下表</td>
+</tr>
+<tr>
+<td>5 性能基线</td>
+<td>未完成。需要复测 <code>main</code>，并新建富回答回放样本。</td>
+</tr>
+<tr>
+<td>6 修订 Taskbook</td>
+<td>本文</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>〔修订〕代码落点（替换原方案的示意目录）：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">文件</th>
+<th scope="col">改动</th>
+<th scope="col">Task</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/chat/rook-view.tsx</code></td>
+<td>按 <code>v</code> 分派，添加 V2 注册表、zod Schema 和组件</td>
+<td>T1、T2</td>
+</tr>
+<tr>
+<td><code>web/chat-markdown.tsx</code></td>
+<td>流式分支改为渲染占位，tail 中的 rook-view 也显示占位</td>
+<td>T1</td>
+</tr>
+<tr>
+<td><code>web/run-output.tsx</code></td>
+<td>单份规则：流式回答只在唯一一份时渲染组件</td>
+<td>T1</td>
+</tr>
+<tr>
+<td><code>web/main.tsx</code></td>
+<td><code>terminal</code> 帧触发即时读取</td>
+<td>T1</td>
+</tr>
+<tr>
+<td><code>web/style.css</code></td>
+<td>占位、组件样式和深浅主题</td>
+<td>T2</td>
+</tr>
+<tr>
+<td><code>src/chat/project-context.ts</code></td>
+<td><code>rookSystemPrompt</code> 加入 V2 精简约定</td>
+<td>T3</td>
+</tr>
+<tr>
+<td><code>skills/</code>（新增 rich-answer skill）</td>
+<td>详细 Schema 和示例，按需加载</td>
+<td>T3</td>
+</tr>
+<tr>
+<td><code>dataRef</code> 登记、读取和权限（新增）</td>
+<td>落点在 T4 前确定</td>
+<td>T4</td>
+</tr>
+<tr>
+<td><code>src/chat/shares.ts</code></td>
+<td>冻结 <code>dataRef</code> 数据</td>
+<td>T5</td>
+</tr>
+<tr>
+<td><code>scripts/benchmark-chat-presentation.py</code> 和回放夹具</td>
+<td>新增富回答样本，加单份与结算指标</td>
+<td>T0、T6</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>以下模块不修改：<code>web/run-events.ts</code> 的事件协议、<code>src/chat/events.ts</code>，以及三个 Runtime 的 adapter。</p>
+<h2 id="section-19">11 · 验收设计</h2>
+<p>〔保留〕三 Runtime × 8 场景的矩阵、72 次 V2 样本，以及产品质量指标。</p>
+<p>〔修订〕性能及恢复验收增加以下内容：</p>
+<ul>
+<li>回放样本在原有 192 段纯文本之外，新增富回答样本。富回答样本是含 5 个以上组件的长回答，组件包括 metric、chart、table 和 timeline。现有脚本断言 192 个 <code>&lt;p&gt;</code>（<code>:224</code>），需要为新样本增加断言。</li>
+<li>单份检查：从流式到结算再到刷新，每一帧统计同一组件的 DOM 实例数，要求不超过 1。</li>
+<li>结算时延：分别记录 terminal 帧至回答到达、回答到达至绘制两段的耗时。</li>
+<li>终态分支：<code>succeeded</code>、<code>stopped</code>、<code>failed</code>、<code>interrupted</code> 四种终态，都只保留一份回答，组件挂载一次。</li>
+<li>布局跳动：读者向上滚动后，结算时的阅读位置不变。</li>
+</ul>
+<h2 id="section-20">12 · 后续交互扩展</h2>
+<p>〔保留〕原方案不变。</p>
+<h2 id="section-21">13 · 开发执行 Prompt</h2>
+<p>〔修订〕在原 Prompt 的基础上加入以下约束：</p>
+<ul>
+<li>流式阶段不挂载富组件，只显示文本和占位。结算后，已保存的回答一次性渲染组件，并替换流式回答。同一组件在 DOM 中始终只有一份。</li>
+<li><code>terminal</code> 帧到达时，立即读取已保存的回答。</li>
+<li>V2 在 <code>src/chat/rook-view.tsx</code> 中按 <code>v</code> 分派。不新建平行的渲染目录。</li>
+<li>Contract 写在 <code>rookSystemPrompt</code> 中，三个 Runtime 共用。</li>
+</ul>
+<h2 id="section-22">14 · 待决策与风险（新增）</h2>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">#</th>
+<th scope="col">问题</th>
+<th scope="col">影响</th>
+<th scope="col">关闭方式</th>
+<th scope="col">R2 结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>terminal 帧至回答到达的实际耗时</td>
+<td>占位停留的时间，即体感</td>
+<td>T0 实测</td>
+<td>已改为 terminal 帧立即读取。本地回放 terminal 至组件绘制 P95 108.0 ms（基线 1,006.3 ms）。线上含网络往返，未实测。</td>
+</tr>
+<tr>
+<td>2</td>
+<td>结算时一次挂载多个图表，是否产生超过 50 ms 的任务</td>
+<td>门槛</td>
+<td>T0 用富回答样本实测；超标就延迟挂载视口外的组件</td>
+<td>实测超标：单个任务约 65 ms。改为在 <code>startTransition</code> 中提交，分片渲染，20 轮合计 0 次；同一次提交仍原子替换，单份规则不变。没有采用延迟挂载。</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>contractVersion</code> 记在 Run 元数据，还是沿用按构建的常量</td>
+<td>恢复时约定是否稳定</td>
+<td>用户决定</td>
+<td>暂沿用按构建的常量 <code>rookViewEnabled</code>，未改 Run 元数据，仍待用户决定。</td>
+</tr>
+<tr>
+<td>4</td>
+<td>citation 和 artifact 的数据来源</td>
+<td>§03 中三项组件的范围</td>
+<td>T0 确认</td>
+<td>组件已实现，数据由模型在声明中给出；附件链接只接受本会话附件路径。知识库来源未接入。</td>
+</tr>
+<tr>
+<td>5</td>
+<td>带图回答在结算前只能看到占位</td>
+<td>等待体感</td>
+<td>占位写明组件类型；由第 1 项缩短等待</td>
+<td>已实现：闭合与未闭合的围栏都显示「X将在回答完成后显示」，不露出半截 JSON。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-23">15 · 实施偏差（2026-12-03）</h2>
+<p>以下各项与 R1 不同，按实现为准：</p>
+<ul>
+<li>校验用 <code>zod/mini</code>，不手写校验器。</li>
+<li>没有单独的 skill：<code>richAnswerContract</code> 在 <code>rookSystemPrompt</code> 中给出完整的紧凑 schema，三个 Runtime 共用。</li>
+<li><code>dataRef</code> 只存 BOSS（分享所用的 bucket，按 owner 目录），不改 RDS。</li>
+<li><code>data_register</code> 只走已有的 Chat 工具通道（带定时任务工具的 Chat Run）；<code>path</code> 仅限 Runtime 工作目录。</li>
+<li>列名接受任意非空、不含控制字符的名字，不限列数。</li>
+<li>外部 https 图片受 Chat CSP 限制，显示为链接；附件图片正常显示。</li>
+<li>结算提交放进 <code>startTransition</code>，否则单个任务约 65 ms。折线超过 40 点不画逐点标记。</li>
+<li>第 14 节第 3 项（<code>contractVersion</code> 的位置）仍按构建常量处理，未改 Run 元数据。</li>
+<li>未验收：真实 Provider 的模型输出矩阵、Multica 部署、citation 与知识库的数据来源。</li>
+<li>新增显示上限（不涉及模型输入、输出和原生 context）：单条回答最多展开 32 个组件，其余围栏保持代码块；Share 快照的大表只列前 1000 行并附说明。v1 的 16 KiB 围栏上限只对 v1 生效。</li>
+<li>组件样式放在 <code>src/chat/rook-view.css</code>。Chat 的 CSP 为 <code>style-src 'self'</code>，不能注入内联 <code>&lt;style&gt;</code>。</li>
+</ul>
+<h2 id="section-24">16 · 实施结果（R2 新增）</h2>
+<h3 id="section-25">16.1 代码落点</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">文件</th>
+<th scope="col">内容</th>
+<th scope="col">Task</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/chat/rook-view-v2.tsx</code>（新）</td>
+<td>V2 的 zod Schema、十类组件、占位、<code>dataRef</code> 读取与降级</td>
+<td>T1、T2</td>
+</tr>
+<tr>
+<td><code>src/chat/rook-view.tsx</code></td>
+<td>按 <code>v</code> 分派；流式占位（闭合与未闭合围栏）；32 个组件上限</td>
+<td>T1</td>
+</tr>
+<tr>
+<td><code>src/chat/rook-view.css</code>（新）</td>
+<td>组件样式，Chat 与 Share 共用，含深色主题</td>
+<td>T2</td>
+</tr>
+<tr>
+<td><code>web/chat-markdown.tsx</code></td>
+<td>流式与待替换阶段只渲染占位</td>
+<td>T1</td>
+</tr>
+<tr>
+<td><code>web/run-output.tsx</code></td>
+<td>单份规则：只有确定不会被替换时，流式正文才挂载组件</td>
+<td>T1</td>
+</tr>
+<tr>
+<td><code>web/main.tsx</code></td>
+<td>terminal 帧唤醒轮询；终态与已保存回答在一次 transition 中提交</td>
+<td>T1</td>
+</tr>
+<tr>
+<td><code>src/chat/project-context.ts</code></td>
+<td><code>richAnswerContract</code> 写入 <code>rookSystemPrompt</code>，三 Runtime 共用</td>
+<td>T3</td>
+</tr>
+<tr>
+<td><code>src/chat/schedule-tools.ts</code>、<code>src/runtime/schedule-mcp.ts</code>、<code>src/chat/pi-sdk-runtime.ts</code>、<code>src/chat/isolated.ts</code></td>
+<td><code>data_register</code> 接入已有 Chat 工具通道</td>
+<td>T4</td>
+</tr>
+<tr>
+<td><code>src/chat/data-file.ts</code>（新）</td>
+<td>Worker 以用户身份读取工作目录内的 CSV/JSON</td>
+<td>T4</td>
+</tr>
+<tr>
+<td><code>src/chat/data-refs.ts</code>（新）</td>
+<td>按 owner 存入 BOSS；同一工具调用幂等；读取校验 owner</td>
+<td>T4</td>
+</tr>
+<tr>
+<td><code>src/chat/api.ts</code>、<code>src/server.ts</code></td>
+<td><code>GET /api/chat/data/:id</code>；装配 <code>ChatDataRefs</code></td>
+<td>T4</td>
+</tr>
+<tr>
+<td><code>src/chat/shares.ts</code></td>
+<td>创建 Share 时冻结引用的数据；存储不可用返回 503</td>
+<td>T5</td>
+</tr>
+<tr>
+<td><code>scripts/benchmark-chat-presentation.py</code></td>
+<td><code>--rich</code> 富回答回放：流式、结算、长任务、实例峰值、样式生效</td>
+<td>T0、T6</td>
+</tr>
+<tr>
+<td><code>tests/rook-view-v2.test.ts</code>、<code>tests/rook-data-refs.test.ts</code>（新）</td>
+<td>组件、单份规则、占位、降级、<code>dataRef</code>、文件读取、工具通道</td>
+<td>T6</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="section-26">16.2 呈现流程</h3>
+<figure class="code-block"><figcaption class="code-header"><span>text</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>流式：文本 + 组件类型占位（闭合与未闭合的围栏）
+terminal 帧 → 立即读取 Run 与已保存的回答 → 同一次提交替换流式正文 → 组件挂载一次
+terminal 帧且没有已保存的回答（例如失败）→ 流式正文成为唯一副本 → 组件挂载一次
+</code></pre></figure>
+<h3 id="section-27">16.3 代码审核</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">轮次</th>
+<th scope="col">发现</th>
+<th scope="col">处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一轮</td>
+<td>1 blocker：内联 <code>&lt;style&gt;</code> 被 CSP 拦截，Chat 组件无样式。5 should-fix：列名只收 ASCII、CSV 把 <code>007</code> 和超长 ID 转成数字、大 <code>dataRef</code> 全量进 DOM、Share 冻结吞掉存储错误、三 Runtime 读文件的根目录不一致。3 nit：外部图片被 CSP 拦截、数据缓存无上限、CSV 公式注入。</td>
+<td>全部修复并补测试</td>
+</tr>
+<tr>
+<td>第二轮</td>
+<td>2 should-fix：表头未做公式防护；Share 中超大表在大小检查前全量渲染。nit：v1 的 16 KiB 围栏上限挡住了合法的 300 行 V2 图表。</td>
+<td>全部修复并补测试</td>
+</tr>
+<tr>
+<td>第三轮</td>
+<td>PASS</td>
+<td>遗留 nit：17 位以上有效数字的小数转换丢精度；<code>DataView</code> 不随 <code>dataRef</code> 变化重置；MCP 重连后同一请求 ID 登记不同数据返回 <code>data_conflict</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="section-28">16.4 性能实测</h3>
+<p>环境：Chrome <code>149.0.7827.155</code>，1440×850，与基线 <code>fe45b43</code> 的生产构建交替回放各 20 次。富回答样本为 18,331 字节，含 metric、120 点三系列折线、60 行表格、时间线和双列 layout（共 7 个组件），64 个 SSE 包每 16 ms 一包。本地回放没有网络往返，terminal 至绘制即为 §7.6 的 UI 段。</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">§7.6 门槛</th>
+<th style="text-align:right" scope="col">基线 <code>fe45b43</code></th>
+<th style="text-align:right" scope="col">本分支</th>
+<th scope="col">结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>纯文本回放：累计 UI 时间 P95 不劣于 <code>main</code>（≤ 1.10 倍）</td>
+<td style="text-align:right" class="num">350.4 ms</td>
+<td style="text-align:right" class="num">360.1 ms</td>
+<td>通过（1.027 倍）</td>
+</tr>
+<tr>
+<td>富回答流式阶段：累计 UI 时间 P95 不劣于 <code>main</code></td>
+<td style="text-align:right" class="num">400.3 ms</td>
+<td style="text-align:right" class="num">247.2 ms</td>
+<td>通过（0.618 倍）</td>
+</tr>
+<tr>
+<td>工具事件至绘制 P95 ≤ 50 ms</td>
+<td style="text-align:right" class="num">33.6 ms</td>
+<td style="text-align:right" class="num">33.6 ms</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>结算至最终回答绘制·UI 段 P95 ≤ 100 ms</td>
+<td style="text-align:right">73.4 ms（代码块）</td>
+<td style="text-align:right" class="num">99.8 ms</td>
+<td>通过，贴近门槛</td>
+</tr>
+<tr>
+<td>结算渲染中超过 50 ms 的任务</td>
+<td style="text-align:right" class="num">0</td>
+<td style="text-align:right" class="num">0</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>同一组件的 DOM 实例数 ≤ 1</td>
+<td style="text-align:right">—</td>
+<td style="text-align:right">峰值等于声明数</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>额外首屏 JS（gzip）≤ 30 KiB</td>
+<td style="text-align:right" class="num">324,709 B</td>
+<td style="text-align:right" class="num">337,956 B</td>
+<td>通过（+13.2 KB）</td>
+</tr>
+<tr>
+<td>新增串行 LLM 调用、普通回答额外请求</td>
+<td style="text-align:right">—</td>
+<td style="text-align:right" class="num">0</td>
+<td>通过</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>结算 UI 时间中位数 89.3 ms，范围 87.2–101.1 ms。其中约 25 ms 是处理最后一个 SSE 包，基线也有这部分。terminal 至组件绘制的总时长 P95 为 108.0 ms，基线要等下一次 1 秒轮询，为 1,006.3 ms。</p>
+<p>两项措施把结算压到门槛内：结算提交放进 <code>startTransition</code>（不分片时单个任务约 65 ms）；折线和面积图超过 40 个点时不画逐点标记（120 点三系列原本要创建 360 个带 title 的 circle）。</p>
+<p>复跑：<code>python scripts/benchmark-chat-presentation.py &lt;基线 dist/web&gt; dist/web &lt;证据目录&gt; --rich</code>。</p>
+<h3 id="section-29">16.5 剩余工作</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">项</th>
+<th scope="col">状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>提交、推送分支并开 MR</td>
+<td>待用户确认</td>
+</tr>
+<tr>
+<td>真实 Provider 的 3 Runtime × 8 场景、72 样本矩阵</td>
+<td>未验收</td>
+</tr>
+<tr>
+<td>三 Runtime 端到端调用 <code>data_register</code></td>
+<td>未验收（单元与通道测试已通过）</td>
+</tr>
+<tr>
+<td>Multica 部署与回测</td>
+<td>未开始</td>
+</tr>
+<tr>
+<td><code>contractVersion</code> 的位置（§14 第 3 项）</td>
+<td>待用户决定</td>
+</tr>
+<tr>
+<td>citation 接入知识库来源</td>
+<td>未开始</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+</main>
+<script data-to-pages-report-script="copy-code-v1">/* Optional enhancement; the code itself is already static and readable. */
+(()=>{"use strict";
+for(const pre of document.querySelectorAll(".report pre")){
+ const code=pre.querySelector(":scope > code");if(!code)continue;
+ let figure=pre.closest(".code-block");
+ if(!figure){figure=document.createElement("figure");figure.className="code-block";pre.before(figure);figure.append(pre);}
+ let header=figure.querySelector(".code-header");
+ if(!header){header=document.createElement("figcaption");header.className="code-header";
+  const label=document.createElement("span");label.textContent=(code.className.match(/(?:^|\s)language-([^\s]+)/)||[])[1]||"code";header.append(label);figure.prepend(header);}
+ let button=header.querySelector(".code-copy");
+ if(!button){button=document.createElement("button");button.type="button";button.className="code-copy";button.textContent="复制";header.append(button);}
+ let status=header.querySelector(".code-copy-status");
+ if(!status){status=document.createElement("span");status.className="code-copy-status";status.setAttribute("role","status");header.append(status);}
+ button.hidden=false;
+ button.addEventListener("click",async()=>{
+  const value=code.textContent;try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(value);status.textContent="已复制";}
+  catch{const range=document.createRange();range.selectNodeContents(code);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);status.textContent="已选中，请复制";}
+ });
+}
+})();
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
