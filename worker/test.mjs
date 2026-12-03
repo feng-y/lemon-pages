@@ -158,7 +158,7 @@ test("revocation and expiry affect all resources, independent links remain valid
   assert.match(currentBody,/到期 [\d-]+ [\d:]+ 北京时间/);
   const legacyBody=currentBody.replace(beijingTime(record.expiresAt)+" 北京时间",new Date(record.expiresAt).toISOString());
   assert.notEqual(legacyBody,currentBody);
-  const legacy={...record,id:"e".repeat(32),renderVersion:2,files:{...record.files,"index.html":{
+  const legacy={...record,id:"0123456789abcdef".repeat(2),renderVersion:2,files:{...record.files,"index.html":{
     ...record.files["index.html"],sha256:createHash("sha256").update(legacyBody).digest("hex"),bytes:Buffer.byteLength(legacyBody)}}};
   await stub.insert(legacy);
   const legacyResponse=await request(makeLink(legacy.id));
