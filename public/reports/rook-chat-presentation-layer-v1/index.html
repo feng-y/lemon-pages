@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Chat 会话呈现层 · 可执行实施方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+/* Chat UI mockups only; report uses canonical to-pages layout. */
+.demo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}.chat-demo{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:15px;overflow:hidden;font-size:14px;line-height:1.6}.chat-demo.full{grid-column:1/-1}.chat-demo .demo-top{display:flex;justify-content:space-between;gap:10px;padding-bottom:10px;margin-bottom:14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}.chat-demo .user-bubble{max-width:86%;width:fit-content;margin:0 0 18px auto;padding:9px 12px;background:var(--code-bg);border-radius:14px 14px 4px 14px}.chat-demo .assistant{margin:0 0 12px}.chat-demo .activity{display:flex;gap:8px;align-items:baseline;margin:7px 0;color:var(--muted);font-size:13px}.chat-demo .activity .dot{width:9px;height:9px;border:1.5px solid var(--accent);border-radius:50%;flex:none}.chat-demo .activity .done{color:var(--ok);font-weight:bold;flex:none}.chat-demo details{font-size:13px;padding:8px 0;margin:10px 0}.chat-demo details summary{font-weight:500;color:var(--muted)}.chat-demo .composer{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:18px;display:flex;gap:8px;align-items:center;justify-content:space-between;color:var(--muted);font-size:12px}.chat-demo .stop{display:inline-flex;align-items:center;justify-content:center;background:var(--accent);color:var(--surface);width:26px;height:26px;border-radius:50%;font-weight:bold;flex:none}.chat-demo h4{font-size:14px;margin:12px 0 5px}.chat-demo table{font-size:13px;margin:6px 0}.chat-demo table :is(th,td){padding:6px 4px}.chat-demo .caption{font-size:12px;color:var(--muted)}.chat-demo .source{font-size:12px;color:var(--accent)}.chat-demo .small-actions{margin-top:12px;font-size:12px;color:var(--muted);word-spacing:6px}.chat-demo .stat{font-size:20px;font-weight:650;line-height:1.3}.flow-strip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0;font-size:13px}.flow-strip b{border:1px solid var(--line);padding:7px 9px;border-radius:5px;background:var(--surface);font-weight:550}.flow-strip .arrow{color:var(--muted)}.report .task-list dd{overflow-wrap:anywhere}.report .task-list h3{font-size:17px}.report .mock-label{font-size:12px;color:var(--muted);letter-spacing:.025em}.report .decision{border-left:2px solid var(--accent);padding-left:12px}.report .evidence-list a{overflow-wrap:anywhere}.report .table-wrap.scroll{scrollbar-width:thin}.report svg.engineering text{font-family:var(--sans)}.report pre code{white-space:pre;word-break:normal}.report .status-line{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.report .status-line span{font-size:12px;border:1px solid var(--line);padding:3px 8px;border-radius:4px;color:var(--muted)}@media(max-width:640px){.demo-grid{grid-template-columns:1fr}.chat-demo.full{grid-column:auto}.chat-demo{padding:12px}.report .task-list dl{grid-template-columns:66px minmax(0,1fr);gap:5px 8px}}@media print{.chat-demo{break-inside:avoid}.report .report-toc{position:static;width:auto}.demo-grid{grid-template-columns:1fr}}
+
+</style>
+</head>
+<body>
+<main class="report">
+
+<header>
+<p class="subtitle">ROOK / CHAT PRESENTATION · DESIGN V1</p>
+<h1>Rook Chat 会话呈现层 · 可执行实施方案</h1>
+<p class="subtitle">2026-12-03 · 面向实现者的设计基线 · Pi / Claude Code / Codex</p>
+<div class="status-line"><span>设计：可实施</span><span>生产代码：未改动</span><span>UI 样本：合成数据</span></div>
+</header>
+<nav class="report-toc" aria-label="本文目录"><div class="muted">本文目录</div><ul><li><a href="#baseline">现状与目标</a></li><li><a href="#ux">产品交互</a></li><li><a href="#architecture">架构与责任</a></li><li><a href="#runtime">Runtime 适配</a></li><li><a href="#contract">事件与恢复</a></li><li><a href="#rich">富回答协议</a></li><li><a href="#build">实施 Taskbook</a></li><li><a href="#accept">验收与发布</a></li><li><a href="#sources">证据与边界</a></li></ul></nav>
+<div class="summary">
+<p><strong>结论：不重建 Chat 或 Runtime。在现有 RunEvent、持久化与 ChatMarkdown 上增强消息语义和呈现能力。</strong>让用户在执行期间看见真实的工作进展，在确定事实出现时立即阅读阶段性回答，结束时以已有最终消息为权威；富组件由同一套 Markdown 渲染契约提供，适配三种 Runtime。</p>
+<p>首个交付先做到“进展可理解、正文不丢失、重连不重复”。指标卡、图表、来源和产物随后以受控组件落地，不新增进展总结模型调用，不新增独立服务、不改变普通 Chat 的 Runtime 路由。</p>
+</div>
+<section id="baseline"><h2>01 · 现状、目标和差距</h2>
+<p>截图表现为：一次配置查询已运行 49 秒、33 个执行步骤，但用户只能看到通用思考状态。此前回答已提供候选范围，后续查询的事实仍未返回。问题不是工具没有执行，而是用户可见的工作语义不足。</p>
+<div class="table-wrap scroll" style="--table-min-width:600px"><table><thead><tr><th scope="col">既有能力（有记录）</th><th scope="col">本轮复用</th><th scope="col">本轮新增</th></tr></thead><tbody><tr><th scope="row">最终输出重渲染（MR !300）</th><td><code>presentStreaming</code>、<code>ChatMarkdown</code>、服务端最终 assistant 消息优先；无最终消息时保留累积正文。</td><td>按消息语义呈现，不重写最终渲染；补完整性与阶段性文本去重。</td></tr><tr><th scope="row">原生工具事件</th><td><code>tool_started</code> / <code>tool_completed</code>、<code>callId</code>、<code>detail</code>、<code>durationMs</code>、<code>failed</code>；摘要已有脱敏及截断；串行落库。</td><td>通用进展条与少量经过登记的业务工具展示名称。</td></tr><tr><th scope="row">三 Runtime 常驻与会话恢复</th><td>沿用 Session / Run、已有队列、插话、Stop、恢复、权限与持久化。</td><td>页面重连时重放同一呈现状态，不能重新发起执行。</td></tr><tr><th scope="row">现有内容渲染</th><td>任务页、Chat、分享/导出已有渲染与交付链路，先查实际复用点。</td><td>可选富组件及确定性回退；同一正文和组件版本跨视图一致。</td></tr></tbody></table></div>
+<p class="muted">证据：[R1–R4] 为已归档的实现/验收记录，不等于本次读取了 Rook 当前 main 或线上运行环境。实际安装版本、字段与路由由 T0 固定；本方案不覆盖已存在的实现。</p>
+<h3>范围和非目标</h3>
+<p>范围：普通 Chat 的 assistant 文本、进展、工具、Run 状态、消息操作及 Share/Export 正文。保持现有 16px 消息正文、可展开执行过程和输入框行为。暂不建设通用 UI DSL、任意 JavaScript、任务编排器、第二个 Agent、跨会话记忆或新的项目管理能力。</p>
+</section>
+<section id="ux"><h2>02 · 用户体验：执行过程与回答共存</h2>
+<p>以下使用同一个合成配置查询。A、B、C 为演示部署，数值仅用于验证设计，不代表实际生产配置。所有阶段按同一 Run 的事件发生顺序呈现；阶段性结果不是进度百分比。</p>
+<div class="demo-grid">
+<div class="chat-demo">
+<div class="demo-top"><span>01 / 执行中</span><span>Pi · 49 s</span></div>
+<div class="user-bubble">查询广告精排部署配置</div>
+<p class="assistant">我先确认涉及的部署，再读取配置并比较差异。</p>
+<div class="activity"><span class="done">✓</span><span>已查询部署清单</span></div>
+<div class="activity"><span class="dot"></span><span>正在读取部署配置 · 2 个工具执行中</span></div>
+<details><summary>执行过程 · 33 步</summary><p><strong>配置读取</strong> · 运行中<br>部署清单 · 已完成<br>工具摘要与真实耗时沿用原有展示。</p></details>
+<div class="composer"><span>运行中，可追加指令</span><span class="stop" aria-label="停止示意">■</span></div>
+</div>
+<div class="chat-demo">
+<div class="demo-top"><span>02 / 阶段性回答</span><span>Codex · 56 s</span></div>
+<div class="user-bubble">查询广告精排部署配置</div>
+<p class="assistant"><strong>已确认三套候选部署。</strong> 其中 A 是主部署，B、C 是另外两种部署类型；具体配置还在查询。</p>
+<table><thead><tr><th>部署</th><th>类型</th></tr></thead><tbody><tr><td>A</td><td>主部署</td></tr><tr><td>B</td><td>扩展部署</td></tr><tr><td>C</td><td>弹性部署</td></tr></tbody></table>
+<div class="activity"><span class="dot"></span><span>继续读取配置与核对差异</span></div>
+<details><summary>执行过程 · 35 步</summary><p>先展示已确认的正文；仍在运行的工具显示真实状态。未取得数据不显示为 0。</p></details>
+<div class="composer"><span>补充问题或上下文</span><span class="stop" aria-label="停止示意">■</span></div>
+</div>
+<div class="chat-demo full">
+<div class="demo-top"><span>03 / 完成态（合成数据）</span><span>Claude Code · 已完成</span></div>
+<div class="user-bubble">查询广告精排部署配置</div>
+<p><strong>三套部署的 CPU 与内存配置不同。</strong> B 的 CPU 配置高于 A；C 的资源配置较小。配置的具体含义与生效时间以来源快照为准。</p>
+<h4>部署配置对比</h4>
+<div class="table-wrap scroll" style="--table-min-width:420px"><table><thead><tr><th>配置项</th><th>A</th><th>B</th><th>C</th></tr></thead><tbody><tr><th>CPU（core）</th><td>32</td><td>64</td><td>16</td></tr><tr><th>内存（GiB）</th><td>96</td><td>128</td><td>64</td></tr><tr><th>实例数</th><td>8</td><td>4</td><td>动态</td></tr><tr><th>启动参数</th><td colspan="3">具体参数未提供，需查看对应配置记录</td></tr></tbody></table></div>
+<p class="source">证据：合成配置快照 A / B / C · 不是生产事实</p>
+<details><summary>执行过程 · 已完成</summary><p>部署清单 · 完成<br>部署配置 · 完成<br>结果对比 · 完成</p></details>
+<div class="small-actions">复制 · 赞 · 反馈 · 分享 · 更多</div>
+<div class="composer"><span>发送消息</span><span class="stop" aria-label="发送示意">↑</span></div>
+</div>
+</div>
+<p class="muted">静态高保真布局示意，执行详情可展开；没有模拟真实 Runtime 或调用生产工具。阶段性结论只在 Runtime 的明确可见文本支持时出现，不从工具数量推导。</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">元素</th><th scope="col">默认规则</th></tr></thead><tbody><tr><th scope="row">运行进展</th><td>当前活动优先；已有显式 commentary 可见；同类工具并发时按白名单动作聚合，显示真实执行数量。不展示伪造的任务步骤或推理内容。</td></tr><tr><th scope="row">回答正文</th><td>partial/final/unknown 的可见 assistant 文本保留事件顺序。新工具活动紧随阶段回答；不把整段文字塞入思考区。</td></tr><tr><th scope="row">执行详情</th><td>仍可展开原始工具摘要、状态、耗时、失败和已有证据。运行结束折叠默认态；有失败或未知时在正文附近显示简短事实。</td></tr><tr><th scope="row">输入框</th><td>保留现有插话/排队契约；根据后端确认区分已送达、排队、发送失败。Stop 请求后显示停止中，收到真实终态后再显示停止。</td></tr><tr><th scope="row">阅读布局</th><td>普通正文沿用现有宽度与字号；宽表/代码局部横向滚动；执行时间和 token 用量移至既有详情/更多。桌面 hover/focus 暴露操作，移动端可触达。</td></tr><tr><th scope="row">滚动</th><td>仅在用户贴近底部时自动跟随；向上查看历史时保留阅读位置并出现“有新内容 / 回到底部”；结束态重渲染不抢焦点。</td></tr></tbody></table></div>
+</section>
+<section id="architecture"><h2>03 · 架构：一份事件事实，三个呈现视图</h2>
+<figure>
+<svg class="engineering" viewBox="0 0 760 420" role="img" aria-labelledby="arch-title arch-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="arch-title">复用现有 Rook 执行层，增强呈现层</title><desc id="arch-desc">三 Runtime 进入既有 Adapter 和 RunEvent，投影为进展、正文、执行详情，再由 Chat 和导出使用。</desc>
+<defs><marker id="arr-arch" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7Z" fill="var(--muted)"/></marker></defs>
+<g fill="var(--paper-2)" stroke="var(--muted)" stroke-width="1.5"><rect x="14" y="10" width="224" height="48" rx="8"/><rect x="268" y="10" width="224" height="48" rx="8"/><rect x="522" y="10" width="224" height="48" rx="8"/><rect x="14" y="90" width="732" height="50" rx="8"/><rect x="14" y="171" width="732" height="54" rx="8"/></g>
+<g fill="var(--soft)" font-size="17" text-anchor="middle"><text x="126" y="31" font-weight="600">Pi</text><text x="126" y="48" font-size="13">SDK / RPC</text><text x="380" y="31" font-weight="600">Claude Code</text><text x="380" y="48" font-size="13">SDK / Stream JSON</text><text x="634" y="31" font-weight="600">Codex</text><text x="634" y="48" font-size="13">App Server</text><text x="380" y="112" font-weight="600">Runtime Adapter</text><text x="380" y="130" font-size="13">沿用执行、审批、工具上报和 session 身份</text><text x="380" y="193" font-weight="600">RunEvent / 已有最终消息</text><text x="380" y="212" font-size="13">串行写入 · 事件顺序 · 权威完成消息 · 回放</text></g>
+<g stroke="var(--muted)" stroke-width="1.5" fill="none" marker-end="url(#arr-arch)"><path d="M126 58 V89"/><path d="M380 58 V89"/><path d="M634 58 V89"/><path d="M380 140 V170"/><path d="M126 225 V254"/><path d="M380 225 V254"/><path d="M634 225 V254"/></g>
+<g fill="var(--accent-tint)" stroke="var(--accent)" stroke-width="1.5"><rect x="14" y="255" width="224" height="64" rx="8"/><rect x="268" y="255" width="224" height="64" rx="8"/></g><rect x="522" y="255" width="224" height="64" rx="8" fill="var(--paper-2)" stroke="var(--muted)" stroke-width="1.5"/>
+<g fill="var(--soft)" font-size="16" text-anchor="middle"><text x="126" y="279" font-weight="600">Progress</text><text x="126" y="300" font-size="13">真实活动 / 状态</text><text x="380" y="279" font-weight="600">Answer</text><text x="380" y="300" font-size="13">正文 / ChatMarkdown</text><text x="634" y="279" font-weight="600">Execution</text><text x="634" y="300" font-size="13">原始工具详情</text></g>
+<g stroke="var(--muted)" stroke-width="1.5" fill="none" marker-end="url(#arr-arch)"><path d="M126 319 V340 H380 V361"/><path d="M380 319 V361"/><path d="M634 319 V340 H380 V361"/></g>
+<rect x="14" y="362" width="732" height="48" rx="8" fill="var(--accent-tint)" stroke="var(--accent)" stroke-width="1.5"/>
+<text x="380" y="384" fill="var(--soft)" font-weight="600" font-size="17" text-anchor="middle">Chat / Task 内容 / Share &amp; Export</text><text x="380" y="402" fill="var(--soft)" font-size="13" text-anchor="middle">共用确定性渲染契约 · 不新增 Runtime</text>
+</svg>
+<figcaption>灰色：复用既有责任；青色：本次增强。图为目标架构，非当前代码树。</figcaption>
+</figure>
+<div class="table-wrap"><table><thead><tr><th scope="col">责任</th><th scope="col">落点及边界</th></tr></thead><tbody><tr><th scope="row">Runtime Adapter</th><td>在现有适配器补缺失的 item identity / native phase，保留底层原有消息与工具语义；不改变运行方式。</td></tr><tr><th scope="row">Server / Store</th><td>复用 RunEvent、seq、现有串行写链及最终消息；展示事件仍走已有校验与脱敏。只有 T0 证明确实缺少语义/可恢复边界时才扩展现有协议。</td></tr><tr><th scope="row">Presentation projector</th><td>确定性纯函数（可放在现有 <code>web/run-events.ts</code> 所属模块），按事件形成文本 item、活动、终态；同一输入得同一结果，不调用模型。</td></tr><tr><th scope="row">UI / ChatMarkdown</th><td>进展和展开详情来自同一投影，正文仍走已有稳定区/尾部渲染。富组件只在明确、完整、合法的结构化块内增强。</td></tr><tr><th scope="row">Harness</th><td>公共输出约定与领域工具展示元数据；不改变 Runtime 权限、业务工具调用或实际任务执行策略。</td></tr></tbody></table></div>
+</section>
+<section id="runtime"><h2>04 · Runtime 接入映射</h2>
+<p>公开协议证明可实现，但不证明 Rook 已安装的版本具备所有字段。T0 固定实际 SDK / CLI / App Server schema 与运行样本；不为获得展示字段强制升级 Runtime。</p>
+<div class="table-wrap scroll" style="--table-min-width:720px"><table><thead><tr><th scope="col">Runtime / 来源</th><th scope="col">文本与权威完成边界</th><th scope="col">工具、运行与兼容处理</th></tr></thead><tbody><tr><th scope="row">Pi（SDK 或 RPC；[U1]）</th><td><code>message_start</code>、<code>message_update</code> 的 <code>text_delta</code>、<code>message_end.message</code>。按消息与 contentIndex 合并；兼容旧版 cumulative snapshot 与新版 delta-only，完整消息替换而非追加。</td><td><code>tool_execution_start/update/end</code> 按 toolCallId 关联。<code>agent_end</code> 未必代表最终结算；使用版本支持的 <code>agent_settled</code> 或 Rook 当前已验证的 settlement。无可信 phase 时为 unknown。</td></tr><tr><th scope="row">Claude Code（Agent SDK；[U2]）</th><td><code>stream_event</code> 内 text delta（启用 includePartialMessages 时）；同一 message ID 可能产生多个完整 AssistantMessage 内容块。按 block index/顺序聚合，以完整块替换对应增量，不覆盖其他块。</td><td>现有 PreToolUse / PostToolUse / PostToolUseFailure 或实际 CLI hook 上报是执行事实。<code>tool_use</code> 内容块完成仅表示输入生成完成，不表示工具运行成功；<code>result</code> 结束结合已有 Run 状态校验，空成功不显示为成功。没有明确 phase 则 unknown。</td></tr><tr><th scope="row">Codex（App Server；[U3]）</th><td><code>item/started</code>、<code>item/agentMessage/delta</code>、<code>item/completed</code>。按 thread/turn/item ID；以完成 item 的完整 text 和 phase 为权威。原生 phase 可为 commentary、partial_answer、final_answer，也可缺失。</td><td>命令、文件变更、MCP 等沿用原生 item 开始/完成及既有失败映射；<code>turn/completed</code> 才是 Turn 结束信号。重试错误和迟到子工具不制造虚假终态；版本无 phase 走 unknown。</td></tr></tbody></table></div>
+<h3>分类规则（必须实现为可测试的纯函数）</h3>
+<div class="table-wrap"><table><thead><tr><th scope="col">来源</th><th scope="col">归类</th><th scope="col">完成时处理</th></tr></thead><tbody><tr><th scope="row">明确 native commentary</th><td>Progress（可见工作说明）</td><td>成功时可收进执行摘要，历史仍可展开；失败、等待输入时保留必要说明。</td></tr><tr><th scope="row">明确 native partial_answer</th><td>Answer · 已稳定的阶段性正文</td><td>保留 item 顺序，不因后续工具或最终回答把它删除。</td></tr><tr><th scope="row">明确 native final_answer</th><td>Answer · 最终回答</td><td>完整 item 替换本 item 的流式副本；不能据此单独判定 Run 成功。</td></tr><tr><th scope="row">缺失 / 未识别 phase 的 assistant-visible text</th><td>Answer · unknown</td><td>保守保留，不根据有无下一次工具调用猜测并隐藏；Run 终止后仍可读。</td></tr><tr><th scope="row">thinking / reasoning、工具原始输出、内部系统事件</th><td>不是正文</td><td>不公开原始推理；仅显示已有允许的运行状态和脱敏工具摘要。</td></tr></tbody></table></div>
+<p class="decision"><strong>关键区别：</strong>消息 item 的完成意味着该内容的流式生成结束；Run 的完成必须以 Rook 当前 authoritative terminal state 为准。两者不能合并为同一个状态。</p>
+</section>
+<section id="contract"><h2>05 · 事件契约、状态与重放</h2>
+<h3>5.1 最小呈现契约</h3>
+<p>以下是投影层内部目标类型，不是新公共 API。实施时优先对现有 <code>RunEvent</code> 和最终消息做 adapter；确认缺口才增加可选字段，旧事件可缺失，不新增一套 Run 表。</p>
+<pre><code>type Phase = &quot;commentary&quot; | &quot;partial_answer&quot; | &quot;final_answer&quot; | &quot;unknown&quot;;
+type TextItem = {
+  key: string;                    // stable within run/attempt
+  phase: Phase;
+  text: string;
+  settled: boolean;               // item, not run
+  firstSeq: number;
+};
+type Activity = {
+  callId: string; name: string;    // existing sanitized fields
+  status: &quot;running&quot; | &quot;done&quot; | &quot;failed&quot; | &quot;unknown&quot;;
+  detail?: string; durationMs?: number;
+};
+type Presentation = {
+  runId: string;
+  cursor: number;                 // persisted sequence / existing cursor
+  items: TextItem[];
+  tools: Activity[];
+  runStatus: string;              // existing authoritative status
+  canonicalMessage?: { id: string; text: string };
+  transport: &quot;live&quot; | &quot;reconnecting&quot;;
+};
+// Derived, not a second persisted truth:
+project(snapshot, orderedEvents) -&gt; Presentation</code></pre>
+<p><strong>身份：</strong>优先采用已有事件 ID 和持久化 seq；native key 使用 Runtime / run / attempt / item 或 message+block 身份构造（不使用正文哈希去重不同合法消息）。版本缺 native ID 时按既有适配器分配稳定 identity 并持久化。不同 attempt 不得混用同一个 item；旧消息继续按已有契约呈现。</p>
+<h3>5.2 流式内容与权威最终消息</h3>
+<pre><code>on event e:
+  if alreadyApplied(e.persistedId or seq): return
+  if gapInKnownCursor(e): request existing replay/snapshot; buffer e
+  switch e.kind:
+    textDelta:       append to its open item (ordered deltas only)
+    textSnapshot:    replace its item/block (never append cumulative text)
+    textCompleted:   replace item with complete text; settle item
+    toolStarted:     create/upsert tool by callId
+    toolCompleted:   upsert terminal status and sanitized summary
+    runTerminal:     apply actual run state; unresolved tools -&gt; unknown
+  advance cursor after successful application
+
+on persisted final message:
+  use existing authoritative final-message projection
+  replace the corresponding streamed answer, not the whole timeline
+  retain separate partial/unknown items only when their identities
+    prove they are not already included in the canonical message</code></pre>
+<p>最后一条规则是上线门槛：T0 必须确认现有 <code>assistant_completed</code> 是最后 item、整 Run 拼接还是其他形态。若没有稳定的覆盖关系，P0 保持现有最终消息优先逻辑，不额外拼接正文；显式 phase 也不得造成重复或丢字。不能用文本相似度裁剪合法重复内容。失败/Stop 没有最终消息时保留累积文本并标明未完成，不伪造完成消息。</p>
+<p>继续复用 <code>presentStreaming(text)</code>：未闭合围栏、未完成表格、富组件块暂留尾部文本；关闭后才交给 ChatMarkdown。结束用完整权威消息重新渲染，不增加第二次 LLM 调用。嵌套引用围栏已知边界可用一个针对性夹具验证，不扩大到新 Markdown 引擎。</p>
+<h3>5.3 UI 状态投影</h3>
+<div class="flow-strip" aria-label="正常流程"><b>已发送 / 排队</b><span class="arrow">→</span><b>运行中</b><span class="arrow">↔</span><b>等待输入 / 审批</b><span class="arrow">→</span><b>已完成</b></div>
+<div class="flow-strip" aria-label="停止与失败"><b>运行中</b><span class="arrow">→</span><b>停止请求已接收</b><span class="arrow">→</span><b>已停止</b><span class="arrow">或</span><b>失败</b></div>
+<p>连接中断是独立的 transport 状态，不把 Run 改为失败或完成。恢复中的后台状态仅在现有接口确实提供时呈现中性提示；无需改变既有 resume/handoff 策略。运行状态由现有 Run 端点负责，展示层不触发重建、重跑或新的 Turn。</p>
+<h3>5.4 断线与一致性</h3>
+<p>首次打开使用现有历史/Run 快照与其高水位；续接使用既有 seq/cursor 获取缺失事件，先补齐再接实时流。同一 seq 重复到达忽略；有缺口暂停应用相关增量、请求既有重放；不存在相应能力时 T0 明确最小 API 补丁，不能通过刷新触发 Agent 重跑。连接变更保留 Session/Run ID、已展示正文、滚动和输入队列。</p>
+<p>验收不变量：正常实时消费与重放结果一致；结束后的可见正文与权威消息契约一致；只有真实终态可结束 Run；工具完成先于开始时可暂存/补齐而不制造成功；晚到的已终止 attempt 事件不污染新 Run。持久化失败时显式记录缺失，不以 UI 猜测填补。</p>
+<h3>5.5 进展的确定性规则</h3>
+<div class="table-wrap"><table><thead><tr><th scope="col">事实输入</th><th scope="col">展示文案示例</th><th scope="col">禁止</th></tr></thead><tbody><tr><th scope="row">工具开始 / 完成</th><td>正在读取配置 / 配置读取已结束；并发 2 个调用中</td><td>仅因命令退出 0 就声称业务问题已解决</td></tr><tr><th scope="row">没有可见工具或 commentary</th><td>正在生成回复；最近一次活动时间</td><td>按经过时间估算进度百分比或编造已完成步骤</td></tr><tr><th scope="row">明确自动重试 / 压缩 / 审批事件</th><td>正在重试 / 正在整理上下文 / 等待操作确认</td><td>将缺省或无效的字段推断为正在恢复</td></tr><tr><th scope="row">显式失败 / 未知结算</th><td>查询失败，展开详情；结果尚未确认</td><td>把未结束工具标为成功</td></tr><tr><th scope="row">模型已输出稳定结论</th><td>直接展示在正文</td><td>为了进度卡把阶段性结论重复一次</td></tr></tbody></table></div>
+<p>工具显示注册为小型受控映射：精确 canonical tool name（含 namespace）→ 固定 label，如“读取部署配置”“查询监控”“检索知识库”；未知回退“执行工具：名称”。仅使用脱敏白名单字段生成短摘要，不让模型/工具结果提交任意 HTML 或指令驱动 UI。默认活动区展示当前动作与最近一至两项完成操作；完整详情仍在原入口。</p>
+</section>
+<section id="rich"><h2>06 · Rich Answer：少量、受控、确定性</h2>
+<p>普通 Markdown 是默认。已经有 GFM 表格、列表、代码及 Mermaid 的能力不重新发明；不把普通表格强制转换为卡片。MVP 只扩展现有 ChatMarkdown 的一个 fence 协议：<code>rook-view</code>，先支持 metric 和 chart。来源/Artifact 优先复用现有授权引用和文件链接，不新建文件服务；只有缺少实际可寻址身份才补 source/artifact 组件。</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">表达类型</th><th scope="col">MVP 实现</th><th scope="col">呈现/降级</th></tr></thead><tbody><tr><th scope="row">指标（metric）</th><td>标题、有限数值、单位、可选观察时间</td><td>单指标紧凑展示；未知值用 null + 文字状态，不以 0 代替。</td></tr><tr><th scope="row">图表（chart）</th><td>bar / line；标签与有限数字；1 个 series 起步</td><td>确定性原生 SVG/现有受控组件；总是保留数据表和标题，导出无需第三方 JS。</td></tr><tr><th scope="row">配置比较</th><td>已有 GFM 表格</td><td>宽表局部滚动，单位、缺失值明确；无需新 DSL。</td></tr><tr><th scope="row">来源</th><td>已有授权 URL / source ref（实际接口由 T0 核实）</td><td>链接与证据说明；无证据仅文字，不自动编造链接。</td></tr><tr><th scope="row">架构图</th><td>已有 Mermaid/静态工程 SVG 交付方式</td><td>复用现有安全渲染；不启用模型任意 HTML。</td></tr><tr><th scope="row">Artifact</th><td>已有文件、分享或产物引用</td><td>沿用授权下载和预览；没有已存在的 artifact ID 则普通文本。</td></tr></tbody></table></div>
+<h3>6.1 结构化输出示例</h3>
+<pre><code>部署 A 与 B 的 CPU 配置对比如下（合成数据）。
+
+```rook-view
+{
+  &quot;v&quot;: 1,
+  &quot;type&quot;: &quot;chart&quot;,
+  &quot;title&quot;: &quot;CPU 配置&quot;,
+  &quot;kind&quot;: &quot;bar&quot;,
+  &quot;unit&quot;: &quot;core&quot;,
+  &quot;data&quot;: [
+    {
+      &quot;label&quot;: &quot;部署 A&quot;,
+      &quot;value&quot;: 32
+    },
+    {
+      &quot;label&quot;: &quot;部署 B&quot;,
+      &quot;value&quot;: 64
+    }
+  ]
+}
+```</code></pre>
+<figure>
+<svg class="engineering" viewBox="0 0 640 180" role="img" aria-labelledby="chart-title chart-desc" xmlns="http://www.w3.org/2000/svg"><title id="chart-title">CPU 配置对比（合成数据）</title><desc id="chart-desc">部署 A 32 core，部署 B 64 core。</desc><g font-size="16" fill="var(--soft)"><text x="12" y="48">部署 A</text><text x="12" y="103">部署 B</text></g><g fill="var(--accent)"><rect x="102" y="28" width="210" height="30" rx="3"/><rect x="102" y="83" width="420" height="30" rx="3"/></g><g font-size="14" fill="var(--soft)"><text x="320" y="48">32</text><text x="530" y="103">64</text></g><g stroke="var(--muted)" stroke-width="1"><path d="M102 127 H522"/><path d="M102 127 V134 M207 127 V134 M312 127 V134 M417 127 V134 M522 127 V134"/></g><g font-size="13" fill="var(--soft)" text-anchor="middle"><text x="102" y="151">0</text><text x="207" y="151">16</text><text x="312" y="151">32</text><text x="417" y="151">48</text><text x="522" y="151">64 core</text></g></svg>
+<figcaption>示例由静态 SVG 表达。真实组件应从已校验的同一数据生成图与可访问的数据表。</figcaption>
+</figure>
+<table><thead><tr><th>部署</th><th class="num">CPU（core）</th></tr></thead><tbody><tr><td>A</td><td class="num">32</td></tr><tr><td>B</td><td class="num">64</td></tr></tbody></table>
+<h3>6.2 协议与失败回退</h3>
+<pre><code>// Proposed v1; exact-key validation; no external URL or JS payload.
+type MetricV1 = {
+  v: 1; type: &quot;metric&quot;; title: string;
+  value: number | null; unit?: string; observedAt?: string;
+};
+type ChartV1 = {
+  v: 1; type: &quot;chart&quot;; title: string;
+  kind: &quot;bar&quot; | &quot;line&quot;; unit?: string;
+  data: { label: string; value: number | null }[];
+};</code></pre>
+<p>建议首版约束：UTF-8 JSON 单块不超过 16 KiB；title/label 最长 120 字符；unit 最长 24；chart 数据 1–60 项；所有数值必须 finite，null 表示缺失而非零。line 以给定顺序为准，不暗中排序；缺失断开线段。bar 如有负值必须有零基线。未知版本、未知类型、超限、非法 JSON、字段不符或渲染错误，原 fence 作为普通代码块保留。只解析 Markdown AST 中实际闭合且独立的 <code>rook-view</code> 块，不在普通代码、引用示例和用户输入中执行组件。</p>
+<p>模型输出中出现组件只是可选表达，不证明来源、权限或事实。公共 Harness 仅加入精简约定：普通 Markdown 优先；有真实数据且图形有助阅读时用 v1 fence；数据不全明确缺失；不要输出自定义脚本、动作和未经证实的链接。Pi / Claude Code / Codex 共用该约定；新组件启用后才下发，不要求改原生输出协议。</p>
+<h3>6.3 Share / Export 一致性</h3>
+<p>同一消息正文、组件 schema 版本和已校验数据用于 Web 与导出。优先调用现有 ChatMarkdown 同源渲染实现（若导出不是 React，则复用 parser/validated representation 与静态 SVG 生成器）。导出冻结完整消息版本和授权可见引用；不把隐藏 reasoning、工具原始参数、环境凭据或仅前端隐藏的数据带入。静态分享保留正文、SVG 和数据表，按钮可降级成普通链接或文本。未知组件降级规则与 Web 相同，不引入任意模型 JS。</p>
+</section>
+<section id="build"><h2>07 · 实施 Taskbook</h2>
+<p>优先对现有 main 进行增量修改，不把下面的目标类型强制写成新模块。T0 是实际代码事实的对齐，不是重新设计。各 MR 均要求可审查的实现与可复现验收；最终接受由主实现者统一检查，不以报告代替实现。</p>
+<div class="flow-strip" aria-label="依赖关系"><b>T0 · 基线</b><span class="arrow">→</span><b>T1 · 语义与投影</b><span class="arrow">→</span><b>T2 · 进展 UI</b><span class="arrow">→</span><b>T4 · 端到端</b></div>
+<div class="flow-strip"><b>T0 · 基线</b><span class="arrow">→</span><b>T3 · Rich Answer / Export</b><span class="arrow">→</span><b>T4 · 端到端</b></div>
+<p class="muted">T1 与 T3 可在接口边界稳定后并行（避免同时修改 ChatMarkdown 同一位置）；T2 依赖 T1。若 T0 发现已有等价实现，缩减相应 MR，而不是重复建设。</p>
+<div class="task-list">
+<div id="t0"><h3>T0 · 固定真实基线（首个任务）</h3><dl><dt>输入</dt><dd>Rook 当前 main、项目 AGENTS.md、实际安装的三个 Runtime 版本、既有 Chat / Share / Export 代码。</dd><dt>操作</dt><dd>读现有 <code>src/runtime/</code>、<code>src/chat/</code> 事件及 store 写链，<code>web/run-events.ts</code>、<code>web/run-output.tsx</code>、<code>web/chat-markdown.tsx</code>、<code>web/main.tsx</code>。核对当前路径与 schema；用真实 Runtime 在合成 fixture workspace 采集每种 4 类样本（见 §08）。</dd><dt>产物</dt><dd>一份短 baseline.md：commit、版本、现有事件字段表、assistant_completed 覆盖范围、回放 cursor、现有导出入口、原始 trace 文件与脱密说明；记录实现已存在/缺失。</dd><dt>通过</dt><dd>三 Runtime 能回答相同的合成问题；每种至少有完整文本与工具生命周期真实 trace；可指出唯一最终正文来源和真实结束信号；列出可复用字段。</dd></dl></div>
+<div id="t1"><h3>T1 · MR-1：消息语义适配与确定性投影</h3><dl><dt>依赖</dt><dd>T0；只补真实缺失字段。</dd><dt>改动</dt><dd>现有 runtime adapters、事件校验、串行 append 路径与 <code>web/run-events.ts</code> 所属模块。优先透传 Codex native phase；Pi/Claude unknown 安全回退。按 item/block identity 做 delta/replace/terminal 投影；保存 phase 与 identity 所需最小数据。</dd><dt>产物</dt><dd>Phase 映射表、纯 reducer、回放夹具、兼容旧事件的解析测试。不得新增 LLM 调用、改变工具计数、权限或 Run settlement。</dd><dt>通过</dt><dd>重复、缺口、断线、迟到 item、失败/Stop、无最终消息、旧版本 unknown 均通过 §08；实时与回放 canonical projection 相等。</dd></dl></div>
+<div id="t2"><h3>T2 · MR-2：用户可理解的执行进展</h3><dl><dt>依赖</dt><dd>T1 的投影契约；已有工具上报与摘要。</dd><dt>改动</dt><dd>现有 <code>web/run-output.tsx</code>、<code>web/main.tsx</code>、相关 CSS；提取通用工具 label 映射，真实活动 + 最近完成操作；正文/执行详情不重复；状态、滚动、键盘和移动端行为复用。</dd><dt>产物</dt><dd>执行中、阶段性回答、完成、等待、Stop、失败、断线 7 个可重放的浏览器 fixture；前后对照。</dd><dt>通过</dt><dd>在相同 trace 下，首个真实工具开始后可见明确活动；用户可在完成前阅读有证据的阶段性文本；工具失败与未确认状态正确；窄屏无页面溢出，不误触发发送。</dd></dl></div>
+<div id="t3"><h3>T3 · MR-3：受控富回答与导出复用</h3><dl><dt>依赖</dt><dd>T0；可与 T1 并行准备 schema / fixture。</dd><dt>改动</dt><dd>现有 ChatMarkdown 的 fence 扩展、固定 metric/chart 渲染与可访问数据表；共享验证器/渲染数据给现有 HTML export；仅在组件可用时向公共 Harness 注入简短约定。</dd><dt>产物</dt><dd>v1 schema、两个组件、Markdown 回退测试、示例消息及静态 HTML 导出。source/artifact 先核实已有能力，不为 UI 新建服务。</dd><dt>通过</dt><dd>完整合法块增强、未知块与半截 JSON 可读；数据图和表一致；非法输入、超限和危险 URL 无脚本执行；Web/导出同一正文和数据；现有普通 Markdown 不回归。</dd></dl></div>
+<div id="t4"><h3>T4 · MR-4：三 Runtime 回放、真实 UI 验收与灰度</h3><dl><dt>依赖</dt><dd>T1–T3（P0 可先独立交付 T1/T2）；现有发布流程。</dd><dt>改动</dt><dd>在真实测试 workspace 对三 Runtime 执行 §08 样本，保留真实事件、UI 截图和重放结果；按现有配置/feature flag（如有）逐步启用，不新增独立部署系统。</dd><dt>产物</dt><dd>固定版本的结果矩阵、trace 与 diff、失败 case、性能前后对比；明确不通过项与回滚方式。</dd><dt>通过</dt><dd>所有 P0 验收项通过；T3 未通过时单独关闭富组件而不撤销进展能力。只有真实运行证据才宣布 Runtime 支持。</dd></dl></div>
+</div>
+<h3>交给实现 Agent 的入口指令</h3>
+<pre><code>以当前 Rook main 为事实源，读取项目 AGENTS.md 和本方案。
+先完成 T0：固定 commit、runtime 版本、事件/最终消息的语义、
+重放接口、现有 ChatMarkdown 和导出落点，并用合成 workspace
+采集实际 trace。明确哪些能力已经存在，禁止重复建设。
+然后按 T1 → T2 实施最小可验证增量；T3 在共享边界确认后推进。
+保留现有 Runtime、Session/Run 状态、队列、审批和权限契约。
+每个 MR 附实际改动路径、replay fixture、通过/失败的断言和日志。
+不要为了 UI 重新调用模型，不把工具成功当作业务结论。
+本方案只授权实现设计，不自动授权合入/生产部署。
+完成 T4 后基于证据更新结论，不以设计稿当作验收通过。</code></pre>
+</section>
+<section id="accept"><h2>08 · 验收：以实际事件与 UI 一致性为准</h2>
+<h3>8.1 真实采集样本（每种 Runtime 都执行）</h3>
+<p>准备同一合成 workspace：三份 JSON 配置，包含 CPU、内存、缺失字段与不同实例数；一条可控延时的本地测试工具调用；一个可控失败命令。不依赖生产配置服务。以下是采集计划，不是已经执行的真实 trace。</p>
+<div class="table-wrap scroll" style="--table-min-width:610px"><table><thead><tr><th scope="col">用例 / 输入</th><th scope="col">应观察到的真实事实</th><th scope="col">判定标准</th></tr></thead><tbody><tr><th scope="row">A · 只读问答：读取 fixture 后给出配置摘要</th><td>正常文本事件、工具 start/end、最终消息及 Run 终态</td><td>有正文，无重复消息；结果与 fixture 一致；结束态完整表格。</td></tr><tr><th scope="row">B · 先给已知清单，再读取配置</th><td>原生 phase 或普通 assistant 文本与后续工具事件</td><td>Codex 有明确 phase 时阶段文本先可见；Pi/Claude 无 phase 仍保留可见文本；不虚构阶段结果。</td></tr><tr><th scope="row">C · 长任务 + 插话/排队 + Stop</th><td>现有队列与确认状态，真实停止终态</td><td>Stop 之前未假结束；停止后留存已输出正文；普通重连不创建新 Run。</td></tr><tr><th scope="row">D · 工具失败 / 恢复 / 重连</th><td>失败事件、transport 中断、cursor 重放及最终状态</td><td>不伪造成功；断线前后正文/工具状态一致；重试和恢复按已有策略处理。</td></tr><tr><th scope="row">E · 富回答（T3）</th><td>合法 metric/chart、半截/无效/超限块、普通 Markdown、导出</td><td>图表数据一致；错误回退；静态分享正文可读。</td></tr></tbody></table></div>
+<h3>8.2 最小投影回放夹具（合成示例）</h3>
+<pre><code>run=demo-r1, events:
+seq  kind                key/call      payload
+1    run.started         -             running
+2    text.delta          p1            &quot;已确认&quot;
+3    text.completed      p1            &quot;已确认三套部署&quot; (partial_answer)
+4    tool.started        c1            read_config
+5    tool.completed      c1            done
+6    text.delta          f1            &quot;配置如下&quot;
+7    text.completed      f1            &quot;配置如下：...&quot; (final_answer)
+8    run.completed       -             succeeded
+
+Replay inputs:
+- baseline: [1,2,3,4,5,6,7,8]
+- duplicate: [1,2,2,3,4,5,5,6,7,8]
+- reconnect: snapshot@4 + replay[5,6,7,8]
+- gap: [1,2,3,5] then replay[4,5,6,7,8]
+Expected: same ordered item identities and terminal tool/run state.
+No final-message duplication; final persisted message takes precedence
+according to the actual T0 coverage contract.</code></pre>
+<p>另设 Claude 多 block 同 message ID、Pi cumulative 与 delta-only、Codex phase 迟到/缺失、工具失败和迟到事件、引用内围栏、Stop 无 final、重复合法内容等最小回归。每个 fixture 保存真实 source event（真实采集样本）或注明 synthetic（人工故障注入），附 expected projection，不把 synthetic 当成生产证据。</p>
+<h3>8.3 验证与性能目标（提议值）</h3>
+<div class="table-wrap scroll" style="--table-min-width:680px"><table><thead><tr><th scope="col">指标</th><th scope="col">验收目标</th><th scope="col">测量方式</th></tr></thead><tbody><tr><th scope="row">事件完整性</th><td>12 类核心真实 Runtime 样本（A–D × 3）全部通过；富组件另测 E × 3</td><td>同一 trace 实时投影与离线回放比较，检查 item 顺序、完整文本、工具与终态。</td></tr><tr><th scope="row">真实进展</th><td>收到可见 tool start / commentary 后，前端活动呈现 P95 ≤ 200 ms（本地回放目标）</td><td>记录客户端事件接收至下一次绘制；固定机器/trace，20 次回放；与基线对比，不把网络/模型耗时归因 UI。</td></tr><tr><th scope="row">正常路径开销</th><td>新增模型调用 0；新增同步独立进展查询 0；不增加 Runtime 启动/恢复次数</td><td>调用计数、实际 Run 事件、日志与 DB 查询统计。单次新增字段随原事件保存。</td></tr><tr><th scope="row">正文一致性</th><td>完整终态正文与已保存权威消息语义一致；重复/缺口/重连不造成丢字</td><td>canonical text 比较与 item 覆盖关系断言；已有最终渲染测试保持通过。</td></tr><tr><th scope="row">前端性能</th><td>相同长回答 replay 不明显增加卡顿；建议 P95 UI 处理时间不超过基线 1.10 倍</td><td>基线与新版本各 20 次，记录主线程 long task、渲染时长及数据大小；达不到则定位具体组件。</td></tr><tr><th scope="row">视觉与可访问性</th><td>1440 与 390/402 CSS px；Light/Dark；键盘可展开、停止、复制；页面无横向滚动</td><td>Playwright 浏览器 fixture、截图、真实交互；宽表/代码仅局部滚动。</td></tr><tr><th scope="row">导出一致性</th><td>Web/HTML 的正文、数据表值、组件降级、来源权限符合相同契约</td><td>同一 fixture 生成两端，比较规范化结构和值；静态 HTML 不要求 JS。</td></tr></tbody></table></div>
+<h3>8.4 实施者验证入口</h3>
+<p>以下命令来自已归档 Rook 最终渲染方案及验证记录；执行时以当前 repo 的 package scripts 和实际文件路径为准。T0 记录变化后的真实命令。只运行与改动相称的测试；完整交付时再执行全量与真实 Runtime 验收。</p>
+<pre><code>npm run check
+node --import tsx --test tests/web-run-events.test.ts tests/web-chat-markdown.test.ts
+npm run build
+# 执行当前仓库内 Pi / Claude Code / Codex adapter tests
+# 使用真实二进制和隔离测试数据库配置；记录跳过项与原因
+# 必要时 npm test（按 AGENTS.md 的 DB fixture 配置）</code></pre>
+<p><strong>上线策略：</strong>先独立验收 T1/T2，再启用 T3；使用现有 feature flag 或可回退的独立 MR。发现 presentation regression 时恢复旧 renderer/phase 降级为 unknown，而非中断 Runtime、删除消息或修改生产 Session。停用富组件应仍显示原 Markdown。T4 的真实验收与授权是产品合入/发布的依据。</p>
+</section>
+<section id="sources"><h2>09 · 证据、未决事实与决策</h2>
+<p><strong>已确认的设计决策：</strong>保留三 Runtime；复用现有 RunEvent 与最终消息；不新增总结 Agent；先确定性进展再扩展富组件；未明确 phase 的文本宁可展示也不隐藏；Share/Export 共享内容契约。</p>
+<p><strong>需在 T0 验证：</strong>实际运行版本支持的 phase / settlement、当前 assistant_completed 的精确覆盖关系、事件流高水位与重连接口、Share/Export 实际渲染复用点、现有工具 label 与权限引用类型。上述未知不阻塞本方案形成，但不得用假设直接写生产契约。本文没有读取实际 Rook main、生产事件或执行真实 Runtime 测试；当前 ChatGPT 产品内部渲染实现也未公开，本设计只借鉴可观察体验与公开协议。</p>
+<h3>项目证据（站点已有材料）</h3>
+<ul class="evidence-list">
+<li>R1 · <a href="./../rook-chat-final-render/">Rook Chat 最终输出重渲染方案</a>：现有文件与 presentStreaming 的目标；<a href="./../rook-chat-final-render-merge-review-v4/">合入评估 v4</a>：MR !300、权威最终消息、流式边界与待验收项。</li>
+<li>R2 · <a href="./../rook-native-tool-events-20261130/">原生 Runtime 工具调用显示在执行过程</a>：RunEvent、工具摘要、串行写链、真实 CLI 测试记录（历史证据，不是本次测试结果）。</li>
+<li>R3 · <a href="./../rook-task-chat-content-design/">任务页与 Chat 页的内容呈现</a>：ChatMarkdown 共用、执行详情折叠与字号基线。</li>
+<li>R4 · <a href="./../rook-native-runtime-status-20261201/">Rook 原生 Runtime 支持进度</a>：三 Runtime、常驻复用与插话历史记录；<a href="./../rook-session-handoff-20261128-v3/">Session 恢复与 handoff</a>：正常路径不额外处理，恢复留在现有执行层。</li>
+</ul>
+<h3>公开协议（实施前以实际安装版本复核）</h3>
+<ul class="evidence-list">
+<li>U1 · <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md">Pi RPC / SDK</a>：JSONL 事件流与 SDK 入口。</li>
+<li>U2 · <a href="https://code.claude.com/docs/en/agent-sdk/streaming-output">Claude Agent SDK · Streaming output</a>：partial messages、完整内容块与 ResultMessage。</li>
+<li>U3 · <a href="https://developers.openai.com/codex/app-server/">Codex App Server</a>：ThreadItem、item/turn 生命周期、可选 phase 和权威 item/completed。</li>
+</ul>
+<p class="muted">归档：Rook / 工作台与任务详情 / Rook Chat 会话呈现层 · v1。此文件为可执行实施方案，静态示意与合成数据已标注，所有工程验收仍由实际 repo / Runtime trace 证明。</p>
+</section>
+<footer>Rook · Chat Presentation · 设计基线 v1 · 单文件 HTML / CSS / SVG，无外部资源或自定义 JavaScript</footer>
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
