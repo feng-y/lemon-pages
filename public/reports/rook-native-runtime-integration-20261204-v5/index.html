@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook 多 Runtime 原生接入与 Session 管理 · 最终实施方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<header><p class="eyebrow">ROOK · 技术方案 · 2026-12-04（北京时间）</p><h1>Rook 多 Runtime 原生接入与 Session 管理 · 最终实施方案</h1><p>V5 · 四项生产阻塞闭环 · 最终实施与验收方案</p><p><strong>决策：Pi 使用原生 RPC；Claude Code 保留 Agent SDK Streaming Input；Codex 保留 App Server。</strong> 仅 Pi 更换底层生产执行入口（覆盖 Chat、智能体、Bot、定时任务）。其余两个 Runtime 按真实能力差距做最小修复。三个 Runtime 共享 Rook 既有 Run、Queue、租约、checkpoint、恢复和重建契约，不统一底层协议。</p><p>首要目标是 Chat 成功率：保持三个 Runtime 的原生执行语义，不增加额外的 Session 限制和失败门槛。Rook 无本地持久化存储，现有 Session 恢复与重建能力已建设，本次仅复用及做必要兼容，不再建设恢复体系。原生 Skill、Trace 和多轮续接应提升可用性，而不能反过来阻塞正常 Chat。公共安装已经完成，不新建 Runtime Framework、Skill Router、Trace Framework、存储系统或 ACP 中间层；本期迁移全部实际使用 Pi 的生产入口：Chat、智能体、Bot 和 Scheduler。各产品独立编排，共享同一 Pi Runtime 实现，不共享 Session/进程，不通过 Chat UI 或业务服务代理 Bot，不改变各入口的产品架构。</p></header>
+<nav class="report-toc"><a href="#review">最终评审</a> · <a href="#blockers">四项阻塞的最终设计</a> · <a href="#research">调研</a> · <a href="#architecture">架构</a> · <a href="#adapters">实现</a> · <a href="#recovery">恢复</a> · <a href="#events">事件与 Skill</a> · <a href="#parity">既有能力对齐</a> · <a href="#cutover">SDK 依赖迁移</a> · <a href="#state">功能状态机</a> · <a href="#tests">实施验收</a> · <a href="#final-review">V4 评审</a> · <a href="#v5-review">V5 最终审核</a></nav>
+<section id="review"><h2>01 / 最终 Review 与收敛</h2><h3>V2–V5 最高优先级约束</h3><p><strong>Chat 是产品主路径，Session 持久化服务于下一轮连续性，Trace 服务于诊断。</strong> 不把辅助能力变成用户回答的额外准入或成功条件。原生 Runtime 已能完成的请求，不应因 Rook 新增的检查、可选事件缺失或持久化附加要求而失败。</p><table><thead><tr><th>问题</th><th>本期决定</th></tr></thead><tbody><tr><td>无本地持久化</td><td>本地 JSONL、transcript、rollout、HOME 及 Workspace 均只能视为临时执行状态；进程、Pod、实例随时可能替换。跨实例续接使用已存在的共享 checkpoint / handoff，不依赖本地文件在重启后仍存在。</td></tr><tr><td>Session 恢复已经建设</td><td>现有恢复与重建机制作为已建设基础（用户确认）；不重做状态机、持久化模型、租约、重试策略或新建 Session 服务。Pi RPC 只补必要适配差异；Claude/Codex 仅验收与确证缺陷修复。</td></tr><tr><td>不新增限制</td><td>不新增 Rook 自有 Session 数量、最大轮数、有效期、上下文长度、Token、工具次数、强制压缩或重建次数等限制；不人为禁止原生续接、原生分支、原生队列或工具行为。保留既有必要执行协调、权限及数据持久化契约，不扩展成 Runtime 额外准入门槛。</td></tr><tr><td>成功与降级</td><td>优先交付 Runtime 已生成的有效回答。Trace、Skill 枚举、usage、可选诊断不可用时继续 Chat；不以额外观测或全部工具事件齐全为成功前提。若原生 context 导出或保存失败，保留已取得的回答和实际持久化失败事实，沿用现有恢复/重建策略处理后续连续性；不因新增加的检查直接丢弃有效回答，也不谎报已经持久化或自动重复已完成业务操作。</td></tr></tbody></table><p>这里的“成功优先”不是忽略 Runtime 自身报错，也不是放弃现有持久化和执行归属保护。最新实施反馈已经指出 checkpoint 失败导致 Run 和关联自动化失败的具体问题；按 V5 B3 核查实际代码，区分有效结果持久化与 checkpoint-only 失败，做最小必要行为修复，不掩盖真正的执行、结果保存或交付错误。</p><table><thead><tr><th>评审点</th><th>最终决定</th></tr></thead><tbody><tr><td>接入选型</td><td>用户已经明确 Pi RPC，不再讨论 SDK/RPC；Claude 和 Codex 使用现有原生接口。</td></tr><tr><td>现状证据</td><td>从 Pages 仓库重新读取了现有 Session 管理、原生 Skill 接入、Pi RPC 专项方案；它们是设计基线，不等于已检查最新 Rook main。</td></tr><tr><td>Run 与原生 Turn</td><td>一个 Rook Run 不必等于一个 native Turn。Pi 有多次模型 step；Claude 可能因现有 steer 策略包含多个 result；Codex 按实际 Thread/Turn 归属。</td></tr><tr><td>停止和终态</td><td>RPC ACK、工具结束、进程正常退出均不能当成功；Pi clear_queue/abort、Claude interrupt/result、Codex interrupt/completed 分别接通既有 Stop/Queue 策略。</td></tr><tr><td>持久化</td><td>现有 MySQL checkpoint 是跨实例恢复基础；原生文件仅临时使用。Claude SessionStore 本期不引入。不新增持久化成功门槛；回答交付与可恢复性分别观测。</td></tr><tr><td>恢复与重建</td><td>原生恢复保留 native id；不可恢复才重建新 id + handoff；同一 ChatSession 不变。沿用现有 handoff 兜底与重发策略；不静默声称历史已恢复，不新增更严格的重建限制。</td></tr><tr><td>Skill/Trace</td><td>不把目录列表当作模型可见证据，不把 cat/read 当作故障；不强制全量 Trace、不猜测不可见 Thinking、Token 或耗时。</td></tr></tbody></table><p><strong>结论：</strong>方案级评审通过，可开展实现。切换门槛不是重新选型，而是实际版本兼容、现有执行能力等价、历史 JSONL 恢复及异常回归。尚未读取 Rook 当前 main 或运行集成测试，不宣称实现或生产验收完成。</p></section>
+<section id="blockers"><h2>V5 / 四项生产阻塞：最终处理契约（优先实施）</h2>
+<p><strong>本版优先级：</strong>本节是 V4 的具体实施决策；与旧版泛化描述不一致时以 V5 为准。用户提供的最新本地审查截图列出四项阻塞：生产仍用 --pi-sdk --persistent；原生 handled 被 Rook 判失败，输入竞态与跨实例恢复待验证；有效回答已经生成时 checkpoint 保存失败会把 Run 和关联自动化标为失败；生产业务验收未完成。M1–M10 已在本地 V4 状态机复审补充，本轮未启动 Nyx/Caster，Multica 待回测。以上为用户提供的实施者报告，不是本次直接读码或运行测试的独立证据。此前截图报告原生 Skill 渐进式加载、两轮 native id、schedule_* 与插话已经本地验证，不重做这些机制，仅验证接通生产后不退化。</p>
+<p>四项都必须关闭，但不增加新的 Session 管理框架。当前 Pi RPC 选型、Claude Agent SDK 和 Codex App Server 不变；无本地持久化；现有 lease、队列、checkpoint、handoff、任务交付与恢复作为基础。成功率不因集成而退化，只有实际缺陷才改公共层。</p>
+<table><thead><tr><th>阻塞</th><th>主责改造</th><th>关闭证据</th></tr></thead><tbody><tr><td>B1 · 生产入口/身份</td><td>现有 Pi Worker 的真实分派、子进程启动、业务工具和配置传递</td><td>五类产品验收路径均实际运行 RPC；同一 resident 的后续 Run 使用正确当前身份/配置；不可热更新时通过原生续接换进程；失去 lease 后旧工具被回收、旧 Worker 无权写回。</td></tr><tr><td>B2 · 输入/恢复</td><td>RPC transport 与输入投递、现有 Session 恢复接点</td><td>handled 不误失败、不盲等 settlement；迟到/丢失 ACK、Stop/出队交叉不丢输入、不重复执行；旧 SDK checkpoint 可续接；清空临时目录后跨实例恢复。</td></tr><tr><td>B3 · 终态/用户操作</td><td>现有 finishRun、恢复记录及自动化/Outbox 的状态判定</td><td>有效业务结果已持久保存时 checkpoint-only 失败不翻转 Run 成功；保留正文、记录续接降级、下一轮走现有 resume/handoff；工具副作用不可确认时 Run 明确 interrupted，而非无限 running 或假成功。</td></tr><tr><td>B4 · 生产业务验收</td><td>真实入口、实际执行实例及既有发布流程</td><td>Chat、智能体、Bot、手动自动化、真实到点任务都有运行与交付证据，Skill、工具、去重、TTFA、权限及恢复不退化。</td></tr></tbody></table>
+<h3>B1 / 生产启动与身份刷新</h3>
+<p>从现有 isolated / native-worker 的实际入口开始，先补齐 §08 所列 SDK 特有工具与运行行为，再切换生产分派；删除启动参数不是迁移。保持常驻 Worker 复用，逻辑 Session 与进程生命周期分离。每个 Run 使用已存在的授权、Owner、Provider、模型和 effort 的当前有效配置。Chat 与 Bot 等共享 Runtime 实现但各自持有独立执行上下文；不把普通 Chat 的工具权限扩散给受限 Run。</p>
+<table><thead><tr><th>事件</th><th>动作</th><th>异常出口</th></tr></thead><tbody><tr><td>新 Run / 配置未变</td><td>复用当前 resident；按现有 RunContext 更新实际业务请求的身份与授权。不追加每轮 get_state 或模型请求。</td><td>现有认证或配置不可用时走原有错误/恢复行为，不假装刷新成功。</td></tr><tr><td>凭据或配置变化</td><td>原生接口可更新则使用原生机制；必须在真实 Provider 请求、工具调用中验证生效，而非仅验证父进程变量。</td><td>子进程环境不会随父进程修改自动更新；实际不支持热更新的配置，在现有安全边界退役旧 resident，恢复同一 native Session，继续执行。</td></tr><tr><td>SSO/Owner 变化或过期</td><td>在已有授权契约下绑定新 Run；不得复用旧身份或让常驻工具闭包持有上一 Run 的 Task/凭据。</td><td>既有续期失败/授权失效语义；不得切换到其他用户、默认凭据或误发交付。</td></tr><tr><td>lease/claim 丢失或进程退出</td><td>现有 supervisor 停止该执行所有的进程/工具；提交由现有 owner/lease 事务约束；原生上下文仍由现有共享存储恢复。</td><td>迟到结果仅可记录已有诊断，不能提交新 owner 的状态或再次交付。外部副作用仍可能已发生，按 B3 收敛。</td></tr></tbody></table>
+<p>不要求所有 SSO 或 Provider 凭据都能在同一进程热更新；进程复用是优化，不是 Chat 可用性的前提。先检查 SDK 现有实际刷新点和现有 RPC 工具桥接，再最小迁移。验收使用两个真实身份、不同的 Provider 配置及受限/普通 Run；在同一逻辑 Session 的连续 Run 中验证更新，另外验证无法热更新的重启续接。故障注入：lease 丢失发生在工具执行中和结果提交前，证明旧 Worker 被收回且写回被拒。</p>
+<h3>B2 / 输入投递、Stop 和恢复</h3>
+<p>RPC 的 request id 是响应关联标识，不是原生幂等键，也不证明业务执行完成。复用 Rook 已有 request/Run/队列标识及原始消息附件，不以 ACK 状态替代执行事实。事件可能先于 ACK；必须在发送前完成已有归属绑定、订阅并持续读取 stdout。扩展可以独立启动工作，handled 的完成语义由真实命令决定，不能只按一个通用 disposition 判定。</p>
+<table><thead><tr><th>可观察事件/状态</th><th>确定转换</th><th>禁止行为</th></tr></thead><tbody><tr><td>未发出、明确拒绝</td><td>按现有 Queue/错误语义回退或重新受理。仅在有证据未受理且符合既有策略时重发。</td><td>把 RPC 拒绝当成已执行。</td></tr><tr><td>ACK started</td><td>属于已受理原生执行；消费原生事件、按真实 settlement 及最终消息结算。</td><td>ACK 即 succeeded；agent_end 即用户 Run 结束。</td></tr><tr><td>ACK queued</td><td>继续跟踪实际输入归属；原生消费或现有队列回退、取消形成明确结果。</td><td>只凭 queued 推断已进入模型上下文；同时在 Rook 与 Pi 队列重复执行。</td></tr><tr><td>ACK handled</td><td>输入被扩展处理。同步处理成功/取消按其真实结果归并；如命令独立启动工作，跟随其已有完成/结果契约。</td><td>统一判 failed；无条件等 agent_settled；没有结果证据就判业务成功。</td></tr><tr><td>ACK 丢失/迟到、EOF</td><td>若已有原生事件或 checkpoint 证明确实执行，以该证据推进；若可证实未受理，沿用安全回退；若仍无法确认，使用现有故障/中断恢复，不能盲目重送。</td><td>把传输不确定当成未执行；永久等待一个已无所有者的 ACK。</td></tr><tr><td>Stop 与出队竞争</td><td>现有 Stop 先取得取消归属，停止宿主新输入派发；按实际 Pi 版本用 clear_queue/abort 等原生操作并核对已消费与未消费项，保留原始消息和附件，沿用既有队列取消/回退语义。</td><td>假定两条 RPC 命令之间原生队列绝不消费；凭 clear_queue 返回文本重建附件；迟到 ACK 重新激活已结算 Run。</td></tr></tbody></table>
+<p>恢复：沿用现有 checkpoint、native id、resume 和无法恢复时 handoff；历史 SDK JSONL 用实际兼容版本 RPC 打开，含多轮、压缩和既有扩展记录。跨实例演练必须使用无原实例本地文件的新实例；逻辑 Session id、历史和业务队列不变。对断线/进程退出后收到的旧事件使用既有执行代次/所有权判据；有缺口才做最小修正。不增加每轮检查、额外 Session 上限或通用超时。参考 <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc-commands.md">Pi RPC 命令</a>、<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/json.md">事件语义</a>，实施以锁定版本实测为准。</p>
+<h3>B3 / 终态、checkpoint 与业务交付：具体契约</h3>
+<p><strong>这是 V5 的行为修复决策：</strong>若原生执行已经成功、有效结果已经在现有权威存储中保存，且没有未解决的必需业务操作，则仅原生 checkpoint 导出/保存失败，不得把已完成的 Run 或关联自动化执行改判失败，也不得重跑模型或业务工具。此前 V4 的“先验证是否存在此问题”已由最新实施反馈提供缺陷线索；仍须直接核查当前 finishRun、checkpoint 与自动化订阅终态的调用链再改代码。保留原始失败原因，记录续接降级，下一轮按现有恢复机制继续；不要求为续接成功新增状态表。</p>
+<svg class="engineering" viewBox="0 0 700 260" role="img" aria-label="执行、回答保存、上下文和交付独立结算，不因 checkpoint 失败重跑业务"><defs><marker id="v5-outcome-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="currentColor"/></marker></defs><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="190" y="10" width="320" height="44" rx="8"/><path d="M350 54V75H120V94 M350 75H580V94 M350 75V94" marker-end="url(#v5-outcome-arrow)"/><rect x="10" y="94" width="220" height="62" rx="8" stroke="#0d9488"/><rect x="240" y="94" width="220" height="62" rx="8" stroke="#d97706"/><rect x="470" y="94" width="220" height="62" rx="8"/><path d="M120 156V186 M350 156V186 M580 156V186" marker-end="url(#v5-outcome-arrow)"/><rect x="10" y="186" width="220" height="48" rx="8"/><rect x="240" y="186" width="220" height="48" rx="8"/><rect x="470" y="186" width="220" height="48" rx="8"/></g><g fill="currentColor" font-size="14" text-anchor="middle"><text x="350" y="36" font-weight="600">Native execution result</text><text x="120" y="116" font-weight="600">Run / Result</text><text x="120" y="136" font-size="12">Persisted answer / real result</text><text x="350" y="116" font-weight="600">Checkpoint</text><text x="350" y="136" font-size="12">Saved / degraded</text><text x="580" y="116" font-weight="600">Delivery</text><text x="580" y="136" font-size="12">Task / Outbox / Scheduler</text><text x="120" y="214" font-size="13">Settle actual Run</text><text x="350" y="214" font-size="13">Existing resume / handoff</text><text x="580" y="214" font-size="13">Retry delivery only</text></g></svg>
+<p>执行结果、结果可持久读取、原生 context 可恢复性、交付和诊断是不同事实。下面是判定表，不要求新增数据库枚举或四套状态机。用现有 Run 终态、恢复记录、执行记录及 Outbox 表达；仅在原有表示无法区分时增加最小必要字段或记录，不能新建存储体系。</p>
+<table><thead><tr><th>实际事实</th><th>Run / 用户可见结果</th><th>后续执行/交付</th></tr></thead><tbody><tr><td>原生成功；有效结果已保存；checkpoint 成功</td><td>按现有语义 succeeded，交付真实结果。</td><td>原生续接；现有交付按实际状态处理。</td></tr><tr><td>原生成功；有效结果已保存；仅 checkpoint 失败</td><td>保持执行成功；结果可读，记录 context 保存失败/降级。不得误称原生 context 已持久化。</td><td>下一轮先用现有可用上下文，无法恢复时 handoff；自动化不因 checkpoint-only 错误重跑；必要业务交付照常。</td></tr><tr><td>已有流式正文，但原生未成功或存在未完成必要操作</td><td>保留已生成正文，仍按真实原生失败、Stop 或中断收敛；不能以非空文本作为成功判据。</td><td>遵循既有中断恢复；不假定已完成业务。</td></tr><tr><td>结果未能持久化，或保存 ACK 丢失</td><td>不得宣称结果已可靠保存。先按既有权威读取/幂等键核对是否已提交；保留可得正文、故障记录及现有失败出口。</td><td>若结果已提交，只恢复后续交付；若未提交且有结果可用，按既有策略保存同一结果；不能为了补持久化盲重跑外部操作。</td></tr><tr><td>运行/结果保存成功；Task/通知交付失败</td><td>执行成功不代表 Task 或自动化业务已经交付完成；显示或记录现有交付失败/重试状态。</td><td>通过既有 Outbox/交付幂等键重试写回，不重跑模型和工具；仅真实交付成功后标记交付完成。</td></tr><tr><td>外部工具可能已产生副作用，结果无法确认</td><td>Run 收敛到既有 interrupted，并在 recovery/errorDetail 中记录 result_unknown 类原因；不留永久 running。</td><td>可继续同一 Session 的普通对话；对于该项未确认操作，先查询外部状态或使用既有安全重试语义。确需用户核对才核对，不新增全局人工审批。</td></tr><tr><td>仅 Trace/usage/可选诊断失败</td><td>不改变实际执行或交付状态。</td><td>缺失标未提供/记录诊断，正常 Chat 继续。</td></tr><tr><td>Stop、租约丢失或旧 owner 迟到</td><td>现有事务/所有权决定唯一权威终态，保留可得结果但不让旧执行者覆盖它。</td><td>下一 Run 由现有恢复机制处理；不能把诊断降级当作绕过 lease 的理由。</td></tr></tbody></table>
+<p>实现要点：在现有事务边界中区分 checkpoint-only 失败和权威结果/终态提交失败。若原实现把两者绑在一个事务中，先确认回滚范围和调用者；仅有可验证的 checkpoint-only 错误时，使用既有受保护的终态保存路径持久提交同一结果及降级记录。若结果提交/租约失败，遵守现有恢复与幂等机制，不用 catch-all 强行 succeeded。不要把已经成功持久化的 Run 再次提交成另一个终态；自动化根据实际 Run 结果及其已有业务交付契约判定，不把 checkpoint 状态当作重跑条件。保留原始 checkpoint 或现有可恢复副本，不能用损坏文件覆盖；若历史上下文缺失，走已有恢复策略，不能宣称完整恢复。是否需要修复旧 checkpoint 不含本轮历史的连续性缺口，由实际恢复契约与复现决定，不额外每轮构造 handoff。</p>
+<pre><code>native result → existing owner/lease + terminal arbitration
+  native failed/stopped/interrupted → preserve actual status + available text
+  native success with valid result → existing durable result/terminal path
+    checkpoint saved → normal resume
+    checkpoint-only failure → record degraded context; do not re-run
+    result commit uncertain → reconcile existing durable record; never guess
+  business delivery → existing Outbox/receipt → delivered or retry delivery
+  unknown external effect → existing interrupted + evidence; no blind replay</code></pre>
+<p>必须验证：注入只影响 checkpoint 的保存错误、整个结果事务失败、结果提交 ACK 丢失、Stop 与成功提交竞争、lease 丢失与结果写入竞争、工具完成但结果丢失、Outbox 首次写回失败。分别断言 Run 终态、正文可读性、原生续接/重建、关联自动化状态、外部工具及交付次数。仅在实际已有有效结果保存后才使用 checkpoint-only 降级规则；不能为了提高成功率改变统计定义。</p>
+<h3>B4 / 真实业务验收：五条路径</h3>
+<table><thead><tr><th>实际入口</th><th>核心样本/预期</th><th>证明方式</th></tr></thead><tbody><tr><td>Chat</td><td>同一 Session 自然语言触发公共 Skill，显式调用、多轮、插话、Stop、现有子代理/富回答；下一轮正常继续。</td><td>实际 Worker 进程与原生 RPC 证据、请求/Run id、模型可见元数据和工具调用、native id/结果。</td></tr><tr><td>智能体</td><td>实际绑定的身份与职责、允许的业务工具及受限操作；运行和续接。</td><td>执行身份、真实工具结果与实际交付。</td></tr><tr><td>反馈分析 Bot</td><td>独立 Task Session 使用 feedback_connector、feedback_read、专用 skill_read 等既有业务能力；分析结果写回原 Task；重复事件不重复交付。</td><td>实际 Bot Run、原生工具调用、Task 记录及 Outbox/交付键；不通过普通 Chat 冒充 Bot。</td></tr><tr><td>手动自动化</td><td>使用已有试跑/立即运行触发真实 Runtime，保存结果与既有交付。</td><td>实际执行实例、触发及执行记录、结果。</td></tr><tr><td>真实到点任务</td><td>现有 Scheduler 到点自动触发，不用手动试跑替代；验证一次触发、执行和记录/交付。</td><td>实际到点触发时间、执行记录、RPC 证据与唯一业务结果；允许使用已有安全测试任务。</td></tr></tbody></table>
+<p>本地先完成协议回放、错误注入、真实 Runtime 及已有集成测试，避免反复占用生产验证环境；Multica 等实际部署只跑核心 checklist。当前截图明确 Nyx/Caster 未启动、Multica 待回测，不把历史本地 RPC 结果包装成生产验收。用已有发布与合入流程，先确认候选版本中所有真实入口已经走 RPC，再移除废弃 SDK 执行入口；回退使用已知兼容版本及原生 checkpoint，不自动重放已产生副作用的任务。</p>
+<p>成功率与 TTFA：使用既有指标口径和相同模型/effort、任务、权限、工作目录，记录受理→首个可见响应/首个有效业务动作→最终结果、额外 Skill 探索、续接成功、错误分类及业务交付。短对照样本仅用于发现退化；真实成功率使用可比较生产窗口，单列主动 Stop、原生错误、Rook 集成错误、checkpoint-only 降级与交付失败。不得为了达标改分母或把未完成业务记为成功。</p>
+<h3>V5 / 交付顺序与明确退出条件</h3>
+<table><thead><tr><th>阶段</th><th>实施工作与退出条件</th></tr></thead><tbody><tr><td>P0 · 基线定位</td><td>对实际分支、AGENTS.md、最新本地复审和生产入口读码，确认 B1–B3 的缺陷与依赖。记录改造前事实，不重复进行 V4 泛化审查。</td></tr><tr><td>P1 · B1</td><td>补齐 SDK 专有业务工具、运行行为和配置/身份刷新；共享 RPC Worker 实现可启动、可复用、可回收，并通过对应状态机故障用例。</td></tr><tr><td>P2 · B2 + B3</td><td>修复输入处理与终态/保存/交付耦合，按上述表和 M1–M10 在实际代码验证竞态与失败出口。B3 不仅是测试任务，需要最小行为修复（若当前源码已修则提供证据）。</td></tr><tr><td>P3 · B4</td><td>五入口真实验收，确认候选版本实际执行 RPC，跨实例恢复及 Chat 成功率不退化。Claude/Codex 只验收相关共享改动，确证缺陷才修。</td></tr><tr><td>P4 · 收尾</td><td>按既有流程关闭四项阻塞；提供实际差异、状态机证据、回归结果、发布/合入评估；删除已废弃 SDK 执行路径与 SDK-only 拒绝分支，清理探针。保留 Pi 官方 Extension API/types。</td></tr></tbody></table>
+<p>全程以现有能力与原生行为为基线；不新增 Session 数量、时长、轮次、上下文或工具限制，不新增普通 Chat 每轮检查、强制握手、额外模型调用。只有真实新增竞态/缺陷才补有价值的回归。若测试暴露缺口，修复后针对性复验，不再重复产出泛化审查报告。</p>
+</section><section id="research"><h2>02 / 调研依据与可借鉴的实现</h2><table><thead><tr><th>项目/来源</th><th>核实到的实际机制</th><th>采用边界</th></tr></thead><tbody><tr><td>Orca · <a href='https://github.com/stablyai/orca/pull/25851'>Native Chat PR #25851</a> · <a href='https://github.com/stablyai/orca/pull/30924'>Skill PR #30924</a></td><td>2026-10-08 合入原生 Pi RPC 结构化 Chat，受监督进程、会话文件续接、事件及 settlement；10-20 合入 /skill: 前缀修复。</td><td>采用 RPC 生命周期和原生调用方式。菜单也会扫描磁盘，不照搬；本地文件不等于跨实例可靠存储。</td></tr><tr><td>T3 Code · <a href='https://github.com/pingdotgg/t3code/blob/main/apps/server/package.json'>Server scripts</a> · <a href='https://github.com/pingdotgg/t3code/pull/17190'>PR #17190</a></td><td>实际 package.json 含 record-pi-rpc-replay-fixture、record-claude-agent-sdk-replay-fixture、record-codex-app-server-replay-fixture。10-08 合入的 Pi 修复按 Workspace cwd 发现命令。</td><td>采用各自原生协议、真实协议回放及 cwd 一致性；不因此增加发现服务、缓存或通用协议层。脚本证明接入方向，不证明 Rook 恢复语义等价。</td></tr><tr><td>Multica · <a href='https://multica.ai/docs/providers'>Providers</a></td><td>Daemon 调用已安装 Runtime，支持运行时相关的 Skill 分发、会话续接等能力；各 Provider 支持范围不同。</td><td>借鉴安装环境与原生能力复用。当前公共 Skill 已安装，不逐轮复制清理；不把 Multica 的 daemon 宣称为三套相同 RPC。</td></tr><tr><td>Pi · <a href='https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md'>RPC</a> · <a href='https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc-commands.md'>Commands</a> · <a href='https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/json.md'>Events</a></td><td>JSONL 双向协议、prompt disposition、agent_settled、clear_queue/abort、Session 和原生 Skill。</td><td>当前文档说明协议能力，实施锁定实际部署版本，并用真实进程探针验证。</td></tr><tr><td>Anthropic · <a href='https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode'>Streaming Input</a> · <a href='https://code.claude.com/docs/en/agent-sdk/skills'>Skills</a> · <a href='https://code.claude.com/docs/en/agent-sdk/session-storage'>SessionStore</a></td><td>Streaming Input 保持会话以接收后续消息；SessionStore 批次失败可发 mirror_error、丢弃批次并继续。</td><td>继续当前 SDK resident 与原生配置；不把镜像当事务性 checkpoint。</td></tr><tr><td>OpenAI · <a href='https://learn.chatgpt.com/docs/app-server'>App Server</a></td><td>连接初始化、thread/start/resume、turn/start/steer/interrupt、item 与 turn/completed 结构化事件。</td><td>保留 App Server；匹配实际 Thread/Turn 和终态，不换 exec 或其他 SDK。</td></tr></tbody></table><p>调研事实来自公开文档、已合入 PR 和实际读取的 package.json；没有独立运行这些产品的测试。外部产品实现用于验证接入方向和具体机制，不替代 Rook 本身的故障恢复证据。</p></section>
+<section id="architecture"><h2>03 / 当前基线与目标架构</h2><p>现有《Rook 三个 Runtime 的 Session 管理机制》记录：ChatSession 创建后 Runtime 不变；每个 Session 由持久 Worker 串行执行 Run；Pi SDK、ClaudeResident、Codex resident 管理原生上下文；原生 JSONL/transcript/rollout 经校验后保存到加密 MySQL 配置文档；租约、空闲冻结、异常中断与 class A handoff 重建由 ChatManager 编排。现有《Rook Runtime 原生 Skill 感知接入》记录公共 Skills Linux 用户级安装和 TUI 感知已完成。此前的 Pi RPC 专项方案仍是 Pi 实现细节依据。</p>
+<svg class="engineering" viewBox="0 0 720 320" role="img" aria-label="Rook Web Chat 经现有 ChatManager 和 Session Worker 连接三个原生 Runtime，共用现有执行环境和 checkpoint">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="currentColor"/></marker></defs>
+<g stroke="currentColor" stroke-width="1.5" fill="none"><rect x="180" y="12" width="360" height="40" rx="8"/><rect x="180" y="68" width="360" height="50" rx="8"/><rect x="180" y="134" width="360" height="42" rx="8"/><rect x="12" y="208" width="220" height="52" rx="8" stroke="#0d9488"/><rect x="250" y="208" width="220" height="52" rx="8"/><rect x="488" y="208" width="220" height="52" rx="8"/><rect x="12" y="280" width="696" height="30" rx="8"/><path d="M360 52V68 M360 118V134 M360 176V208 M180 155H122V208 M540 155H598V208 M122 260V280 M360 260V280 M598 260V280" marker-end="url(#arr)"/></g>
+<g fill="currentColor" font-size="14" text-anchor="middle"><text x="360" y="37" font-weight="600">Chat · Agent · Bot · Scheduler</text><text x="360" y="89" font-weight="600">Existing Execution Coordination</text><text x="360" y="106" font-size="12">Run · Queue · Lease · Checkpoint · Recovery</text><text x="360" y="160" font-weight="600">Existing Session Worker</text><text x="122" y="229" font-weight="600">Pi RPC</text><text x="122" y="248" font-size="12">Replace SDK entry</text><text x="360" y="229" font-weight="600">Claude Agent SDK</text><text x="360" y="248" font-size="12">Keep resident</text><text x="598" y="229" font-weight="600">Codex App Server</text><text x="598" y="248" font-size="12">Keep resident / thread</text><text x="360" y="299" font-size="12">Native Skills / Tools · Existing encrypted MySQL checkpoint</text></g></svg>
+<p>复用 ChatSession 与 Runtime 绑定、请求去重、现有队列和进程监督；不新增 Session 策略或协议之外的限制，不要求三种 Runtime 共同支持所有操作。用户选择 Runtime 只在新建会话时生效；既有会话不会在失败后自动切换 Runtime。共享 Linux 用户安装环境与 per-session 工作目录、认证配置必须同时兼容，不能为加载公共 Skill 直接覆盖临时 HOME、CLAUDE_CONFIG_DIR 或 CODEX_HOME，不能改变权限边界。</p></section>
+<section id="adapters"><h2>04 / 三套 Runtime 实现契约</h2><h3>4.1 Pi — Native RPC（实施）</h3><p>在现有 Worker 监督范围内启动原生 CLI，保持活跃会话复用。先订阅事件，再发送命令；UTF-8 LF 分帧、请求 id 对应响应、stdout 持续消费，stderr 单独诊断。一个 Run 归属一条已受理的执行链。Chat、智能体、Bot、定时任务均使用这一原生 RPC 执行实现；共享代码而非共享进程或上下文。各入口沿用已有 RunContext、工具范围、执行身份、结果交付与恢复，不将 Chat 宽松权限传播给受限 Run。原有 SDK 自定义工具、模型/effort、压缩、扩展、fork、审批及图片等已支持能力逐项做等价迁移，不增加自研 Agent Loop。</p><pre><code>pi --mode rpc --session "$SESSION_FILE"\n\n{"id":"state-1","type":"get_state"}\n{"id":"skill-1","type":"get_commands"}\n{"id":"run-1","type":"prompt","message":"Use the relevant service skill"}\n# 显式调用示例，独立一轮\n{"id":"run-2","type":"prompt","message":"/skill:service-monitor Query status"}</code></pre><p>prompt disposition=started 才等待运行；handled 表示输入已被扩展命令或 input handler 消费，不表示独立工作已完成；按该命令实际语义处理，不盲等 agent_settled，也不能将独立启动的工作提前判成功；queued 必须与 Rook Queue 和 Run 归属一致，普通下一轮不提前进入 Pi 自身队列。agent_end 不等于完成，当前协议以 agent_settled 和实际原生终态判定执行结束；读取 checkpoint 和工具轨迹属于现有续接与诊断责任，不新增额外 idle 探测或完整 Trace 成功门槛。Stop 先处理 clear_queue 再 abort，返回清理的输入按现有产品 Queue 语义保存或取消，不能遗失或误执行。进程退出、超时和协议错误必须明确失败；禁止 EOF=成功。原生会话文件路径及 id 通过实际协议确认，启动前检查已恢复文件。</p><p>专项细节见此前 Pi RPC 实施方案；本篇补充三 Runtime 联合验收，不替代原方案。</p>
+<h3>4.2 Claude Code — Agent SDK Streaming Input（保留）</h3><p>保留 ClaudeResident 和现有 AsyncIterable inbox，使用 query({prompt: inbox, options})，在同一进程中逐条接收消息。示例只说明接入，不替换现有配置。</p><pre><code>const resident = query({\n  prompt: inbox,\n  options: { ...existingOptions, cwd: workspacePath,\n             includePartialMessages: true },\n});\nfor await (const event of resident) {\n  handleRuntimeEvent(event);\n}</code></pre><p>复用现有权限回调、MCP、模型及配置源；根据实际 SDK 版本核对 settingSources、skills、工具白名单和原生系统指令，不能为了 Skills 一次性开放所有来源。system/init 提供原生 id 和发现证据；stream_event 及完整 assistant/user 消息用于增量/最终归并和工具关联；result 必须核对 subtype/error，若现有迟到 steer 策略尚有后续原生 Turn，等待完整 Run 收尾。Stop 使用 interrupt，清理遗留工具进程遵循既有 supervisor。原生 transcript 在现有安全点完成校验及提交。</p><p>跨主机 SessionStore 的新增接口不是本期依赖：官方文档表明镜像批次持续失败可丢失，故不能直接替换当前 checkpoint。未来如采用，必须另行证明写入、恢复及 Run 终态一致性。</p>
+<h3>4.3 Codex — App Server（保留）</h3><p>使用现有 stdio Server 和 Thread resident，不迁移 Codex SDK 或 exec JSON 模式。一次连接初始化，绑定原生 Thread，持续执行多轮 Turn。</p><pre><code>codex app-server --stdio\n\n// JSON-RPC method sequence; params use installed schema\ninitialize → initialized\nthread/start or thread/resume\nturn/start → item events → turn/completed\nturn/steer / turn/interrupt\nskills/list</code></pre><p>按版本生成的协议类型核对字段；请求/审批/工具事件使用实际 threadId、turnId、itemId 归属。turn/start ACK 仅启动；turn/completed 的状态决定 native completed/interrupted/failed；将其映射至现有 Run 契约，不新增 checkpoint 或诊断完备性门槛。Stop 不假定所有子进程都已停止；复用现有 left-command 识别、resident 退役和 supervisor 清理。原生 rollout 恢复到受控 CODEX_HOME 路径后 resume，校验 provider 与 thread id，不重放展示文本作为完整上下文。</p></section>
+<section id="recovery"><h2>05 / Session 管理、恢复与重建</h2><table><thead><tr><th>场景</th><th>共同处理</th><th>Runtime 差异</th></tr></thead><tbody><tr><td>新建/下一轮</td><td>创建不可变 Runtime 绑定，获得现有 lease，按 Run 幂等键去重；同一 ChatSession 单 active Run，复用健康且配置/context revision 匹配的 resident。</td><td>Pi RPC/Claude SDK/Codex App Server 分别持有 native id。</td></tr><tr><td>网页刷新/网络断开</td><td>重新订阅现有 RunEvent 并回放；不重启 Runtime、不重复提交 prompt。</td><td>三者一致。</td></tr><tr><td>空闲冻结/计划发布</td><td>按现有 drain、Stop 原因和 checkpoint 契约完成或中断，停止 Worker 与工具进程。下一轮由新 Worker 获得执行权后恢复。</td><td>Pi 在安全点保存；Claude/Codex 按现有终态导出。</td></tr><tr><td>实例崩溃/租约丢失</td><td>原实例不得再写入 checkpoint 或终态。恢复已有 Run 的中断状态；新实例从最后已确认 checkpoint 恢复。不能证明工具结果时标记未知。</td><td>Pi 本地候选文件只按既有前缀/所有权和完整性判据接受；Claude/Codex 不把临时磁盘当跨实例事实源。</td></tr><tr><td>原生 Resume</td><td>恢复完整原生记录、校验版本/绑定/文件安全和可恢复边界，保持 ChatSession 与 native id。</td><td>Pi 指定 Session JSONL；Claude 按现有 SDK resume 文件方式；Codex 恢复 rollout 后 thread/resume。</td></tr><tr><td>原生 Rebuild</td><td>复用现有可重建条件、reset、resident 退役与 handoff 创建新 native id，沿用已有重试行为，不新增次数限制。优先使用户在同一 Chat 继续交互；不把原生 resume 失败直接升级成会话不可用。</td><td>保留 Pi 已有 header-only / handoff 兜底及 Claude/Codex 的现有缺失处理；若发现可用历史被静默丢弃，再根据证据做最小修复，不新增恢复拒绝条件。</td></tr><tr><td>中途停止/失败</td><td>区分用户 Stop、服务 drain、租约丢失与超时。沿用现有中断与重发契约，不新设重发审批门槛；不无条件重放已完成操作。</td><td>三个 Runtime 保留各自工具可观测性差异；不能把未收到 start 等价于未执行。</td></tr></tbody></table>
+<h3>现有恢复契约与 Chat 成功优先</h3><p>Rook 无本地持久化存储。恢复以既有 MySQL checkpoint 为跨实例持久副本；本地原生文件只用于当前进程或实例的临时执行，不能把同实例文件仍存在当作可用性的必要前提。保留 checkpoint 的完整原生记录（含分支、压缩及必要扩展元数据），而非只导出 Chat 展示消息。</p><pre><code>acquire existing lease → validate binding / context revision\n→ reuse clean resident OR restore checkpoint and launch\n→ send prompt exactly once per authorized attempt\n→ map events / track tool and prompt delivery evidence\n→ native completion; preserve and deliver available answer\n→ existing checkpoint / event persistence and recovery handling\n→ finishRun under existing lease and idempotency contract\n\nresume fails before safe execution → existing class-A rebuild + handoff\nuncertain effects or already committed prompt → existing interrupted/recovery policy</code></pre><p>Pi 专项重点：RPC 复用既有 checkpoint 节奏；验证 Session JSONL flush 的实际边界，仅修复必要适配问题。原生文件不完整时沿用现有恢复机制，不额外限制原生执行，不以工具 Trace 完整性决定 Chat 成功。先验证已有 SDK 历史能被相同兼容版本 CLI 打开并继续。新格式不覆盖最后一份已知可恢复副本；回退前验证格式兼容，不以重放原 prompt 替代恢复。跨实例恢复只保证既有原生 context，临时 Workspace/repo 文件是否持久仍由既有机制决定。</p><p><strong>保持现有语义：</strong>Run 归属、租约、checkpoint、重发与 handoff 均复用；不把不完整的可选 Trace 当成真实运行失败。对原生已经成功返回的有效回答，保留用户可见结果；续接降级、持久化错误与回答成功分别诊断，不能把降级当作完整恢复，也不能虚构成功。具体公共终态处理以当前 main 已有契约为准，只有确认影响 Chat 成功率的缺陷才修复。</p></section>
+<section id="events"><h2>06 / 原生 Skill 与 Trace</h2><table><thead><tr><th>能力</th><th>Pi RPC</th><th>Claude SDK</th><th>Codex App Server</th></tr></thead><tbody><tr><td>Skill 发现</td><td>get_commands；实际有效模型上下文</td><td>system/init、SDK 配置和真实调用</td><td>skills/list、真实原生调用</td></tr><tr><td>Skill 激活</td><td>模型按需读正文或 /skill:name</td><td>原生 Skill 调用</td><td>原生选择和显式引用（依版本/UI）</td></tr><tr><td>正文</td><td>message_update 的 text_delta</td><td>stream_event + 最终消息</td><td>item/agentMessage/delta + item/completed</td></tr><tr><td>工具</td><td>tool_execution_start/update/end</td><td>tool_use / tool_result 等实际 SDK 消息</td><td>item/started/completed 等真实 item</td></tr><tr><td>结束</td><td>agent_settled + 最终状态</td><td>result + 现有 Run continuation 判据</td><td>匹配 thread/turn 的 turn/completed</td></tr><tr><td>诊断</td><td>可见 Thinking、usage、retry、compaction</td><td>可见 Thinking、usage、系统消息</td><td>可见 reasoning summary、token、item 事件</td></tr></tbody></table><p>Skill 元数据由 Runtime 自动发现并进入其原生 Prompt，正文按需读；不因模型正常 read/cat 而改造。公共安装目录、真实 UID、HOME、cwd、实际工具与权限一致，避免为了诊断增加每轮扫描。列表可见、显式可调、自然语言可选是三个不同证据。仅有列表不足以证明模型可感知；通过随机标记 Skill、实际自然语言调用、必要时检查真实请求完成反向验证。</p><p>Trace 是非阻塞观测能力，通过现有 RunEvent 事件投影到 Chat 及可选 Developer Tools，保留原生工具 id、顺序、完成与错误。流式增量和最终消息合并去重；不把底层 step 当成用户 Run；不从缺失事件猜测完整 Thinking、工具完成或用量。详细调试内容及保存遵循现有授权和配置，不新增存储。提供原生实际可观测字段与宿主计时的来源区别。</p></section>
+<section id="parity"><h2>07 / 既有能力对齐：防止第二次 Skill 兼容问题（V3）</h2>
+<p><strong>复审结论：选型不变，V2 的能力兼容要求过于笼统，不足以直接指导 Pi SDK → RPC 切换。</strong> 原生 RPC 解决的是进程与通信边界，不会自动迁移 SDK 注入的工具、回调、模型注册、业务指令或权限上下文。最新用户提供的实施反馈已证实仍存在 SDK 专属生产依赖，详见 §08。此次需要把有真实产品依赖的能力逐项落到原生接口；不建设能力注册中心、通用兼容层、第二套 Agent Loop 或每轮兼容检查。能力对照只作为改造与发布验收材料，不能成为用户 Session 新门槛。</p>
+<h3>现有 Rook 证据与优先风险</h3>
+<table><thead><tr><th>现有产品能力 / 证据</th><th>迁移风险</th><th>具体兼容设计与验证</th></tr></thead><tbody>
+<tr><td><strong>P0 · 工具执行前的仓库准备</strong><br>《Rook Chat 富回答与首轮时延开发报告》记载：Pi/Claude 在第一个工具执行前等待仓库初始化；Codex 用原生 PreToolUse hook。该报告为预发验证，未证明当前生产已合入。</td><td>仅转发 RPC tool_execution_start 不具备阻塞工具执行的可靠语义。读到尚未检出的仓库，或者恢复为串行 clone 导致首轮延迟回升。</td><td>核实当前 SDK 的执行前回调；Pi 使用原生 extension 的 tool_call / 实际版本等价 hook，仅复用现有仓库 ready 同步逻辑，不增加新限制。测试慢检出：无需工具的回答先出；需要仓库的第一个工具读到真实检出结果。保留原有异常降级行为。</td></tr>
+<tr><td><strong>P0 · 业务 Tools / MCP / data_register</strong><br>同一开发报告说明三个 Runtime 已接入 data_register；Native Tool Events 报告有 Rook 定时工具摘要与 MCP 事件。</td><td>SDK customTools、闭包和身份上下文不会随 CLI 子进程自动存在。业务工具可能从模型工具定义中消失；直接映射为 Shell 调用会改变身份和返回契约。</td><td>逐项确认实际 SDK 注入工具；优先复用原生 MCP、Pi extension registerTool 和既有业务工具入口，在执行用户身份下传递完整调用及结果，保留权限与错误语义，不暴露凭据。用真实 Chat 触发 data_register，随后在 Chat/Share 读取数据引用；验证已存在的定时工具和业务连接器。仅为缺失的实际 SDK 功能补一个最小 extension 接点，不自建通用 tool RPC。</td></tr>
+<tr><td><strong>P0 · Provider / 模型 / effort / SSO</strong><br>《Session 管理机制》《原生 Runtime 支持进度》记录 per-session provider、模型、effort、执行 UID、登录和工具权限。</td><td>从 SDK 模型注册或注入凭据迁移到 CLI 时，模型列表可能正常，但真正请求使用错误 provider、默认模型或错误用户身份。</td><td>使用实际已配置的 Pi 原生模型配置（例如 models.json、已有 provider extension）和既有凭据注入，不把凭据写入持久公共配置。RPC get_available_models、set_model、set_thinking_level 按需使用；核对实际请求的 provider/model/effort。两个用户的既有业务访问、身份和受限执行不串用。普通 Chat 不增加权限审批或白名单；已有受限任务边界不放宽。</td></tr>
+<tr><td><strong>P0 · Skills / Prompt / Extensions</strong><br>《原生 Skill 感知接入》《原生 Runtime 合入评估》记录原生目录兼容、共享系统指令、默认 Skill 与显式 Skill 优先。</td><td>启动参数、临时 HOME、信任配置、覆盖 System Prompt、错误 Skill 前缀、禁用原生扩展均可能让已安装能力隐形。</td><td>从真实用户安装环境启动 Pi；保留原生发现、资源和扩展，原生系统指令上追加 Rook 业务指令（只使用实际版本支持的 append 接口，不整体覆盖）。显式调用走 /skill:name。核对现有默认 Skill 选择语义与自动调用禁用标记，不强行统一同名优先级。get_commands 只是发现证据；首次实际模型请求与随机值 Skill 真实执行才证明自动感知。Claude/Codex 仍使用现有原生机制；旧 G3 Claude 后续轮 Skill 命令未展开应纳入多轮显式调用回归。</td></tr>
+<tr><td><strong>P0 · 插话 / Queue / Stop</strong><br>《原生 Runtime 支持进度》记载三个 Runtime 插话线上通过；《Chat 会话呈现层开发报告》记载 Pi RPC 拒绝插话时保留排队消息，Pi SDK 支持插话。</td><td>RPC ACK 与真正投递不同；插话被拒后丢消息；clear_queue 只返文本，含附件输入可能丢失；Stop 后误跑未清队列。</td><td>用 steer / follow_up / prompt streamingBehavior 等真实协议能力，保持原有产品语义。以 Rook 已保存的原始消息及附件为准，不从 clear_queue 文本重新构造完整输入。插话未接收按既有 Queue 回退，不能凭拒绝认定整轮失败。验证工具执行中插话同轮送达、失败回队列、Stop 后下一轮和断线重连。</td></tr>
+<tr><td><strong>P0 · 原生上下文 / 恢复 / fork</strong><br>《Session 方案进展》《Session 恢复与 handoff 设计》记录原生恢复、空闲冻结、滚动发布中断续上，以及正常 Turn 不加开销；Session 管理报告记录 Pi fork。</td><td>将 RPC 进程当持久状态、用 get_messages 替换 JSONL、额外长度/时长限制或强制压缩，都会导致旧 Session 失效。</td><td>继续现有共享 checkpoint、自动 resume/handoff。RPC 原生 fork/switch_session、原生 auto compaction/retry 按现有能力对接；当前上游 get_entries 能读取含分支的 entry（不含 header），不要求迁移 checkpoint 格式，不增加每轮查询。验证已有 SDK 历史、包含压缩记录的长会话及无本地文件的恢复。报告曾验收 153,583 字节输入与两轮续接，作为历史回归样本而非新增上限。</td></tr>
+<tr><td><strong>P1 · 富回答 / Share / 反馈 / 附件</strong><br>《Chat 会话呈现层开发报告》与《Chat 富回答与首轮时延开发报告》记录 RunEventProjection、终态替换、rook-view、data_register、分享快照及反馈查看。</td><td>RPC text delta 与最终消息重复、terminal 顺序错误、图表引用丢失；图片变成纯文本或被额外大小限制拦截。</td><td>保留现有 RunEvent/outputId、最终回答、data id 与 Share 快照接口；Pi prompt/steer 支持原生 images，按现有附件通路传递。文件继续通过既有 Workspace 机制访问。验证流式到最终富回答、Stop 保留可见文字、刷新回放、分享与反馈快照、已支持图片/文件输入。富组件展示上限不是 Runtime 输入或上下文上限。</td></tr>
+<tr><td><strong>P1 · 子 Agent / 扩展交互</strong><br>《原生 Runtime 支持进度》报告普通 Pi Chat 子代理已线上验收；《Session 方案进展》记录 Claude/Codex 原生子代理。</td><td>启动 CLI 时漏装 extension、扩展的交互等待无法响应，或 Stop 无法覆盖现有子进程。</td><td>保留实际已用的 Pi 子代理 extension、工具及现有进程监督；验证真实子任务返回、主 Agent 使用结果、Stop 行为。Pi RPC Extension UI 可转发支持的交互，若当前产品使用 select/confirm/input 等才接通；任意 TUI 自定义组件不承诺 Web 等价，不伪造用户决定，不扩建 TUI 镜像。未使用的交互不成为普通 Chat 门槛。</td></tr>
+<tr><td><strong>P1 · Trace / Analytics</strong><br>《原生 Runtime 工具调用显示在执行过程》记录已有 NativeToolReport 与串行写链；Developer Tools V7 记载 Pi 已提供 outputId 关联 usage/context_usage，另两 Runtime 数据缺失则标未提供。</td><td>RPC 只展示工具但丢掉 Pi 现有 usage、模型 step、上下文占用；重复累计 Session token；未知事件导致整轮失败。</td><td>复用 RunEvent，按真实 message/turn identity 映射；当前上游 get_session_stats 提供累计值，不当单次 usage。仅按需读取统计，不新增每轮握手。缺失诊断降级为未提供，未知可选事件不影响回答；现有事件写入、终态读取和 Share 渲染保持。</td></tr>
+<tr><td><strong>P1 · 其他调用入口</strong><br>《原生 Runtime 支持进度》报告 Pi/Codex 自动化试跑、立即运行及智能体能力已有验证。</td><td>当前 Pi Worker 和工具入口可能被智能体、Bot 与 Scheduler 共用；仅切换 Chat 会留下 SDK 分裂路径，且已有 Bot 工具和交付契约可能退化。</td><td>由 T0 核实全部实际调用路径和运行身份；本期共享 Pi 执行入口统一使用 RPC，四种入口分别执行真实端到端验收，包含既有受限权限及业务交付；不改 Bot/Scheduler 产品编排，不把 Chat 的宽松工具策略传播到已有受限执行。</td></tr>
+</tbody></table>
+<h3>具体 Pi 原生接入示例：工具执行前语义</h3>
+<p>原生 extension API 提供 registerTool、tool_call、before_agent_start、provider 等接点。RPC 只是控制与观察通道，不能代替执行前 hook。以下为说明责任边界的示意，函数名不代表 Rook 当前实现，实际签名以部署版本确认。若当前已有可复用 extension/MCP，直接使用，不新增 extension 框架。</p>
+<pre><code>// Pi extension illustration; reuse existing implementation
+export default function (pi) {
+  pi.on("tool_call", async (event, ctx) =&gt; {
+    // Existing first-tool repository initialization contract.
+    await existingRepoReady(event, ctx);
+    // No new tool, token, or Session limit.
+  });
+
+  // Register only already-used Rook tools that are otherwise missing.
+  pi.registerTool(existingRookToolDefinition);
+}
+
+// RPC host: launch Pi with real native resources and the existing
+// extension when needed; forward prompt/steer/images and native events.
+// Do not replace AgentSession or manufacture available_skills.</code></pre>
+<p>参考实际官方源码：<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/extensions/types.ts">Extension API 类型（tool_call、registerTool、before_agent_start 等）</a>、<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/agent-session.ts">AgentSession 工具 hooks</a>、<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc-commands.md">RPC 命令（images、steer、clear_queue、模型、fork、get_entries、统计）</a>、<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc-extension-ui.md">RPC Extension UI</a>。上游 main 并非 Rook 已安装版本；无需为了对齐文档强行升级，实施检查实际版本和现有能力。</p>
+<h3>防止再次出现 Skill 兼容困境的最小方法</h3>
+<p>在 T0 一次性对照三条真实通路：原生 CLI（Pi RPC / TUI）、当前 Rook（Pi SDK 等）和迁移后的 Rook。对每项已存在能力记录实际配置来源、现有代码落点、目标原生接口、真实用户可观察证据。基线应包含当前 main 与已有待合入功能的区别。用相同模型、用户权限、cwd、原生资源、任务比较；原生能力未经过 Rook 的业务层时可通过等价工具探针，不强求输出逐字一致。已有协议回放用于确定性事件与状态验证，真实 Chat 验证用户能力；至少一轮跨实例且本地文件不存在的续接。</p>
+<p><strong>评审完成条件：</strong>对以上有实际依赖的能力逐项给出已保留、已修复或未验证；存在实质产品回归则先修复再切换 Pi。无需对全部上游 CLI 功能做穷举，不新增任何生产 Chat 检查、全量扫描、额外 LLM 路由、会话上限或独立兼容性平台。后续正常 Runtime 更新沿用现有回归，只补此次发现的高价值能力样本。</p>
+<p><strong>证据边界：</strong>本轮重新读取了 V2、12 月 1 日原生 Runtime 支持进度与合入评估、11 月 30 日工具事件和 Session 进展、12 月 3 日 Chat 呈现/富回答开发报告、已有 handoff 与 Developer Tools 方案、12 月 4 日 Skill 部署方案及 Pi 上游接口。部分是本地测试或预发报告，并非当前线上结果。未访问 Rook 最新 main，未实际运行 CLI 或集成测试；风险为基于已报告依赖的迁移风险，不宣称现有实现已发生这些缺陷。</p></section><section id="cutover"><h2>08 / 生产切换：SDK 剩余依赖与四类入口</h2>
+<p><strong>最新事实基线（用户提供的实施反馈，2026-12-04；尚未直接检查这些源码）：</strong>生产常驻 Pi Worker 仍传入 <code>--pi-sdk</code>；直接删除该参数会导致 Worker 启动退出。已有真实本地 RPC 验证：公共 Skill 渐进式加载、两轮原生 Session ID 复用、schedule_* 与插话。反馈指出此前部署验收仍走 SDK，Chat、智能体、Bot、定时任务尚缺实际生产 RPC 路径的验收。因此不能把本地 RPC probe 当成完成迁移。</p>
+<table><thead><tr><th>依赖/实际线索</th><th>最终处理</th><th>可验证结果</th></tr></thead><tbody><tr><td>启动与生产分派<br>isolated.ts / native-worker.ts</td><td>接通现有 Worker 到真正的 RPC resident，处理启动、退出、回收及恢复；不只删除标志。核对全部入口与共享调用链。</td><td>四类真实入口的执行证据能证明实际启动了 Pi RPC。不是 SDK 包装 RPC；不长期保留 SDK 执行器。</td></tr><tr><td>subagent<br>pi-sdk-runtime.ts</td><td>复用当前子代理实现，通过 Pi 原生 Extension registerTool 或已验证的既有业务工具通道接入；核对子调用结果、取消与进程归属。</td><td>Chat 及确实使用该能力的 Bot 能启动子任务、接收结果；Stop 后不遗留执行。</td></tr><tr><td>feedback_connector / feedback_read / skill_read<br>pi-sdk-runtime.ts / native.ts</td><td>保留现有反馈专用工具、输入 schema、授权、结果和错误语义。优先复用已接入 RPC 的 schedule_* 工具通道；有必要时使用最小 Pi Extension。反馈专用 skill_read 不与普通原生 Skill 文件读取混淆。</td><td>真实反馈分析读取关联证据、完成分析并写回 Task；RPC 能力等价后移除仅检查 Pi SDK 的 native_feedback_analysis_unavailable 分支。不得将专用工具开放给无授权普通 Chat。</td></tr><tr><td>schedule_* / data_register / MCP</td><td>schedule_* 与插话已有本地验证，不重做；核实实际 data_register 等是否已接通，缺失才补。</td><td>真实定时任务受理、试跑/触发和交付；真实富回答数据引用在 Chat/Share 中可读取。</td></tr><tr><td>Step 计时 / usage / context_usage</td><td>从原生 turn/message/tool 事件映射至已有 RunEvent；按实际提供的数据计算，不额外扫描 Session。</td><td>不丢既有可用指标，不重复累计；缺失可选数据标未提供，不影响执行。</td></tr><tr><td>DSH compaction</td><td>若当前已生效且属于既有产品能力，复用其实现，通过 Pi 原生 session_before_compact 承接；验证实际返回类型及失败后的原生处理，不强制额外压缩、不新增阈值。</td><td>正常压缩与续轮不退化；定制失败遵循原生/现有恢复机制，必要时保留 Pi 原生压缩，不因定制诊断错误使 Chat 卡住。</td></tr><tr><td>模型请求空闲超时</td><td>审查 SDK 的实际超时作用域及其必要性，迁移已有 Provider/传输层行为或采用等价原生能力；不以 RPC stdout 静默作为模型超时，不增加 Session、Turn、工具时长限制。</td><td>真实慢模型、长工具、原生重试和压缩不被误杀；真实连接失败仍进入已有终态/恢复。</td></tr><tr><td>配置与凭据刷新</td><td>原生 set_model / set_thinking_level；其余凭据、Owner 与配置刷新复用现有策略。动态不可更新才按原有配置变更条件退役并 resume，不默认每轮重启。</td><td>变更后真实请求使用正确身份、provider/model/effort；失败走现有处理，不静默用旧身份；正常后续 Turn 不新增握手。</td></tr></tbody></table>
+<h3>共享执行接口的边界</h3><p>复用现有 Worker 接收业务执行上下文的方式，为 Pi Extension 提供本次 Run 的实际授权和业务工具入口；不能让常驻 Extension 闭包一直使用第一轮的身份、任务 ID 或过期凭据。每个 Run 使用既有有效配置，晚到请求不得写回下一轮。仅在发现 SDK 进程内能力无法跨进程调用时补最小原生适配，不引入通用 Tool Server、第二套注册表或自研 Agent Loop。Pi SDK 可以继续作为官方 Extension 的类型/API 依赖，但不得作为生产 Agent 执行路径残留。</p>
+<table><thead><tr><th>入口</th><th>编排与身份</th><th>结果与验收</th></tr></thead><tbody><tr><td>Chat</td><td>现有 ChatSession / 当前用户</td><td>正常问答、Skills、插话、Stop、富回答、原生多轮与重连。</td></tr><tr><td>智能体</td><td>已有智能体绑定和 RunContext / Owner</td><td>实际工具范围、任务上下文、两轮继续执行和取消。</td></tr><tr><td>Bot</td><td>已有 Bot/Task Session、Inbox / Queue / Owner；不依赖 Chat 业务入口</td><td>反馈分析真实工具调用、任务写回、重复事件去重、下一轮继续与跨实例恢复。</td></tr><tr><td>Scheduler</td><td>已有定时任务触发与执行记录 / Owner</td><td>试跑或真实测试触发、结果记录与交付、恢复及取消；不重复执行已完成触发。</td></tr></tbody></table>
+<p>上述是四条产品调用链的验收分类，不要求新建四套 Worker。Bot 和 Scheduler 如收到阻塞式 Extension UI 请求：实际存在人工交互通道时沿用已有等待、回复与取消机制；没有通道时按 RPC 协议回传匹配 id 的 cancelled:true，不编造批准或默认肯定答案，不永久等待无人响应。fire-and-forget 的 notify/status/widget 不需要回包，不应阻塞执行。Chat 仅接入已有产品所需的交互。官方依据：<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc-extension-ui.md">RPC Extension UI</a>；<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc-commands.md">RPC 命令</a>；<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/extensions/types.ts">原生 Extension 类型</a>。</p>
+</section>
+<section id="state"><h2>09 / 每项功能的状态机审查：执行状态必须可收敛</h2>
+<p><strong>要求：</strong>实现时逐功能检查实际状态机，包括隐式布尔标志、Promise、回调、队列所有权、租约、原生事件和持久化记录。复用已有 Run、Session、Inbox、Outbox、Worker 状态模型，不把下面用于审查的逻辑名称机械地变成新的数据库状态或独立状态机框架。不新增任何生产请求准入、每轮探测、人工确认、Session 限制或兜底超时。已有状态能表达就复用；仅在实际发现无法判别或无出口的状态时做最小修复。</p>
+<p>“不处于未知状态”指系统始终能够说明当前执行属于谁、为何等待、下一步由谁推进、何时按已有契约结束。分布式故障可能使外部工具副作用无法确认：此时必须把 Run 收敛至现有 interrupted 等明确终态，记录 result_unknown 类原因及可查证据，不能虚构工具成功或声称外部副作用必然未发生。下一轮依旧可用现有 resume/handoff 继续；不能因为这项证据不足而永久封锁整个 Session。</p>
+<h3>状态责任与转换</h3>
+<table><thead><tr><th>功能/权威来源</th><th>正常状态与触发</th><th>异常出口与验证重点</th></tr></thead><tbody><tr><td>M1 · Worker / resident<br>现有 Supervisor、lease、进程事件</td><td>不存在 → 启动 → 可复用空闲 ↔ 执行中 → 退役/冻结 → 不存在；复用既有配置 revision 与原生 id。</td><td>启动失败、EOF、异常退出、drain、归档、租约丢失必须通知现有管理层并清理；旧实例不能继续提交。回收不是删除逻辑 Session；无本地文件仍可恢复。</td></tr><tr><td>M2 · 原生上下文/绑定<br>现有 checkpoint、native id、reset</td><td>新建 → 原生绑定 → 可续接；进程失效 → 现有 resume → 同一 native id；确无法恢复 → handoff → 新 native id。</td><td>缺失、损坏、格式不兼容、switch/new/fork cancelled 分别按现有语义处理；失败恢复错误记录 MySQL；不把空 context 当完整恢复，不新增重建次数。真实跨实例与 SDK 历史验证。</td></tr><tr><td>M3 · Run / native execution<br>现有 Run 与原生终态</td><td>已受理/排队 → preparing/running → native step/tool/retry/compaction → closing → 已有 succeeded/failed/stopped/interrupted。</td><td>Pi agent_end 不终结 Run；agent_settled 结合真实最后消息与 aborted、retry 状态；Claude result 结合既有 continuation；Codex 匹配 threadId/turnId。Stop 与正常结束竞争按现有事务裁决。无有效回答且原生错误不能误成功；已得到回答不因可选诊断缺失丢失。</td></tr><tr><td>M4 · 输入投递 / steer / Queue<br>现有请求键、原始消息及附件</td><td>排队 → 发送中 → accepted/queued/handled/rejected → 实际执行、已有 Queue 回退或已取消。</td><td>ACK 不是完成；发送后 ACK 丢失与拒绝前未受理不同；不能无条件重发。clear_queue 后 abort 的交叉竞态按既有策略处理，保留完整原始消息及附件，不以文本重建附件。测试迟到 ACK、重复投递、Stop 交叉和扩展 handled。</td></tr><tr><td>M5 · Skill / Extension / 配置<br>原生资源发现及实际 RunContext</td><td>安装/配置可用 → 原生发现/注册 → 模型可见 → 按需激活/调用；配置变更在现有生效边界更新。</td><td>发现列表缺失不等于正常 Chat 失败；自动和显式调用分开验证，已禁用的原生能力不擅自开启；专用工具有授权才可见；注册或调用失败按真实工具语义反馈，不无限等待。</td></tr><tr><td>M6 · 业务工具 / repo ready / subagent<br>原生 toolCallId、既有授权及业务结果</td><td>已请求 → 原生 pre-tool hook/准备 → 执行 → 结果/错误/取消；子 Agent 以既有父子归属返回。</td><td>pre-tool hook 失败按原有工具错误或降级策略，不虚构 ready；注册工具的异步桥接必须传递取消、错误和执行身份。工具结果丢失进入现有明确中断/结果未知记录，不等同未执行，不盲重放。验证 feedback_*、skill_read、subagent、schedule_*、data_register。</td></tr><tr><td>M7 · 模型请求、重试、压缩及刷新<br>Provider、原生事件和现有配置</td><td>模型请求 → 流式/原生等待 → 完成、原生重试或失败；压缩 started → completed/failed/aborted → 原生继续或失败；刷新按既有配置边界。</td><td>低层 retry 不能提前结束 Run；长工具不被模型空闲超时误判；定制压缩异常有原生或现有恢复出口；凭据错误不得静默切换身份。不得自设 token/轮数/时长限制。</td></tr><tr><td>M8 · Extension UI / 审批<br>原生 request id、现有交互/授权</td><td>非阻塞通知直接投影；阻塞请求 → 有人/可用通路等待 → 匹配 id 回复或取消。</td><td>无交互通路的 Bot/Scheduler 返回协议取消；Stop/退役清理 pending 交互；通知不等回包；断线或迟到回复不能作用于下一轮。不新增审批流程。</td></tr><tr><td>M9 · 持久化与 UI/Trace<br>现有 final answer、checkpoint、RunEvent</td><td>增量输出 → 原生最终消息 → 现有终态与正文保存；checkpoint 照常保存；Trace 按实际事件展示。</td><td>回答、续接与诊断状态不混成一个门槛。可选 Trace 缺失不阻塞；持久化失败保留真实回答和失败记录，后续沿用已有恢复；不谎报保存成功。晚到/重复/旧 generation 事件不覆盖终态。Share/富回答不重复渲染。</td></tr><tr><td>M10 · Bot / Scheduler 业务交付<br>既有 Inbox、claim、Run、Outbox/Task</td><td>触发已保存 → 领取/执行 → Runtime 结束 → 结果保存 → 待交付 → 已交付或既有失败/重试出口。</td><td>运行成功不等于 Task 写回成功。结果已保存只重试交付，不再次执行模型/工具；已交付的事件去重；旧 claim 不能覆盖新 Task/交付版本。等待人工输入走既有可恢复机制。</td></tr></tbody></table>
+<h3>跨状态不变式及可达性检查</h3>
+<ol><li>同一个执行事实只有一个权威来源和归属；重复/乱序/迟到事件不能开启第二个 Run、覆盖终态或串到下一轮。Run 的现有终态只能提交一次。</li><li>每个活动状态都有明确拥有者、当前等待的事件或依赖，以及成功/失败/取消/所有权丢失的退出路径；不存在没有 Worker 或合法等待对象的永久 running。</li><li>原生 Session 和业务 Session 分离：原生 id 可依法重建，逻辑 Chat/Task Session、历史及队列保持已有契约；无需本地持久化，不为恢复新增日常模型调用或数据库往返。</li><li>Runtime 原生完成、用户可见回答、checkpoint 可恢复性、Outbox 交付与 Trace 完整性分开判定。不能因为某个辅助状态未提供数据而让正常 Chat 失败或悬挂，也不能以有回答掩盖真实运行、保存或交付错误。</li><li>进程与 lease/claim 所有权一致，失去所有权的实例不能再写权威状态。不能因为进程丢失而假定外部副作用未发生；复用已存在的幂等和交付去重，不承诺任意外部服务 exactly-once。</li><li>三个 Runtime 保留原生能力和既有执行语义；新增状态检查用于开发评审和测试，不新增生产路径的限制。</li></ol>
+<h3>实施中的状态机 Review 方法</h3>
+<p>对每个改动功能由实现者先在实际源码中列出已有状态、事件、转换条件、权威存储、所有者、异常出口；将 M1–M10 映射到真实代码与已有测试。对未修改能力只核对接口和现有回归，不为形式重写状态机。重点检查组合竞态：Stop × 原生完成，进程退出 × prompt ACK，lease 丢失 × checkpoint/结果提交，重试/压缩 × agent_end，Bot Outbox 失败 × 已生成结果，阻塞 UI × 取消/断线。使用现有确定性回放、故障注入和实际 Runtime 验证关键转换；只有现有状态关系难以审查时才复用项目已有状态模型/检查工具，不要求引入新形式化平台。每个发现的问题要有反例、最小修复及重验结果；已具备等价状态和出口的功能不改代码。</p>
+<p>历史参考：既有《Rook Session 恢复状态机》曾使用多实体状态表、不变式和 TLC 反例验证设计，《Rook Runtime 状态机评估》《Rook Session 恢复与 handoff 设计》明确了已有 Run 终态、自动重建及正常路径零新增开销。本次只对 RPC 迁移影响和各实际入口做一致性检查，不将历史设计模型当作当前实现已证明，也不重建这些已完成机制。</p>
+</section><section id="tests"><h2>10 / 实施计划与验收</h2><table><thead><tr><th>任务</th><th>实施与完成判据</th></tr></thead><tbody><tr><td>T0 · 真实基线与状态映射</td><td>读取 Rook 当前分支/main、AGENTS.md、实际 RPC/SDK 代码及已验证记录。确认截图中的 --pi-sdk、业务工具、DSH、超时与刷新依赖，四类入口真实调用链及已有 M1–M10 状态归属。保留已有通过证据；不重复选型和设计恢复机制。</td></tr><tr><td>T1 · SDK 专有能力迁移</td><td>优先补 subagent、feedback_connector、feedback_read、反馈专用 skill_read；核对 data_register 等。复用 schedule_* 已接通方式，保留现有授权与 repo-ready Hook，接通 Step/DSH/凭据配置。每个改动完成对应状态转换及故障测试；原生 Skill 已验证部分不重做。</td></tr><tr><td>T2 · 生产 Worker 切换</td><td>在共享 Pi 执行入口完成真正的 RPC resident，保留监督、原生 Session、checkpoint、RunEvent 和恢复。先做实际 SDK 历史兼容、Stop/Queue、无本地文件的跨实例恢复；旧执行路径仅作为发布切换期间回退手段，不永久双轨。</td></tr><tr><td>T3 · 四入口真实验收</td><td>Chat、智能体、Bot、定时任务均证明实际使用 RPC；按实际产品能力验证结果、工具、Task/Outbox 交付、取消、恢复与用户身份。测试本地能覆盖的先在本地完成；真实部署只跑必要核心 checklist。Claude SDK 与 Codex App Server 保留，做已有关联能力回归，缺陷才修。</td></tr><tr><td>T4 · 状态机复审与收尾</td><td>逐功能核对真实状态转换、所有权、异常出口与组合竞态；复用已有测试，不新增生产检查。确认用户 Chat 成功率不退化，现有恢复可用，四入口无 SDK 生产执行依赖；按既有发布/合入流程在验收后删除废弃 SDK 执行器及专属拒绝分支。Extension SDK 类型/API 可以保留。</td></tr></tbody></table><p>实施顺序 T0 → T1 → T2 → T3 → T4；状态机 Review 贯穿各改动而非只在最后补文档。每个任务记录可审查结果、未验证项、实际代码差异和相关测试。测试门槛用于发布验收，不是运行时额外限制。</p><h3>验收矩阵（目标与取证，不是已完成结果）</h3><p><strong>首要指标：Chat 成功率不得下降。</strong> 在固定 Runtime/模型/任务、相同观测窗口和可比较负载下，对照迁移前后实际用户请求的成功率、失败原因分布、首次有效回答/动作延迟、下一轮续接成功率。用户主动 Stop 单列，不混入失败；原生失败和 Rook 集成额外失败分别统计。恢复/重建成功、诊断缺失和已返回有效回答但持久化异常单独记录，不靠修改统计口径制造提升。至少三次对照仅用于发现明显行为差异，不能证明生产成功率；沿用已有生产指标与发布流程验证真实回归。验收测试是发布验证，不是每次 Chat 的附加准入。</p><table><thead><tr><th>验证</th><th>可审查的通过条件</th></tr></thead><tbody><tr><td>V1 · 原生 Skill</td><td>公共目录随机标记探针，无 Workspace 副本；三个真实 Runtime 原生发现，显式和自然语言任务获得正确标记，移除后新进程不再发现。无关任务不应无故读正文。</td></tr><tr><td>V2 · 多轮/并发/刷新</td><td>同一 Chat 三轮追问使用同一逻辑原生会话；resident 复用与回收符合现有约束；两个快速提交不混 Run；刷新不重复 prompt，事件回放不重复正文。</td></tr><tr><td>V3 · Trace/Stop/权限</td><td>真实流式增量、工具 start/result、失败、重试、压缩、审批和 Stop 有匹配归属；注入 ACK 后异常退出、Pi agent_end 后重试、Claude 迟到 steer、Codex 非匹配 turn/completed 等实际边界，不出现误成功。</td></tr><tr><td>V4 · 原生续接</td><td>冻结、进程崩溃、跨实例、发布后追问，保持应保留的 native id 与原生历史；覆盖已压缩历史。Pi 额外验证旧 SDK JSONL 直接 RPC 续接及回退兼容。</td></tr><tr><td>V5 · Rebuild/副作用</td><td>损坏或缺失 checkpoint、绑定冲突、重建再失败、租约丢失、工具在飞/已完成但结果未知；按既有恢复/重发机制继续 Chat，旧 owner 不得提交，避免重复 prompt 或副作用；不新增限制。删除本地临时目录后应仍可依赖共享持久化恢复。</td></tr><tr><td>V6 · 能力等价</td><td>现有认证、权限、模型/effort、用户输入（含已支持附件）、工具/MCP、扩展及 Pi fork 等能力不退化；对未支持功能不强建公共抽象。</td></tr><tr><td>V8 · 非阻塞降级</td><td>在已有测试设施中分别模拟 Skill 列表、Trace/usage 缺失及 checkpoint 导出/持久化异常；前两类不得阻止正常 Chat；后一类保留有效回答与失败事实，通过现有机制续接或重建，不新增整会话失效门槛。不得因此误报持久化成功或重复业务操作。</td></tr><tr><td>V9 · 四入口生产路径</td><td>从实际 Chat、智能体、反馈分析 Bot、定时任务触发至最终交付，确认执行的是 Pi RPC 而不是 SDK 或孤立 demo；各入口保留身份、工具、Session 与原有权限。仅作必要的真实部署验收。</td></tr><tr><td>V10 · 状态机与组合竞态</td><td>逐项映射 M1–M10 至现有状态/回调/事件/权威记录；对改动和发现的缺口执行成功、失败、取消和故障注入回归。Run 不永久悬挂，未知工具结果明确收敛，诊断故障不阻断 Chat，Bot 交付重试不重跑已保存的执行。正常路径不增加会话限制或握手。</td></tr><tr><td>V7 · 性能与正确性</td><td>固定模型、effort、工作目录与工具；各场景旧 Chat/新 Chat/原生入口至少三次，对比首次有效业务工具耗时、无必要探索次数、模型轮次、可得 Token 与结果。业务正确性不退化，减少已证实冗余；不假定 RPC 本身提速。</td></tr></tbody></table><p>采用 T3 Code 类似的真实协议样本回放验证映射和状态边界，但不能代替真实 Runtime/多实例验证；复用项目既有测试设施，不新建测试平台。最终交付应包含实际代码差异、真实轨迹、失败注入及对照结果、剩余问题、合入评估。T1/T2 只改变 Pi 底层执行实现；Claude/Codex 维持已选原生接入。V5 在 V4 全部 Pi 生产入口与 M1–M10 的基础上，以四项实际阻塞为实施优先级，同时保留 V2 的用户明确约束：Rook 无本地持久化、现有 Session 恢复已经建设、Chat 成功率第一、不得新增原生 Runtime 之外的 Session 限制。此前方案与上述原则冲突的额外成功条件、恢复拒绝、新增限制及仅限 Chat 的迁移范围均以 V5 为准。Pi RPC 专项此前的示例不得被解释为新增门槛。仍不迁移 Claude SessionStore；Bot/Scheduler 仅纳入底层共享 Runtime 迁移和实际验收，不扩大产品建设范围。没有检查 Rook 最新 main 或执行集成测试；不声称已验证成功率或持久化故障降级。</p></section>
+<section id="final-review"><h2>11 / 三轮最终 Review 记录</h2><table><thead><tr><th>评审轮次</th><th>发现的缺口</th><th>本版修订及结论</th></tr></thead><tbody><tr><td>R1 · 能力和范围</td><td>V3 未明确全部 Pi 生产入口统一迁移；本地 RPC 已通但 --pi-sdk、反馈分析与运行行为仍依赖 SDK。</td><td>§08 明确 SDK 剩余依赖、实际原生接点、四入口和清理顺序；不再以 demo 完成替代生产切换。方案级通过。</td></tr><tr><td>R2 · 状态机与异常</td><td>Run、原生 Session、输入投递、工具、可选 Trace、业务交付等状态容易混用；阻塞 UI 在 Bot 无宿主回复时可能悬挂。</td><td>§09 逐功能状态转换及所有权、退出路径、不变式；不把外部结果未知变成无限 running，不把缺失诊断变成失败；官方 RPC disposition/settlement/UI 回包已核对。方案级通过。</td></tr><tr><td>R3 · 实施与验收</td><td>只删除 --pi-sdk 会导致生产 Worker 无法启动；先切换再补工具会重演 Skill 兼容问题；扩大状态机可能伤害 Chat 成功率。</td><td>T0–T4 先迁移依赖后切换，四入口真实验收后清理；状态机审查用于开发，不新增生产限制；保留现有共享存储及恢复重建。方案级通过，实施回归待验证。</td></tr></tbody></table><p><strong>V4 评审结论：</strong>V4 的三轮审查保留为历史依据；按 V5 四项阻塞的具体契约直接实施，不再选型、不重建 Runtime 或 Session 框架。多轮 Review 为本次对文档、历史报告、用户提供实施反馈与上游接口的三个独立审查角度；未执行 Rook 代码、未独立运行生产测试或形式化检查，也不声称独立 Agent 复审。实施者必须核对当前真实状态机与源码及现场运行证据。方案通过不等于合入或生产成功率已达标。</p></section>
+<section id="v5-review"><h2>12 / V5 最终审核：三轮交叉复核</h2>
+<table><thead><tr><th>评审</th><th>发现与收敛</th><th>结论</th></tr></thead><tbody><tr><td>R1 · 事实/范围/能力</td><td>最新截图表明 RPC 本地部分能力已通，但生产 Worker 切换未闭环。V5 不把本地证据升级为线上结果；保留 SDK 剩余工具、DSH、超时、凭据和已有恢复机制迁移契约；五类入口区分手动与真实到点。</td><td>方案通过；B1/B4 仍待实际实现/验收。</td></tr><tr><td>R2 · 状态与失败语义</td><td>ACK 不等于执行，handled 不等于失败；clear_queue/abort 非原子；父进程变量不能刷新子进程；checkpoint-only 失败与结果持久化失败必须区分；外部结果未知不能永远 running。</td><td>明确 B1–B3 状态表、所有权及异常出口；不盲重发、不增加全局审批、不掩盖失败。</td></tr><tr><td>R3 · 实施与验收</td><td>V4 曾把成功与续接降级写成原则但缺少具体提交分支；V5 补齐保存/终态/交付决策表及故障注入；先修复后切换与真实业务验收，不把验收变成每轮准入。</td><td>方案级通过；代码、状态机回归和生产验收仍未通过验证。</td></tr></tbody></table>
+<p><strong>最终评审结论：</strong>V5 可以作为实施依据。B1–B4 尚未关闭，不得宣称生产切换完成。本轮是同一助手对最新截图、现有 V4 和已有原生协议证据的三种审查角度，不是独立 Agent 或已运行状态机模型；未读取最新 Rook 实现、未执行 Runtime 或生产测试。V5 具体设计选择包括：允许通过已有恢复更换无法热更新的 resident；checkpoint-only 降级不翻转已可靠保存的有效业务成功；未知副作用只影响相关操作、不永久封锁 Session；五类真实执行入口分别取证。实施者核对现有状态和业务契约，关闭实际缺陷后按现有流程发布。</p>
+</section>
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end -->
+</body>
+</html>
