@@ -2743,6 +2743,24 @@
           "updated_at": "2026-12-04T11:29:25.646966Z"
         }
       ]
+    },
+    {
+      "category": "技术方案",
+      "collection": "Runtime 与模型选择",
+      "description": "将 Pi SDK 执行入口替换为原生 RPC；复用现有 Worker、Skill、RunEvent、checkpoint 和 handoff，覆盖恢复、重建及真实验收。",
+      "id": "rook-pi-rpc-runtime",
+      "project": "Rook",
+      "title": "Rook Pi RPC Runtime · 实施方案与调研",
+      "versions": [
+        {
+          "digest": "4403faccc5e2cf6ef16df53d346dc9810592188b4872b1337e7b6b3b46a194c3",
+          "label": "v1",
+          "path": "reports/rook-pi-rpc-runtime-20261204",
+          "published_at": "2026-12-04T11:44:41.214Z",
+          "summary": "RPC 定案；外部调研、原生 Skill、Trace、既有 checkpoint/lease/handoff 恢复重建与验收。",
+          "updated_at": "2026-12-04T11:44:41.214Z"
+        }
+      ]
     }
   ]
 }

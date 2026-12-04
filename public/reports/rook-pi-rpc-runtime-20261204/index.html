@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Pi RPC Runtime · 实施方案与调研</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<header><p class="eyebrow">ROOK · 技术方案 · 2026-12-04（北京时间）</p><h1>Rook Pi RPC Runtime · 实施方案与调研</h1><p>最终评审版 · 已确定采用 Pi RPC · 尚未实施</p><p><strong>决策：</strong>将 Chat 的 Pi SDK 执行入口替换为 Pi 原生 RPC 子进程。复用现有 Worker、公共 Skill 安装环境、RunEvent、Session checkpoint、租约和 handoff 重建机制。不再讨论 SDK 与 RPC 选型，不改造其他 Runtime，不新增 Skill/Trace/Session 框架。</p><p><strong>验收目标：</strong>Pi 原生发现和调用 Skill；多轮流式 Chat；可见结构化执行过程；进程回收、发布、跨实例和原生上下文失败后仍遵守现有恢复契约。</p></header>
+<nav class="report-toc"><a href="#research">调研</a> · <a href="#baseline">现状</a> · <a href="#design">设计</a> · <a href="#recovery">恢复重建</a> · <a href="#trace">Trace</a> · <a href="#delivery">实施验收</a></nav>
+<section id="research"><h2>01 / 调研与已确认依据</h2><table><thead><tr><th>项目</th><th>已核实机制</th><th>吸收与边界</th></tr></thead><tbody>
+<tr><td>Pi</td><td>原生 RPC 是长生命周期子进程，stdin/stdout 传输 JSONL；命令响应与会话事件分离。支持原生 Session 文件、命令发现、流式事件和扩展交互。<br><a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md">RPC</a> · <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc-commands.md">Commands</a> · <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/json.md">Events</a></td><td>直接用真实 CLI 的 RPC 接口；以实际部署版本为准。</td></tr>
+<tr><td>Orca</td><td><a href="https://github.com/stablyai/orca/pull/25851">PR #25851</a>（2026-10-08 合入）实现结构化 Pi Chat、受监督的进程、原生文件续接、Stop、事件及 settlement；<a href="https://github.com/stablyai/orca/pull/30924">PR #30924</a>（10-20 合入）修复 Skill 命令前缀和菜单。前一 PR 记录适配版本及真实 QA。</td><td>参考进程、消息和结束边界；本地 Session 文件续接不等于 Rook 跨实例持久化。Orca 菜单也会扫描磁盘，不照搬。</td></tr>
+<tr><td>T3 Code</td><td><a href="https://github.com/pingdotgg/t3code/pull/17190">PR #17190</a>（2026-10-08 合入）在实际 Workspace 中通过临时 Pi RPC 进程发现命令，并保留旧 catalog 作为失败回退；PR 报告两工作区真实 Pi 1.1.0 探针、13 项测试。</td><td>确保发现与执行使用同一 cwd、配置和信任边界。此 PR 修复的是菜单发现，不证明自动 Skill 选择有缺陷。不引入独立发现进程或缓存。</td></tr>
+<tr><td>Multica</td><td><a href="https://multica.ai/docs/providers#skill-injection">官方 Providers 文档</a>确认 daemon 调用已安装 Runtime、Pi 支持 Session resumption，绑定 Skill 在执行前写入 .pi/skills/，运行后仅清理自身文件。文档未证明 Pi 的具体 RPC 生命周期实现。</td><td>复用原生安装与发现思想；Rook 公共 Skill 已安装，不复制到每轮工作目录，不照搬 per-run 分发。</td></tr>
+</tbody></table><p>调研依据为实际读取的 Pi 官方文档、公开已合入 PR 正文及 Multica 官方文档，非独立运行测试。文档为核查日上游 main，版本相关接口由 T0 的实际 CLI 探针确认。</p></section>
+<section id="baseline"><h2>02 / Rook 现有基线与改动边界</h2><p>根据已读取的《Rook 三个 Runtime 的 Session 管理机制》及《Rook Runtime 原生 Skill 感知接入》，现有方案已具备：ChatSession 绑定 Runtime；一个 active Run 与串行 Queue；每 Session 持久 Worker，Pi SDK Session 复用；原生 JSONL checkpoint 以加密 MySQL 配置文档作为跨实例持久副本；运行中安全点保存、租约恢复、空闲冻结及 class A 失败后的 handoff 重建。公共 Linux 用户级 Skill 已安装，三个 TUI 感知完成（来自既有报告）。</p><table><thead><tr><th>保持不变</th><th>本次替换</th></tr></thead><tbody><tr><td>Chat API、ChatManager、Run/Queue、Worker、进程监督、租约/fencing、checkpoint 数据模型、恢复与重建策略、现有事件呈现、认证和工作目录</td><td>Worker 内 Pi SDK Session 执行实现 → 受监督的 Pi RPC Client 与原生 CLI 子进程；替换 SDK 回调和原生会话读取接点，补齐协议差异。</td></tr></tbody></table><p>截图中的 cat/read SKILL.md 本身属于可能正常的渐进式加载；迁移并不保证模型自动减少探索。必须用真实请求和同环境 CLI 对照证明。原始限时分享入口本次未能直接读取，已从获授权的 Pages 仓库独立读取上述报告正文；无法确认其与限时链接是同一版本。本次未读取 Rook 当前 main，现状以报告为依据，不声称已确认生产代码。</p></section>
+<section id="design"><h2>03 / 目标实现</h2><svg class="engineering" viewBox="0 0 680 328" role="img" aria-label="Rook ChatManager 连接现有 Worker，Worker 管理 Pi RPC 进程，Pi 使用原生 Skill 和 JSONL，checkpoint 由现有持久化体系承接"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="currentColor"/></marker></defs><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="205" y="12" width="270" height="46" rx="8"/><rect x="205" y="82" width="270" height="52" rx="8"/><rect x="205" y="158" width="270" height="60" rx="8" stroke="#0d9488"/><rect x="12" y="260" width="196" height="48" rx="8"/><rect x="242" y="260" width="196" height="48" rx="8"/><rect x="472" y="260" width="196" height="48" rx="8"/><path d="M340 58V82 M340 134V158 M340 218V260 M205 188H110V260 M475 108H570V260" marker-end="url(#arrow)"/></g><g fill="currentColor" font-size="14" text-anchor="middle"><text x="340" y="40" font-weight="600">ChatManager / Run / Queue</text><text x="340" y="104" font-weight="600">Existing Session Worker</text><text x="340" y="122" font-size="12">RPC Client · supervisor · event mapping</text><text x="340" y="182" font-weight="600">Pi --mode rpc</text><text x="340" y="202" font-size="12">Native Agent Loop / Session / Tools</text><text x="110" y="280">Shared Skills / Tools</text><text x="110" y="297" font-size="12">Native discovery</text><text x="340" y="280">Native JSONL</text><text x="340" y="297" font-size="12">Resume / checkpoint</text><text x="570" y="280">Existing MySQL</text><text x="570" y="297" font-size="12">Run / checkpoint / lease</text></g></svg>
+<h3>执行接口</h3><p>在现有 Worker 监督范围内启动一个 Pi 子进程，每个活跃 ChatSession 独占一个进程；同一逻辑 Session 串行处理 Run。复用当前启动参数与凭据注入，不把临时 Session HOME 误当公共 Skill 安装目录；核对实际 UID、HOME、cwd、PI_CODING_AGENT_DIR（若实际版本支持）、配置、模型/effort、工具、扩展与权限。公共 Skill 使用 Pi 原生 ~/.agents/skills/ 等发现路径。运行时如须支持 Rook 自定义工具，优先现有 Pi 扩展/配置桥接；逐一验证与原 SDK 的行为及权限等价，不通过额外 prompt 拼接冒充能力。</p>
+<pre><code># 示例；绝对路径及实际 CLI 参数由已安装版本确认
+pi --mode rpc --session "$SESSION_FILE"
+
+# stdin，逐行 JSONL（每行 LF）
+{"id":"state-1","type":"get_state"}
+{"id":"skills-1","type":"get_commands"}
+{"id":"run-1","type":"prompt","message":"Use the relevant service skill"}
+# 显式选择示例（单独一轮）
+{"id":"run-2","type":"prompt","message":"/skill:service-monitor Query status"}</code></pre>
+<p>从 get_state 获取真实 sessionId/sessionFile；首次会话由 Pi 原生创建并绑定，文件路径只允许本 Session 的受控目录。已存在 checkpoint 时先恢复到独占本地文件再启动。不要以 --no-session 用于生产持久 Chat。get_commands 仅用于选择器及诊断，不是每轮前置调用；命令菜单受配置影响，不等于模型可见集合。自然语言 Skill 选择由 Pi 原生上下文完成；禁用自动调用的 Skill 仅允许显式调用。</p>
+<p>TypeScript 可使用该版本 Pi 导出的 RpcClient；若它无法承接现有监督启动或生命周期，则在现有 Pi Worker 实现最薄 JSONL transport，不另建服务。先订阅事件再 prompt；按请求 id 匹配异步响应，事件通常没有请求 id，由单 active Run 归属；严格 LF 分帧、处理 stdout/stderr、stdin/stdout 背压、超时与 exit，避免无限等待。处理 prompt 的 disposition：started 才等运行，handled 不等 agent_settled；queued 必须有明确归属，正常 Rook Queue 不让 Pi 自主跨 Run 排队。Stop 使用 abort；若 Pi 内部存在待执行消息，按现有 Stop/Queue 语义先清理或接管，不误执行下一轮。支持现有 steer/follow-up 和必要 extension UI，未使用的协议不扩建 UI。</p></section>
+<section id="recovery"><h2>04 / Session 恢复与重建（必须保持）</h2><p>三种操作明确分开：浏览器重连不改变 Runtime；进程重新启动但恢复原 JSONL 属于原生续接；原生 context 不可恢复才重建新 nativeSessionId + handoff。ChatSession id 永远不因此改变。Pi RPC 的原生文件不是跨实例可靠存储，MySQL checkpoint 仍是跨实例权威副本。</p>
+<table><thead><tr><th>触发条件</th><th>执行与结果</th></tr></thead><tbody>
+<tr><td>同一活跃 Chat 连续追问</td><td>复用 Worker 和 RPC 进程；检查活跃 Run 已终结、会话绑定/配置一致；发送下一条 prompt，不重复注入历史。</td></tr>
+<tr><td>浏览器刷新、网络重连</td><td>走现有事件回放/订阅，不 abort、不重启、不重复发送 prompt。</td></tr>
+<tr><td>空闲冻结、计划发布或 Worker 退役</td><td>先按现有 clean checkpoint 和 drain 契约结束或标记中断，关闭 RPC 及工具子进程；下一轮重建进程，恢复原生 JSONL，保持 nativeSessionId。</td></tr>
+<tr><td>实例崩溃、租约丢失</td><td>由现有 lease 恢复判定 Run 终态。新 Worker 在获得所有权后从已确认 checkpoint 启动；仅允许符合前缀/所有权/完整性规则的同实例本地续接。旧进程不得提交 checkpoint、事件或终态。</td></tr>
+<tr><td>checkpoint 缺失、损坏、不可读取或 native 绑定不一致</td><td>执行现有 class A / reset / handoff 策略；旧 native id 被废弃，建立新 Pi Session，一次性携带既有 Run 摘要；原生恢复失败不得静默当空历史。重试次数按现有契约，禁止无限重建。</td></tr>
+<tr><td>Run 已发 prompt 或有工具执行</td><td>不能把启动新进程当作重发许可。保留现有 prompt 已进入 context、started/pending tool、停止原因和重试门槛；若无法判定副作用，标记中断/结果未知，不自动重放业务操作。</td></tr>
+</tbody></table>
+<h3>关键实现：checkpoint 与终态</h3><p>RPC 不提供完整原生 checkpoint 的通用导出命令。通过 get_state 确定 sessionFile/sessionId，复用现有原生 JSONL 校验、加密文档、前缀判断和保存链路；不能用 get_messages 或导出的 HTML 代替完整原生上下文（会丢分支、压缩、扩展记录）。对于正在写的文件，仅读取稳定完整行，验证最后一条可恢复 entry、header 与绑定、没有悬空工具；如文件可能尚未 flush，则按实际 Pi 版本建立可验证的读取边界，必要时通过最小扩展确认安全点，不猜测写入时机。继续现有 Turn 内 checkpoint 节奏及结束 checkpoint；避免每个 token 读盘。</p>
+<p>先消费结束事件和最终消息，确认 Pi 已 settled、无流式/压缩/排队/悬空工具，再完成 checkpoint 和 Run 终态，保持原有事务与 fencing。若回读失败、工具未闭合或进程提前退出，沿用原有 interrupted/native failure 分类，不能因为 RPC prompt ACK 或退出码为 0 就宣布成功。</p>
+<pre><code>// 逻辑伪代码：复用现有 manager/context/supervisor，非新增框架
+recoverOrStart(existingBinding, checkpoint, lease)
+  - validate local/session checkpoint and native binding
+  - materialize accepted JSONL before spawn
+  - launch or reuse Pi RPC, get_state, verify nativeSessionId
+  - on invalid context: existing class-A rebuild + handoff (once)
+
+executeRun(run)
+  - attach events before prompt; record prompt delivery and tools
+  - send prompt, inspect disposition
+  - project events; checkpoint only at existing safe boundaries
+  - settle + flush events + validate checkpoint + finishRun under lease
+  - if uncertain effect: interrupt; do not replay blindly</code></pre>
+<p>原生新建可使用新的 RPC 进程及文件，或空闲状态的 new_session；switch_session 可切换指定 JSONL，但必须检查 cancelled 和返回绑定。复用现有 reset/handoff 流程而不是允许前端任意切换。已存在 SDK JSONL 迁移到 RPC 前先验证相同 Pi 版本的格式兼容；不要求批量重写历史 Session。切换时保留最后一个已确认 checkpoint，首次 RPC 打开失败按现有策略处理，不覆盖原副本。</p>
+<p><strong>不变式：</strong>一条用户消息不会因恢复而重复进入同一原生上下文；已有业务工具不会被未经确认的重试重复执行；checkpoint 不以无结果工具调用结尾；丢租约的 Worker 不再提交；一个 Run 只有一个权威终态；重建后可见历史和必要 handoff 被保留。上述约束来自现有恢复机制，本次不得削弱。</p></section>
+<section id="trace"><h2>05 / Trace 与事件映射</h2><p>Pi RPC 原生事件足以实现当前 Chat 执行过程及 Developer Trace 的主要能力，不需要额外 Trace 插件或完整模型调用日志。复用现有 RunEvent，按实际版本做映射。对诊断原生模型上下文，仅在需要时使用已有诊断或最小测试扩展；get_commands 不是有效 System Prompt 证据。</p>
+<table><thead><tr><th>RPC 原生数据</th><th>Rook 处理</th></tr></thead><tbody>
+<tr><td>message_update / assistantMessageEvent</td><td>text_delta、thinking_delta（Provider 实际提供时）按 contentIndex 拼接；message_end 为最终消息，不重复追加；不承诺完整隐藏推理。</td></tr>
+<tr><td>tool_execution_start/update/end</td><td>用 toolCallId 关联 args、partialResult、result、isError；durationMs 版本支持时使用，否则使用明确标注的宿主耗时。工具结果可能包含敏感信息，沿用现有授权与脱敏。</td></tr>
+<tr><td>turn_start/end、agent_end、agent_settled</td><td>Pi turn 是一次模型响应及工具结果，不等于 Rook Run。agent_end 后仍可能自动重试，agent_settled 才表示不再自动推进；结合 disposition、get_state、最终消息和 checkpoint 决定终态。</td></tr>
+<tr><td>auto_retry、compaction、queue_update、extension UI</td><td>对应现有状态、进度及交互语义；未知扩展事件保留必要诊断，不产生伪业务状态。</td></tr>
+<tr><td>usage</td><td>仅按实际 Provider 可得数据记录；累计 usage 不按增量反复相加。</td></tr></tbody></table>
+<p>默认 Chat 展示回答和有效活动；详细 Trace 沿用已有可选开发者检查入口及记录策略。不新建持久化表、不要求每次完整模型 Payload、不把读取 SKILL.md 误报为异常。官方 <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/json.md">JSON Event Stream</a> 确认上述主要事件；<a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md">Skills</a> 说明原生发现和显式命令规则。</p></section>
+<section id="delivery"><h2>06 / 实施和验收</h2>
+<table><thead><tr><th>任务</th><th>交付 / 完成判据</th></tr></thead><tbody>
+<tr><td>T0 · 接入基线</td><td>读取 Rook main 与项目规则，核实当前 Pi 版本、SDK 自定义功能、启动环境、事件映射和 checkpoint/rebuild 实现。用实际版本进行 RPC 命令、原生 JSONL、Skill 和 settlement 探针。记录现有 SDK 对照轨迹；这不是再次选型。</td></tr>
+<tr><td>T1 · RPC 替换</td><td>在当前 Worker 内完成监督启动、JSONL 请求/响应/事件、原生 Skill、prompt/abort/steer、模型和权限配置。确保新会话、三轮 Chat、显式和自动 Skill 调用均通过。原生 SDK 专有能力逐项完成等价接入或明确阻塞。</td></tr>
+<tr><td>T2 · 恢复与重建</td><td>复用现有 checkpoint、lease、reset/handoff 和终态逻辑；通过 SDK 旧历史的 RPC 续接、进程退出、空闲冻结、drain、跨实例、损坏 checkpoint 和工具在飞场景。</td></tr>
+<tr><td>T3 · Trace 与最终回归</td><td>映射真实事件，核对流式最终正文、工具配对、Stop/失败/重试/压缩和 Run 终态。执行现有回归与真实业务对照，完成迁移后清理无用 SDK 路径。按既有发布流程切换；原 checkpoint 保留作为回退证据，不能盲目用不兼容版本读取新格式。</td></tr>
+</tbody></table>
+<h3>核心验收矩阵（计划，非测试结果）</h3><table><thead><tr><th>场景</th><th>可检查通过条件</th></tr></thead><tbody>
+<tr><td>Skill 正反向</td><td>在公共目录安装仅正文含随机标记的探针，Workspace 不复制。get_commands 发现、自动与显式请求得到正确标记；无关问题不无故读取，移除探针后新进程不再发现。</td></tr>
+<tr><td>三轮多轮 + Trace</td><td>同一 Chat 复用进程与 native id；工具 start/end 配对、最终文本不重复、Stop 后不误跑队列。</td></tr>
+<tr><td>原生续接</td><td>先以 SDK 建有历史的会话，再由 RPC 恢复，原生 id/上下文/压缩记录及追问结果符合现有契约。空闲冻结、同实例退出及跨实例恢复分别验证。</td></tr>
+<tr><td>中断及重建</td><td>drain/租约丢失/进程异常、损坏文件、重建失败注入；单次 handoff、无重复 prompt、无重复副作用、旧所有者不能提交、无空成功。工具在飞及已执行但结果不明必须覆盖。</td></tr>
+<tr><td>版本与能力回归</td><td>原有认证、模型、effort、工具、扩展、权限、队列及现有 Pi fork 能力不退化；版本相关事件与协议固定到实际发布版本。</td></tr>
+<tr><td>性能与正确性</td><td>固定模型、effort、工具与工作目录，比较原生 RPC、旧 SDK Chat 和新 RPC Chat；至少三次同一真实任务和多轮追问，记录初始化、首次有效业务动作耗时、无必要探索次数、模型请求次数、Token（可得时）及结果。结果不退化，减少已证实的冗余；不承诺未实测的提速比例。</td></tr>
+</tbody></table><p><strong>最终 Review：</strong>目标架构及边界已收敛，RPC 选型已确定。当前可进入 T0/T1；真正阻塞切换的是 SDK 自定义能力等价性、已存 JSONL 兼容性、RPC settlement 与 checkpoint 读取边界的实测结果，而不是再讨论架构。尚未检查 Rook main，未执行 Runtime 集成或性能测试，未宣称已上线。本报告仅含脱敏技术方案，不包含用户原始截图、会话、内部地址或凭据。</p></section>
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end -->
+</body>
+</html>
