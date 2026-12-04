@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rook Runtime 原生 Skill 感知接入</title><style>
+:root{color-scheme:light dark;--ground:#faf8f4;--ink:#1b1c1a;--muted:#62665f;--line:#e5e1d8;--code:#efede7;--accent:#0f6e75;--sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}@media(prefers-color-scheme:dark){:root{--ground:#141614;--ink:#e6e8e4;--muted:#a5aaa4;--line:#2d332e;--code:#252a26;--accent:#5fc6cc}}*{box-sizing:border-box}body{margin:0;padding:48px 24px 72px;background:var(--ground);color:var(--ink);font:15px/1.65 var(--sans)}main{max-width:880px;margin:auto;overflow-wrap:anywhere}header{margin-bottom:26px}h1,h2,h3{line-height:1.35;font-weight:650}h1{font-size:30px;margin:0 0 8px}h2{font-size:22px;margin:32px 0 12px}h3{font-size:17px;margin:22px 0 8px}p{margin:0 0 12px}small,footer{color:var(--muted)}a{color:var(--accent);text-underline-offset:3px}nav{display:flex;flex-wrap:wrap;gap:6px 16px;margin:16px 0 24px;font-size:13px}ul,ol{padding-left:1.4em}li+li{margin-top:4px}code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code)}code{padding:.06em .22em;border-radius:3px;overflow-wrap:anywhere}pre{font-size:13px;line-height:1.55;padding:14px;border-radius:6px;overflow-x:auto}pre code{padding:0;background:none;overflow-wrap:normal}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.5;margin:12px 0}th,td{vertical-align:top;text-align:left;border-bottom:1px solid var(--line);padding:9px 12px;overflow-wrap:anywhere}th:first-child,td:first-child{padding-left:0;width:26%}th:last-child,td:last-child{padding-right:0}tr:last-child td{border-bottom:0}.summary{border-left:2px solid var(--accent);padding-left:14px;margin:18px 0 26px}footer{border-top:1px solid var(--line);padding-top:14px;margin-top:32px;font-size:13px}@media(max-width:640px){body{padding:28px 16px 48px}h1{font-size:25px}h2{font-size:20px}th,td{padding:8px 7px}}
+
+.comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}.comparison section{margin:0}.comparison h3{margin:0 0 8px}.muted,.subtitle{font-size:13px;color:var(--muted)}nav{margin:18px 0 26px;font-size:13px}nav a{display:inline-block}table{width:100%;table-layout:fixed}th:first-child{width:32%}pre{overflow-x:auto;max-width:100%;white-space:pre}code{overflow-wrap:anywhere}
+</style></head><body><main class="report">
+<header><p class="muted">ROOK · 技术方案 · 2026-12-04（北京时间）</p><h1>Rook Runtime 原生 Skill 感知接入</h1><p class="subtitle">Pi / Claude Code / Codex · Linux 用户级安装已完成后的集成改造</p><p><strong>评审结论：进入实施，先验证真实 Runtime，再做最小修复。</strong> 用户已确认公共 Skills 安装到 Linux 用户目录，三个原生 TUI 已经感知。本阶段不再重构安装模块，重点证明 Rook 实际运行的三套 Runtime 原生发现、模型感知、按需加载与自动调用能力，并解释当前 <code>cat/read SKILL.md</code> 的行为及成本。</p></header>
+<nav aria-label="目录"><a href="#baseline">基线</a> · <a href="#design">目标机制</a> · <a href="#integration">三套 Runtime</a> · <a href="#legacy">历史逻辑</a> · <a href="#validation">验收</a> · <a href="#tasks">实施任务</a></nav>
+<section id="baseline"><h2>01 / 当前基线与范围</h2><table><thead><tr><th scope="col">能力</th><th scope="col">状态与依据</th></tr></thead><tbody><tr><th scope="row">Linux 用户级公共 Skills</th><td>已完成（用户反馈）。</td></tr><tr><th scope="row">Pi / Claude Code / Codex TUI 感知</th><td>已完成（用户反馈）；各 TUI 的真实自动调用仍需建立对照证据。</td></tr><tr><th scope="row">Rook Runtime 原生发现及自动调用</th><td>待验证、待修复。尚未检查当前 main、SDK 版本、实际进程启动参数。</td></tr><tr><th scope="row">现有 cat/read 行为</th><td>待诊断。单凭执行记录中的文件读取不能断定是集成缺陷。</td></tr></tbody></table><p>沿用真实 Linux 服务账号、现有 Workspace 和持久化机制。公共 Skills 由现有安装模块维护；用户级 Skill 管理、SSO 历史目录迁移、多版本管理、通用 Skill Framework 及既有共享 UID 权限治理均不属于本阶段。</p></section>
+<section id="design"><h2>02 / 目标机制与判断规则</h2><div class="comparison"><section><h3>正确：原生渐进式加载</h3><p>Linux HOME → Runtime 原生发现 → Skill 名称、描述、路径或等价能力呈现给模型 → 根据任务选择 → 按需加载正文及资源 → 执行业务任务。</p></section><section><h3>需诊断：手工探索</h3><p>模型没有有效 Skill 元数据 → 自行 <code>ls/find/grep</code> 搜索 → <code>cat/read SKILL.md</code> → 执行业务任务。若证实由原生发现缺失引起，则修复初始化与集成。</p></section></div><p><strong>不以删除 cat/read 为目标。</strong> Pi 的原生机制本来就允许模型根据元数据读取 SKILL.md；Claude Code 与 Codex 也采用按需加载机制。应依据读取前的发现证据、模型实际输入和选中后的调用链判断。原生发现正常但模型仍探索或重读时，分别检查描述质量、上下文截断、会话恢复和工具限制；如果只有展示不友好，底层不改。</p><table><thead><tr><th scope="col">责任</th><th scope="col">边界</th></tr></thead><tbody><tr><th scope="row">Install Module</th><td>公共 Skill 已安装；维持多 Runtime 原生目录兼容。</td></tr><tr><th scope="row">Rook Runtime Adapter</th><td>传递正确的 HOME、cwd、现有认证和配置；恢复原生发现所需的最小参数。</td></tr><tr><th scope="row">Runtime</th><td>原生发现、元数据构建、选择与正文加载。</td></tr></tbody></table></section>
+<section id="integration"><h2>03 / 三套 Runtime 的实现</h2><p>先根据 Rook 当前 main 确认集成形态（SDK、RPC、CLI 或 App Server）。下述为已讨论的接口级示意，不是已验证的代码补丁。实际签名、字段与调用顺序以项目锁定的 Runtime 版本为准，不盲目覆盖现有认证、权限或会话参数。</p>
+<h3>3.1 Pi：恢复原生 ResourceLoader</h3><p>优先使用 <code>createAgentSession()</code> 默认资源加载逻辑。确有自定义加载器时，检查 <code>cwd</code>、<code>agentDir</code>、<code>noSkills</code>、<code>skillsOverride</code>、<code>resourceLoader.reload()</code>、System Prompt 生成和 read 工具可用性。若自定义筛选只保留显式选中的 Skill，修复该筛选而不是额外拼接全部 Skill 正文。</p><pre><code>// SDK integration example; verify installed version
+const resourceLoader = new DefaultResourceLoader({
+  cwd: workspacePath,
+  agentDir,
+  settingsManager,
+  // Preserve native discovery; do not replace with selected-only skills.
+  // Preserve existing Rook instructions via the supported prompt API.
+});
+await resourceLoader.reload();
+const { session } = await createAgentSession({
+  ...existingOptions,
+  cwd: workspacePath,
+  resourceLoader,
+});
+const { skills, diagnostics } = resourceLoader.getSkills();
+// Inspect names, source paths, diagnostics and effective model input.</code></pre><p>验收证据：实际 Session 的 ResourceLoader 发现结果、原生 Skill 元数据进入有效模型请求（使用现有开发者诊断），然后出现相应正文读取及执行结果。不能仅打印一个独立 loader 的列表。检查 <code>disable-model-invocation</code> 等相关配置，避免把只能显式调用的 Skill 当作自动可用。</p>
+<h3>3.2 Claude Code：启用实际 SDK 原生 Skill 发现</h3><p>若使用 Claude Agent SDK，核对 <code>HOME</code>、<code>CLAUDE_CONFIG_DIR</code>、<code>settingSources</code>、Skill 启用选项、工具白名单和已有权限。只启用必要的配置来源；打开 user/project 来源也可能引入其他规则、Hooks 或 MCP，需按现有配置核对差异。</p><pre><code>// SDK integration example; verify installed version
+const options = {
+  ...existingOptions,
+  cwd: workspacePath,
+  settingSources: ["user", "project"],
+  skills: "all", // if supported by this SDK version
+};
+const stream = query({ prompt: userMessage, options });
+// In the existing message handler:
+if (message.type === "system" &amp;&amp; message.subtype === "init") {
+  inspect(message.skills, message.tools);
+}</code></pre><p>不直接放开所有工具权限。若实际版本使用 <code>allowedTools</code>、<code>tools</code> 或其他原生配置控制 Skill，则按对应契约修复。初始化 Skill 列表不一定等于可自动调用集合，必须在 Rook 的真实任务中观察原生调用或等价证据。</p>
+<h3>3.3 Codex：使用现有 App Server 原生发现</h3><p>若使用 App Server，确保它在公共 Skills 已安装的执行环境下运行，保留正确的 HOME、cwd 和认证；核对自定义 CODEX_HOME、Skill 禁用配置以及项目发现边界。不要直接覆盖现有 CODEX_HOME 破坏认证和会话恢复。</p><pre><code>// Process environment example; reuse current launch configuration
+const server = spawn("codex", ["app-server"], {
+  cwd: workspacePath,
+  env: { ...existingEnv, HOME: linuxUserHome },
+});</code></pre><pre><code>{
+  "method": "skills/list",
+  "id": 1001,
+  "params": {
+    "cwds": ["/example/workspace"],
+    "forceReload": true
+  }
+}</code></pre><p>通过 Rook 已连接的真实 App Server 进行原生列表验证，核对名称、来源、启用状态和错误信息。随后沿用现有 turn/start 自然语言执行，观察原生选择、读取与最终结果。<code>skills/list</code> 用于验收与按需诊断，不是每轮对话的前置请求。若 Rook 使用其他 Codex 接入方式，则使用其实际原生机制，不为测试额外引入 App Server。</p>
+<h3>参考接口</h3><ul><li><a href="https://docs.pi.dev/latest/skills">Pi Skills</a> / <a href="https://github.com/earendil-works/pi/tree/main/packages/coding-agent/docs">Pi SDK 文档</a></li><li><a href="https://code.claude.com/docs/en/skills">Claude Code Skills</a> / <a href="https://platform.claude.com/docs/en/agent-sdk/skills">Claude Agent SDK Skills</a></li><li><a href="https://developers.openai.com/codex/app-server/">Codex App Server</a> / <a href="https://developers.openai.com/codex/skills/">Codex Skills</a></li></ul></section>
+<section id="legacy"><h2>04 / 历史逻辑与诊断</h2><table><thead><tr><th scope="col">候选旧逻辑</th><th scope="col">实施要求</th></tr></thead><tbody><tr><th scope="row">Run 级公共 Skill 复制</th><td>确认现存依赖，先证明 Linux HOME 原生可用，再停止重复物化。保留用户私有资源。</td></tr><tr><th scope="row">手工 Skill 路径列表、引导模型搜索目录的 Prompt</th><td>确认其用途；仅当原生机制替代且不影响其他能力时移除。</td></tr><tr><th scope="row">用户显式选择 Skill</th><td>保留产品能力，优先使用 Runtime 原生调用或选择接口。</td></tr><tr><th scope="row">执行诊断</th><td>复用现有 Developer Inspector / Trace，按需记录原生发现结果、来源、启用状态和调用证据。无需新增管理页面或在每轮扫描 Skills。</td></tr></tbody></table><p>不要把任意 <code>read SKILL.md</code> 标记为原生 Skill 调用。若要语义化显示“加载 Skill”，必须有真实原生发现与调用证据；保留原始调用和路径用于诊断。诊断不参与执行，避免额外热路径开销。完整模型输入按现有受控诊断边界检查，不新增默认日志泄露面。</p></section>
+<section id="validation"><h2>05 / 可复现验证与验收</h2><h3>5.1 原生发现和自动调用探针</h3><p>安装一个 Linux 用户级测试 Skill，例如 <code>rook-runtime-probe</code>，其 description 描述一种测试任务；正文要求读取相对资源 <code>references/proof.txt</code> 并返回随机标识。标识不进入用户 Prompt、description 或 Rook 自定义 Prompt。测试 Workspace 无该 Skill 副本。所有 Runtime 以同一个自然语言任务触发，不告知路径，不要求搜索文件系统。</p><p>先取原生 TUI 的自动选择基线，再取改造前 Rook 的实际执行证据，最后对修复后的 Rook 重跑。每套 Runtime 至少覆盖两个 Rook 用户、单 Skill、多 Skill、不需要 Skill 四类情形；前后比较尽量控制模型、任务、cwd、工具权限、Skill 内容及环境一致。每个场景保留原始记录，模型行为有波动时重复验证，不预设绝对性能收益。</p><table><thead><tr><th scope="col">验证项</th><th scope="col">通过条件（每套 Runtime）</th></tr></thead><tbody><tr><th scope="row">V1 · 原生发现</th><td>真实 TUI 与 Rook Runtime 原生列表或等价元数据证明公共 Skill 已发现，来源是 Linux 用户目录。</td></tr><tr><th scope="row">V2 · 模型感知与调用</th><td>实际模型输入或 Runtime 原生调用证据表明 Skill 对任务可用；自然语言自动触发，返回正确随机标识。</td></tr><tr><th scope="row">V3 · 无公共副本依赖</th><td>测试 Workspace 不含公共探针，Rook 不靠自定义 Skill 搜索指令或正文注入来通过。</td></tr><tr><th scope="row">V4 · 反向验证</th><td>卸载探针或使用无探针环境，新的 Runtime/Session 不再发现它；无关任务不无故读取探针正文。</td></tr><tr><th scope="row">V5 · 真实业务回归</th><td>选取一个此前出现 Skill 探索的真实查询，比较 TUI 与 Rook 的正确性和调用过程。</td></tr><tr><th scope="row">V6 · 兼容性</th><td>现有认证、工具权限、显式选择、Session 续接和必要的部署恢复正常；没有新增 Run 级公共复制。</td></tr></tbody></table><h3>5.2 性能与 cat/read 归因</h3><p>记录每次运行的发现结果、正文加载前的探索调用（ls/find 等）、相关 SKILL.md 读取次数、Skill 阶段模型轮次、可获取的输入 Token、首次有效业务操作耗时、最终任务正确性。无法获取的字段标为不可观测，不编造数据。不能把必要的业务调用、原生按需读取或因上下文恢复而必要的重读算作冗余。</p><table><thead><tr><th scope="col">实验发现</th><th scope="col">改造判定</th></tr></thead><tbody><tr><th scope="row">TUI 和 Rook 均原生发现，按需读取正文</th><td>保留，不为消除 read 强行改造。</td></tr><tr><th scope="row">TUI 有元数据，Rook 没有</th><td>修复 Runtime 初始化、配置覆盖或发现路径。</td></tr><tr><th scope="row">原生发现正常但仍存在手工探索或无效重读</th><td>根据实际输入、描述与 Session 生命周期定位并修复；不假定所有重读都有问题。</td></tr><tr><th scope="row">行为一致但 UI 展示冗长</th><td>仅在有价值时优化现有 Trace 展示，底层不变。</td></tr></tbody></table><p><strong>验收门槛：</strong>三个真实 Rook Runtime 全部实现公共 Skill 原生发现和自动调用；解决已证实的额外探索问题；不得降低任务正确性或引入额外无价值的模型调用。性能数据用于解释和验证改造，不虚构统一收益指标。</p></section>
+<section id="tasks"><h2>06 / 实施任务与交付</h2><table><thead><tr><th scope="col">任务</th><th scope="col">交付及完成判据</th></tr></thead><tbody><tr><th scope="row">T0 · 当前 main 与基线</th><td>读取项目 AGENTS.md，确认三套 Runtime 实际接入点、当前原生发现配置和历史 Skill 路径；采集原生 TUI 与 Rook 的改造前对照。</td></tr><tr><th scope="row">T1 · Pi</th><td>恢复原生 ResourceLoader 与有效元数据；验证真实 Session、read 调用链与自动触发。</td></tr><tr><th scope="row">T2 · Claude Code</th><td>恢复必要的原生配置来源和调用能力；验证初始化、自动调用及原有配置。</td></tr><tr><th scope="row">T3 · Codex</th><td>恢复实际原生发现；验证原生列表、自然语言调用与会话行为。</td></tr><tr><th scope="row">T4 · 历史路径清理</th><td>在各 Runtime 通过后清理已确认冗余的公共物化及搜索指令，不删除私有资源、不改变已有持久化。</td></tr><tr><th scope="row">T5 · 回归与 review</th><td>完成 V1–V6、对照指标和必要工程测试，清理探针；输出实际证据、差异、未验证项和合入评估。</td></tr></tbody></table><p>优先 Pi 建立诊断范式，再将同一验收语义用于 Claude Code 和 Codex；若各 Runtime 集成点独立，可以并行实施。实际不需要修复的 Runtime 只保留证据，不为形式制造代码改动。</p><h3>提交给实现 Agent 的任务</h3><p>基于当前 main 和项目约束，复用已完成的 Linux 用户级 Skill 安装。先复现并判断 Rook 的 cat/read 行为是否属于原生渐进式加载；对比 TUI，定位每套 Runtime 的实际发现与初始化差异。完成最小必要修复及历史冗余清理。验证必须使用 Rook 实际运行的 Runtime，保留发现、来源、模型感知、调用与结果证据，并报告对照性能和未验证事项。不得以 CLI 成功、文件可读或独立 SDK Demo 代替 Rook 验收。</p></section>
+<footer>方案状态：用户确认的系统安装与 TUI 感知已完成；Rook main、实际 Runtime 初始化、加载成本和回归尚未独立核验。接口代码为建议示意，实施以实际版本为准。本文为实施方案，不是测试通过报告。</footer>
+</main><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body></html>
