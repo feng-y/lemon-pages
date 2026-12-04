@@ -426,13 +426,11 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </head>
 <body>
 <main class="report">
-<hr />
-<h2 id="section-1">title: Rook 三个 Runtime 的 Session 管理机制</h2>
-<h1 id="section-2">Rook 三个 Runtime 的 Session 管理机制</h1>
-<h2 id="section-3">总览</h2>
+<h1 id="section-1">Rook 三个 Runtime 的 Session 管理机制</h1>
+<h2 id="section-2">总览</h2>
 <p>Rook 把 Chat 页面上的一个会话建模为 <code>ChatSession</code>，每次发送产生一个 <code>Run</code>（即一轮 Turn）。Session 创建时绑定一个 Runtime（<code>pi</code> / <code>claude-code</code> / <code>codex</code>），之后不能改。Rook Backend 统一管业务状态、权限、持久化和恢复；三个 Runtime 的原生会话（Pi 的 session JSONL、Claude Code 的 <code>session_id</code>、Codex 的 <code>threadId</code>）只是被适配进来的执行细节。</p>
 <p>核心设计是：<strong>Rook 不把 Runtime 的原生状态当作可靠存储</strong>。它把原生上下文导出成 checkpoint，存进 MySQL 中 <code>rook_configuration_v1</code> / <code>rook_configuration_chunk_v1</code> 的加密文档，而不是 <code>rook_chat_*</code> 表。磁盘上的 JSONL / transcript / rollout 都可能随 worker 冻结、执行实例更替或进程崩溃丢失。三个 Runtime 的差别，本质上是「原生会话长什么样、什么时候能取到、下一轮怎么续」的差别。</p>
-<h2 id="section-4">关键概念</h2>
+<h2 id="section-3">关键概念</h2>
 <ul>
 <li><strong><code>ChatSession</code></strong>（<code>src/chat/store.ts:15</code>）：<code>runtime</code> 和 <code>model</code> 是仅有的 Runtime 相关列；provider、effort、Project、Queue、checkpoint 都是加密配置文档。</li>
 <li><strong><code>Run</code></strong>（<code>store.ts:39</code>）：一个 Run 就是一轮 Turn 的持久记录。Session 同时只允许一个 active Run，由 <code>active_run_id</code> 加 30 秒 lease 保证，Queue 串行。</li>
@@ -441,15 +439,15 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li><strong>worker</strong>：每个 Session 在每个执行实例上一个子进程（<code>workers: Map&lt;[ownerId, sessionId], Worker&gt;</code>），通过 JSON-RPC 帧通信；worker 内是 Pi SDK，或 Claude Code / Codex 的 resident。</li>
 <li><strong><code>NativeContexts</code></strong>（<code>src/chat/context.ts:136</code>）：checkpoint 的读写、绑定与 reset。</li>
 </ul>
-<h2 id="section-5">工作机制</h2>
-<h3 id="section-6">1. 一个 Chat 页面里的多个 Session 与 Runtime</h3>
+<h2 id="section-4">工作机制</h2>
+<h3 id="section-5">1. 一个 Chat 页面里的多个 Session 与 Runtime</h3>
 <p>左侧栏的多个会话就是多个独立的 <code>ChatSession</code>。Web 的「新建」只清空当前选择（<code>web/main.tsx:730</code>），第一次发送时才 <code>POST /api/chat/sessions</code>，请求体带 <code>runtime</code>、<code>model</code>、<code>providerId</code>、<code>effort</code>、<code>requestId</code>。<code>ConfigurationService.createSession</code>（<code>src/configuration.ts:385</code>）先 <code>requireRuntimeAccess</code>（只查就绪状态和执行器是否存在），再在一个事务里写 Session 行、加密的 session binding 文档和 Project 映射。Session id 就是 <code>requestId</code>，天然幂等。</p>
 <p><code>runtime</code> 只写一次。PATCH 只接受标题、pinned、archived、model、providerId、effort、projectId，没有任何路径能修改 Runtime。服务端准入条件是就绪加执行器存在（<code>src/runtime/state.ts:26</code>）：没就绪返回 503 <code>startup_dependencies_unavailable</code>，没执行器返回 409 <code>native_runtime_not_available</code>；Web 上的「功能开放」只置灰入口，不参与服务端判定。Run 时分派只看 <code>executors[session.runtime]</code>。</p>
 <p>每个 Session 有独立目录 <code>&lt;chatRoot&gt;/&lt;uid&gt;/&lt;workspaceOwner 或 sha256(ownerId)&gt;/&lt;sessionId&gt;/</code>，含 <code>home/</code>、<code>tmp/</code>、<code>workspace/</code>、<code>repos/</code> 与原生会话文件。隔离是按执行 UID，不是 Session 之间的沙箱。</p>
-<h3 id="section-7">2. 一轮 Turn 的公共链路</h3>
+<h3 id="section-6">2. 一轮 Turn 的公共链路</h3>
 <p>空闲时走 <code>POST /api/chat/sessions/:id/messages</code>，忙时进 <code>/queue</code>。<code>beginRun</code> 在单个事务里锁行、按 <code>request_id</code> 去重、写 Run 和 user message、刷新 lease。随后 <code>ChatManager</code> 调 <code>this.execute(...)</code>，执行器复用或启动 <code>(owner, session)</code> 对应的 worker。worker 是持久的（<code>--persistent</code>）：Pi 在里面持有 <code>PiSdkRuntime</code>，Claude Code / Codex 持有 resident，一次只跑一个 Run。适配器用 <code>events</code> 帧回传事件（每批不超过 100 条），<code>native</code> 帧回传 checkpoint，<code>result</code> 帧结束本轮。</p>
 <p>三个 Runtime 都满足「一个 Rook Run 等于一个 Runtime Turn」，但边界不同：Pi 的 <code>turn_end</code> 是 Step 边界；Claude Code 的迟到 steer 会让一个 Run 跟上多个 CLI Turn；Codex 的 <code>turn/steer</code> 留在同一个 native Turn 内。</p>
-<h3 id="section-8">3. 第一轮如何建立原生会话，后续轮如何续</h3>
+<h3 id="section-7">3. 第一轮如何建立原生会话，后续轮如何续</h3>
 <p><strong>Pi</strong></p>
 <ul>
 <li>worker 在 Session 目录创建空 <code>native-session.jsonl</code>，用 <code>SessionManager.open(file, dirname, cwd)</code> 建会话；Pi 自己生成 header 和 ID，Rook 经 <code>onSession(id)</code> → <code>store.recordNativeSession</code> 学到这个 ID。</li>
@@ -471,7 +469,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>每 Run 新建临时 <code>CODEX_HOME</code>，有 checkpoint 就还原到 <code>sessions/&lt;YYYY&gt;/&lt;MM&gt;/&lt;DD&gt;/rollout-&lt;timestamp&gt;-&lt;threadId&gt;.jsonl</code>；rollout header 的 <code>model_provider</code> 决定 <code>codexProviderKey</code>。</li>
 <li>Turn 结束读 rollout，生成 checkpoint，由 <code>finishRun</code> 落库；<code>threadId</code> 必须是 UUID。</li>
 </ul>
-<h3 id="section-9">4. 常驻进程何时停、停了下一轮怎么恢复</h3>
+<h3 id="section-8">4. 常驻进程何时停、停了下一轮怎么恢复</h3>
 <p>三个 Runtime 都是「每 Session 一个 worker，空闲 30 分钟后冻结」（<code>ROOK_CHAT_IDLE_FREEZE_MINUTES</code>）。冻结只是 <code>worker.stop()</code>，不写库，因为上一轮 checkpoint 已提交。Stop 或排空时空闲 worker 立即停，忙的等 Turn 结束。</p>
 <ul>
 <li><strong>Pi</strong>：Run 成功后挂定时器；冻结时向 worker 和 supervisor 发 SIGTERM，7 秒后 SIGKILL 进程组。恢复靠本地 JSONL 或 MySQL。</li>
@@ -489,7 +487,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
                     ↓
 空闲 30 分钟冻结 → Run N+1：新 worker 从 checkpoint 或本地文件恢复
 </code></pre></figure>
-<h3 id="section-10">5. 恢复不了的兜底：重建加 handoff</h3>
+<h3 id="section-9">5. 恢复不了的兜底：重建加 handoff</h3>
 <p>当 Runtime 报 class A 错误且 Turn 尚未开始（无事件、无工具、无 context 保存），<code>manager.ts:695</code> 判定可重建：</p>
 <ol>
 <li>发 <code>compaction_start(reason='rebuild')</code>；</li>
@@ -499,7 +497,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>带 <code>&lt;session-handoff&gt;</code> 前缀重试一次。</li>
 </ol>
 <p>重建后若 Runtime 返回的还是被丢弃的 native id，或再次 class A，Run 以 <code>native_rebuild_failed</code> 结束。Pi 还有一条额外路径：Session 有 <code>nativeSessionId</code> 但没有 checkpoint 时，可以合成只有 header 的 JSONL；Claude Code / Codex 的对应情况直接报 <code>native_context_missing</code>。</p>
-<h3 id="section-11">6. 三者对比</h3>
+<h3 id="section-10">6. 三者对比</h3>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
@@ -568,7 +566,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </table>
 </div>
 <p>最值得注意的是「状态在哪」：Pi 的原生文件本身对恢复有用，且 Turn 内就会 checkpoint；Claude Code 和 Codex 的原生文件在每轮临时目录里，必须在 Turn 结束时一次性导出到 MySQL。因此 Claude Code / Codex 的成功 Run 没有可用 checkpoint 会直接失败，而 Pi 可以从合成 header 开始。工具语义也不同：Pi 用 <code>pending_tools</code> 门控，Claude Code / Codex 只记单调递增的 <code>started_tools</code>，用于判断中断后能否原样重发。</p>
-<h2 id="section-12">代码在哪</h2>
+<h2 id="section-11">代码在哪</h2>
 <ul>
 <li><code>src/chat/store.ts</code>、<code>queue.ts</code>、<code>manager.ts</code>：Session / Run 模型、Queue、编排与恢复。</li>
 <li><code>src/chat/isolated.ts</code>、<code>native-worker.ts</code>、<code>native.ts</code>：执行器分派、worker 协议、Runtime 适配入口。</li>
@@ -578,7 +576,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li><code>deploy/schema.sql</code>：<code>rook_chat_session_v2</code>、<code>rook_chat_run_v2</code>、<code>rook_configuration_v1</code>。</li>
 <li><code>src/chat/native-supervisor.py</code>：降权、进程组、lease 到期 SIGKILL、<code>clean</code> 清理。</li>
 </ul>
-<h2 id="section-13">容易踩的坑</h2>
+<h2 id="section-12">容易踩的坑</h2>
 <ul>
 <li>checkpoint 不在 <code>rook_chat_*</code> 表，而在 <code>rook_configuration_v1</code> / <code>_chunk_v1</code>；排查恢复问题别只查 Chat 表。</li>
 <li><code>Project</code> 是 UI 分组，不是 Runtime 工作目录。</li>
@@ -591,7 +589,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li><code>SESSION_ARCHITECTURE.md</code>、<code>SESSIONS.md</code>、<code>DESIGN.md</code> 中关于 rebuild / handoff 和 Web 发送路由的描述已过期，以本分支代码为准。</li>
 <li>Web 的「新建」只清空选择，Session 第一次发送才落库。</li>
 </ul>
-<h2 id="section-14">证据与范围</h2>
+<h2 id="section-13">证据与范围</h2>
 <p>本报告由四个并行代码探查汇总，依据当前分支的源码、<code>deploy/schema.sql</code> 与仓库文档，未运行测试或启动服务。文档与代码不一致处已按代码记录。Pi 压缩与 steer 协议只按探查结论复述，未逐行复核；若作为改动依据，建议再读 <code>pi-sdk.ts</code>、<code>pi-compaction.ts</code> 和 <code>manager.ts</code> 的重建段。</p>
 
 </main>
