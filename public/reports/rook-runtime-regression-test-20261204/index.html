@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Runtime 回测验证报告</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+.report .code-block .c { color: #3D7B7B; font-style: italic } /* Comment */
+.report .code-block .err { border: 1px solid #F00 } /* Error */
+.report .code-block .k { color: #008000; font-weight: bold } /* Keyword */
+.report .code-block .o { color: #666 } /* Operator */
+.report .code-block .ch { color: #3D7B7B; font-style: italic } /* Comment.Hashbang */
+.report .code-block .cm { color: #3D7B7B; font-style: italic } /* Comment.Multiline */
+.report .code-block .cp { color: #9C6500 } /* Comment.Preproc */
+.report .code-block .cpf { color: #3D7B7B; font-style: italic } /* Comment.PreprocFile */
+.report .code-block .c1 { color: #3D7B7B; font-style: italic } /* Comment.Single */
+.report .code-block .cs { color: #3D7B7B; font-style: italic } /* Comment.Special */
+.report .code-block .gd { color: #A00000 } /* Generic.Deleted */
+.report .code-block .ge { font-style: italic } /* Generic.Emph */
+.report .code-block .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.report .code-block .gr { color: #E40000 } /* Generic.Error */
+.report .code-block .gh { color: #000080; font-weight: bold } /* Generic.Heading */
+.report .code-block .gi { color: #008400 } /* Generic.Inserted */
+.report .code-block .go { color: #717171 } /* Generic.Output */
+.report .code-block .gp { color: #000080; font-weight: bold } /* Generic.Prompt */
+.report .code-block .gs { font-weight: bold } /* Generic.Strong */
+.report .code-block .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
+.report .code-block .gt { color: #04D } /* Generic.Traceback */
+.report .code-block .kc { color: #008000; font-weight: bold } /* Keyword.Constant */
+.report .code-block .kd { color: #008000; font-weight: bold } /* Keyword.Declaration */
+.report .code-block .kn { color: #008000; font-weight: bold } /* Keyword.Namespace */
+.report .code-block .kp { color: #008000 } /* Keyword.Pseudo */
+.report .code-block .kr { color: #008000; font-weight: bold } /* Keyword.Reserved */
+.report .code-block .kt { color: #B00040 } /* Keyword.Type */
+.report .code-block .m { color: #666 } /* Literal.Number */
+.report .code-block .s { color: #BA2121 } /* Literal.String */
+.report .code-block .na { color: #687822 } /* Name.Attribute */
+.report .code-block .nb { color: #008000 } /* Name.Builtin */
+.report .code-block .nc { color: #00F; font-weight: bold } /* Name.Class */
+.report .code-block .no { color: #800 } /* Name.Constant */
+.report .code-block .nd { color: #A2F } /* Name.Decorator */
+.report .code-block .ni { color: #717171; font-weight: bold } /* Name.Entity */
+.report .code-block .ne { color: #CB3F38; font-weight: bold } /* Name.Exception */
+.report .code-block .nf { color: #00F } /* Name.Function */
+.report .code-block .nl { color: #767600 } /* Name.Label */
+.report .code-block .nn { color: #00F; font-weight: bold } /* Name.Namespace */
+.report .code-block .nt { color: #008000; font-weight: bold } /* Name.Tag */
+.report .code-block .nv { color: #19177C } /* Name.Variable */
+.report .code-block .ow { color: #A2F; font-weight: bold } /* Operator.Word */
+.report .code-block .w { color: #BBB } /* Text.Whitespace */
+.report .code-block .mb { color: #666 } /* Literal.Number.Bin */
+.report .code-block .mf { color: #666 } /* Literal.Number.Float */
+.report .code-block .mh { color: #666 } /* Literal.Number.Hex */
+.report .code-block .mi { color: #666 } /* Literal.Number.Integer */
+.report .code-block .mo { color: #666 } /* Literal.Number.Oct */
+.report .code-block .sa { color: #BA2121 } /* Literal.String.Affix */
+.report .code-block .sb { color: #BA2121 } /* Literal.String.Backtick */
+.report .code-block .sc { color: #BA2121 } /* Literal.String.Char */
+.report .code-block .dl { color: #BA2121 } /* Literal.String.Delimiter */
+.report .code-block .sd { color: #BA2121; font-style: italic } /* Literal.String.Doc */
+.report .code-block .s2 { color: #BA2121 } /* Literal.String.Double */
+.report .code-block .se { color: #AA5D1F; font-weight: bold } /* Literal.String.Escape */
+.report .code-block .sh { color: #BA2121 } /* Literal.String.Heredoc */
+.report .code-block .si { color: #A45A77; font-weight: bold } /* Literal.String.Interpol */
+.report .code-block .sx { color: #008000 } /* Literal.String.Other */
+.report .code-block .sr { color: #A45A77 } /* Literal.String.Regex */
+.report .code-block .s1 { color: #BA2121 } /* Literal.String.Single */
+.report .code-block .ss { color: #19177C } /* Literal.String.Symbol */
+.report .code-block .bp { color: #008000 } /* Name.Builtin.Pseudo */
+.report .code-block .fm { color: #00F } /* Name.Function.Magic */
+.report .code-block .vc { color: #19177C } /* Name.Variable.Class */
+.report .code-block .vg { color: #19177C } /* Name.Variable.Global */
+.report .code-block .vi { color: #19177C } /* Name.Variable.Instance */
+.report .code-block .vm { color: #19177C } /* Name.Variable.Magic */
+.report .code-block .il { color: #666 } /* Literal.Number.Integer.Long */
+@media(prefers-color-scheme:dark){
+:root:not([data-theme="light"]) .report .code-block .c { color: #959077 } /* Comment */
+:root:not([data-theme="light"]) .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root:not([data-theme="light"]) .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root:not([data-theme="light"]) .report .code-block .k { color: #66D9EF } /* Keyword */
+:root:not([data-theme="light"]) .report .code-block .l { color: #AE81FF } /* Literal */
+:root:not([data-theme="light"]) .report .code-block .n { color: #F8F8F2 } /* Name */
+:root:not([data-theme="light"]) .report .code-block .o { color: #FF4689 } /* Operator */
+:root:not([data-theme="light"]) .report .code-block .x { color: #F8F8F2 } /* Other */
+:root:not([data-theme="light"]) .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root:not([data-theme="light"]) .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root:not([data-theme="light"]) .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root:not([data-theme="light"]) .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root:not([data-theme="light"]) .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root:not([data-theme="light"]) .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root:not([data-theme="light"]) .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root:not([data-theme="light"]) .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root:not([data-theme="light"]) .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root:not([data-theme="light"]) .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root:not([data-theme="light"]) .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root:not([data-theme="light"]) .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root:not([data-theme="light"]) .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root:not([data-theme="light"]) .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root:not([data-theme="light"]) .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root:not([data-theme="light"]) .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root:not([data-theme="light"]) .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root:not([data-theme="light"]) .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root:not([data-theme="light"]) .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root:not([data-theme="light"]) .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root:not([data-theme="light"]) .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root:not([data-theme="light"]) .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root:not([data-theme="light"]) .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root:not([data-theme="light"]) .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root:not([data-theme="light"]) .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root:not([data-theme="light"]) .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root:not([data-theme="light"]) .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root:not([data-theme="light"]) .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root:not([data-theme="light"]) .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root:not([data-theme="light"]) .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root:not([data-theme="light"]) .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root:not([data-theme="light"]) .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root:not([data-theme="light"]) .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root:not([data-theme="light"]) .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root:not([data-theme="light"]) .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root:not([data-theme="light"]) .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root:not([data-theme="light"]) .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root:not([data-theme="light"]) .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root:not([data-theme="light"]) .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root:not([data-theme="light"]) .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root:not([data-theme="light"]) .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root:not([data-theme="light"]) .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root:not([data-theme="light"]) .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root:not([data-theme="light"]) .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root:not([data-theme="light"]) .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root:not([data-theme="light"]) .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root:not([data-theme="light"]) .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root:not([data-theme="light"]) .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root:not([data-theme="light"]) .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root:not([data-theme="light"]) .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root:not([data-theme="light"]) .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root:not([data-theme="light"]) .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root:not([data-theme="light"]) .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root:not([data-theme="light"]) .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root:not([data-theme="light"]) .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root:not([data-theme="light"]) .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root:not([data-theme="light"]) .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root:not([data-theme="light"]) .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root:not([data-theme="light"]) .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root:not([data-theme="light"]) .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root:not([data-theme="light"]) .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root:not([data-theme="light"]) .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root:not([data-theme="light"]) .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root:not([data-theme="light"]) .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root:not([data-theme="light"]) .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root:not([data-theme="light"]) .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root:not([data-theme="light"]) .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+}
+:root[data-theme="dark"] .report .code-block .c { color: #959077 } /* Comment */
+:root[data-theme="dark"] .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root[data-theme="dark"] .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root[data-theme="dark"] .report .code-block .k { color: #66D9EF } /* Keyword */
+:root[data-theme="dark"] .report .code-block .l { color: #AE81FF } /* Literal */
+:root[data-theme="dark"] .report .code-block .n { color: #F8F8F2 } /* Name */
+:root[data-theme="dark"] .report .code-block .o { color: #FF4689 } /* Operator */
+:root[data-theme="dark"] .report .code-block .x { color: #F8F8F2 } /* Other */
+:root[data-theme="dark"] .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root[data-theme="dark"] .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root[data-theme="dark"] .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root[data-theme="dark"] .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root[data-theme="dark"] .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root[data-theme="dark"] .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root[data-theme="dark"] .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root[data-theme="dark"] .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root[data-theme="dark"] .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root[data-theme="dark"] .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root[data-theme="dark"] .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root[data-theme="dark"] .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root[data-theme="dark"] .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root[data-theme="dark"] .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root[data-theme="dark"] .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root[data-theme="dark"] .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root[data-theme="dark"] .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root[data-theme="dark"] .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root[data-theme="dark"] .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root[data-theme="dark"] .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root[data-theme="dark"] .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root[data-theme="dark"] .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root[data-theme="dark"] .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root[data-theme="dark"] .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root[data-theme="dark"] .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root[data-theme="dark"] .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root[data-theme="dark"] .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root[data-theme="dark"] .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root[data-theme="dark"] .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root[data-theme="dark"] .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root[data-theme="dark"] .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root[data-theme="dark"] .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root[data-theme="dark"] .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root[data-theme="dark"] .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root[data-theme="dark"] .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root[data-theme="dark"] .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root[data-theme="dark"] .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root[data-theme="dark"] .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root[data-theme="dark"] .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root[data-theme="dark"] .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root[data-theme="dark"] .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root[data-theme="dark"] .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root[data-theme="dark"] .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root[data-theme="dark"] .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root[data-theme="dark"] .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root[data-theme="dark"] .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root[data-theme="dark"] .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root[data-theme="dark"] .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root[data-theme="dark"] .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root[data-theme="dark"] .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root[data-theme="dark"] .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root[data-theme="dark"] .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root[data-theme="dark"] .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root[data-theme="dark"] .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root[data-theme="dark"] .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root[data-theme="dark"] .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root[data-theme="dark"] .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root[data-theme="dark"] .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root[data-theme="dark"] .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root[data-theme="dark"] .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root[data-theme="dark"] .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root[data-theme="dark"] .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root[data-theme="dark"] .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root[data-theme="dark"] .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root[data-theme="dark"] .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root[data-theme="dark"] .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root[data-theme="dark"] .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root[data-theme="dark"] .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root[data-theme="dark"] .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="section-1">Rook Runtime 回测验证报告</h1>
+<p><strong>本地回归通过，预发验收按版本保留。</strong> 受测提交的全量测试共 909 项，876 项通过、0 项失败、33 项跳过，墙钟耗时 64 秒。三种 Runtime 的原生 skill loader 均通过。Pi RPC 的 Chat、自动化、定时投递和故障恢复通过了对应检查。可选容量测试的原始夹具失败，本地对照夹具完成了 120 个受控 Run。</p>
+<p>本轮验证回归候选。既有预发验收使用上一轮已部署候选。本轮受测提交尚未部署至预发，线上双账号负向隔离仍缺第二个授权账号。</p>
+<h2 id="section-2">测试对象与环境</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">环境</th>
+<th scope="col">对象</th>
+<th scope="col">执行与结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>本地，2026 年 12 月 4 日（PST）</td>
+<td>回归候选</td>
+<td>专用 MySQL、独立 Worker 构建、真实 Runtime 与受控 Provider。<code>npm run check</code>、<code>git diff --check</code> 及 <code>npm run test:ci</code> 通过。</td>
+</tr>
+<tr>
+<td>CI，同一提交</td>
+<td>同版本 CI 流水线</td>
+<td><code>rook-tests</code> 作业 117.841 秒。876 项通过、33 项跳过、0 项失败。与本地计数一致。</td>
+</tr>
+<tr>
+<td>预发，2026 年 12 月 4 日（PST，证据归档）</td>
+<td>上一轮已部署候选与其 TTFA 基线</td>
+<td>复用真实业务、三实例故障与交替性能采样。版本以该轮验收记录中的实例与镜像核对为准。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>本地测试的 33 项跳过包括需要独立配置的 Claude Code 与 Codex 验证、CLI 展示矩阵、外部 Provider 冒烟测试和可选容量测试。容量测试的补跑结果单列。</p>
+<h2 id="section-3">功能验收</h2>
+<p>表中编号来自本地全量回归日志的 TAP 输出。日志中的名称、编号和后附节选可用于复核。受控 Provider 提供可重复的响应，真实 Runtime 负责原生装载和执行。</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">场景</th>
+<th scope="col">预期行为</th>
+<th scope="col">实际观察</th>
+<th scope="col">判定与证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pi RPC skill</td>
+<td>Runtime 首先发现元数据，按需读取正文。显式调用可激活。</td>
+<td>首次模型请求有 description 和路径。无关 Turn 未读正文，后续 Turn 用原生 <code>read</code> 加载。<code>/skill:</code> 显式调用成功。</td>
+<td><strong>通过</strong> · TAP 11、12、455</td>
+</tr>
+<tr>
+<td>Claude Code 与 Codex skill</td>
+<td>各自的原生 loader 能发现和激活系统 skill。</td>
+<td>Claude Code 首请求带 description，原生 <code>Skill</code> 与 <code>Read</code> 依次取得正文和资源。Codex 通过真实 app-server 发现 skill 并执行选中的 skill。</td>
+<td><strong>通过</strong> · TAP 269、309</td>
+</tr>
+<tr>
+<td>Linux <code>HOME</code> 系统 skill</td>
+<td>Rook 用户共享 Linux 用户的安装文件。Worker 按本次授权加载。</td>
+<td>两个 Rook 用户共享同一份系统 skill。完整授权传 Linux <code>HOME</code> 目录。部分授权只传允许的文件。</td>
+<td><strong>通过</strong> · TAP 69、94、454</td>
+</tr>
+<tr>
+<td>Chat 与凭据隔离</td>
+<td>Pi RPC 逐 Run 绑定 Provider 和工具执行身份。凭据不进入原生 context。</td>
+<td>Chat 通过真实 Pi RPC 执行。续接可以刷新凭据。隔离用例验证工具执行身份绑定、跨执行身份拒绝及原生 context 中无凭据。</td>
+<td><strong>通过</strong> · TAP 21、148</td>
+</tr>
+<tr>
+<td>自动化与定时投递</td>
+<td>HTTP 请求可驱动 Pi Worker，定时投递可恢复创建者 SSO。</td>
+<td>固定目标与新建系统 Session 均通过真实 Pi Worker。定时投递覆盖重启后的 SSO 恢复和重新登录。</td>
+<td><strong>通过</strong> · TAP 130、131、204</td>
+</tr>
+<tr>
+<td>智能体 Bot 与定时器</td>
+<td>消息和定时器持久化，双 Backend 消费时按顺序执行一次。</td>
+<td>消息及定时器通过持久化和去重断言。本地该项使用执行器夹具。</td>
+<td><strong>通过</strong> · TAP 149</td>
+</tr>
+<tr>
+<td>大载荷</td>
+<td>超过旧阈值的内容可以通过 Queue、持久化和事件流。</td>
+<td>旧阈值以上的原生 context、进程行和 SSE 均完整传递。Pi RPC 完成超过 2 MiB 工具进度的 Turn。</td>
+<td><strong>通过</strong> · TAP 153、154、445</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-4">状态机与故障回测</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">注入条件</th>
+<th scope="col">验收目标</th>
+<th scope="col">实际结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Extension 命令接收回执</td>
+<td><code>handled</code> 后仍等待完成回执，避免提前结算。</td>
+<td><strong>通过</strong>。保留已产出的事件，缺少完成回执时按契约结算。TAP 17。</td>
+</tr>
+<tr>
+<td>插话后 Stop</td>
+<td>已接收输入有明确归属，未消费输入仍可恢复。</td>
+<td><strong>通过</strong>。执行器确认插话；双 Backend 在 Stop 后保留未消费的插话，Queue 次序不变。TAP 18、129。</td>
+</tr>
+<tr>
+<td>运行中统计和迟到回复</td>
+<td>提供 context 占用，统计延迟不能改写已完成 Run。</td>
+<td><strong>通过</strong>。真实 Pi 在第二次模型请求进行时已上报 context window。夹具还验证了统计超时后 Run 仍成功结算。TAP 18、450、451。</td>
+</tr>
+<tr>
+<td>checkpoint 保存失败</td>
+<td>保住已产生的答复和上一份 checkpoint，Run 有明确终态。</td>
+<td><strong>通过</strong>。保留答复与旧 checkpoint，区分 Provider 错误和最终保存错误。TAP 19、252。</td>
+</tr>
+<tr>
+<td>执行租约失效与接管</td>
+<td>新 Backend 能恢复，旧 Worker 的迟到事件、checkpoint 和成功终态没有写回权。</td>
+<td><strong>通过</strong>。三个本地 Rook Backend 共用 MySQL 完成接管。通过工具执行权和迟到写回断言，旧 Worker 不会复活租约。TAP 1、128。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>本地 TAP 摘录如下。每行对应已执行的断言。</p>
+<figure class="code-block"><figcaption class="code-header"><span>text</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>ok 1 - three Rook Backend processes share ChatSession leases and recover cold without late tool execution or persistence
+ok 12 - Pi RPC discovers a skill from its installed directory and activates it on demand
+ok 94 - isolated Pi passes the Linux HOME skill directory only when every skill is authorized
+ok 130 - automation follows an ordinary queued message through HTTP and a real Pi worker
+ok 149 - Bot messages and timers are durable and run once in order outside ordinary Chat
+ok 252 - checkpoint save failure ends the Run and retains the previous committed context
+ok 451 - a Pi statistics reply after timeout cannot fail a settled Run
+</code></pre></figure>
+<h2 id="section-5">Pi RPC 容量对照</h2>
+<p><strong>原始可选测试失败。</strong> 夹具把 SSE 兼容编码的 <code>usage_metadata</code> 和 <code>context_usage</code> 拼进答复正文。使用 Web 的 <code>parseRunEvent</code> 和 <code>decodeUsageEvent</code> 解码后，4 并发的五组采样完成。8 并发暴露了第二个旧断言，原夹具要求单实例只接受 4 个 Run，实际接收 8 个。当前默认 <code>activeRuns</code> 为 20，基线和受测提交使用相同准入源码。</p>
+<p><strong>本地对照通过。</strong> 对照夹具使用当前准入配置，并继续校验每个 Run 的回执、事件序号、答复、终态及 Provider 单次请求。每个并发档位交替运行五组单、双 Backend 对照。受控 Provider 固定等待 100 ms，正式采样 120 个 Run 均完成。仓库的原始测试和受测产品代码未改。</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">负载</th>
+<th style="text-align:right" scope="col">每侧批次</th>
+<th style="text-align:right" scope="col">单 Backend 完成中位数</th>
+<th style="text-align:right" scope="col">双 Backend 完成中位数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4 个并发 Run</td>
+<td style="text-align:right" class="num">5</td>
+<td style="text-align:right">2.863 秒</td>
+<td style="text-align:right">2.840 秒</td>
+</tr>
+<tr>
+<td>8 个并发 Run</td>
+<td style="text-align:right" class="num">5</td>
+<td style="text-align:right">3.120 秒</td>
+<td style="text-align:right">3.080 秒</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>原始失败见原始容量日志。4 并发样本见 4 并发对照日志。8 并发通过记录见 8 并发对照日志。本表口径为本地并发批次完成耗时。</p>
+<h2 id="section-6">预发既有验收</h2>
+<p>该组证据来自上一轮已部署候选。相同模型和只读服务发现业务问题在两个固定 Pod 上交替执行，每版使用五个新 Chat Session。十次 Run 均得到正确业务计数。TTFA 从提交请求计到首个实际取得成功回执的业务工具调用开始。环境探测、schema 检查和 skill 正文读取不计入有效动作。</p>
+<figure class="report-chart" data-chart-spec="{&quot;categories&quot;:[&quot;TTFA&quot;,&quot;首个模型事件&quot;,&quot;模型事件至 TTFA&quot;],&quot;id&quot;:&quot;multica-ttfa&quot;,&quot;series&quot;:[{&quot;name&quot;:&quot;基线&quot;,&quot;values&quot;:[14.666,11.455,3.108]},{&quot;name&quot;:&quot;已部署候选&quot;,&quot;values&quot;:[9.323,4.705,3.579]}],&quot;source&quot;:&quot;同模型同任务，每版五次，固定在不同 Pod。三项分别计算中位数。&quot;,&quot;title&quot;:&quot;预发交替复测中位数&quot;,&quot;type&quot;:&quot;bar&quot;,&quot;unit&quot;:&quot;秒&quot;}" id="multica-ttfa"><h3>预发交替复测中位数 <span class="muted">(秒)</span></h3><ul class="chart-legend" aria-label="Series legend"><li><span class="chart-key chart-series-1">A</span> A · 基线</li><li><span class="chart-key chart-series-2">B</span> B · 已部署候选</li></ul><svg class="data-chart" data-chart-type="bar" id="multica-ttfa-plot" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 210" role="img" aria-labelledby="multica-ttfa-title multica-ttfa-desc"><title id="multica-ttfa-title">预发交替复测中位数</title><desc id="multica-ttfa-desc">共享零基线；系列字母对应图例。— 表示缺失，零值为细线。 精确数值见图后数据表。</desc><line x1="30" y1="24" x2="30" y2="185" stroke="var(--chart-grid)" stroke-width="1" stroke-dasharray="none"/><text x="4" y="16" text-anchor="start" font-size="12" fill="currentColor">#1 TTFA</text><text x="5" y="35" text-anchor="start" font-size="12" fill="currentColor">A</text><rect x="30" y="24" width="240" height="12" fill="var(--chart-1)" data-series="A" data-index="0" data-value="14.666"/><text x="5" y="52" text-anchor="start" font-size="12" fill="currentColor">B</text><rect x="30" y="41" width="152.56512" height="12" fill="var(--chart-2)" data-series="B" data-index="0" data-value="9.323"/><text x="4" y="76" text-anchor="start" font-size="12" fill="currentColor">#2 首个模型事件</text><text x="5" y="95" text-anchor="start" font-size="12" fill="currentColor">A</text><rect x="30" y="84" width="187.45398" height="12" fill="var(--chart-1)" data-series="A" data-index="1" data-value="11.455"/><text x="5" y="112" text-anchor="start" font-size="12" fill="currentColor">B</text><rect x="30" y="101" width="76.99441" height="12" fill="var(--chart-2)" data-series="B" data-index="1" data-value="4.705"/><text x="4" y="136" text-anchor="start" font-size="12" fill="currentColor">#3 模型事件至 TTFA</text><text x="5" y="155" text-anchor="start" font-size="12" fill="currentColor">A</text><rect x="30" y="144" width="50.86049" height="12" fill="var(--chart-1)" data-series="A" data-index="2" data-value="3.108"/><text x="5" y="172" text-anchor="start" font-size="12" fill="currentColor">B</text><rect x="30" y="161" width="58.56812" height="12" fill="var(--chart-2)" data-series="B" data-index="2" data-value="3.579"/><line x1="30" y1="185" x2="270" y2="185" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><line x1="30" y1="185" x2="30" y2="189" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><text x="30" y="204" text-anchor="start" font-size="12" fill="currentColor">0</text><line x1="150" y1="185" x2="150" y2="189" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><text x="150" y="204" text-anchor="middle" font-size="12" fill="currentColor">7.333</text><line x1="270" y1="185" x2="270" y2="189" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><text x="270" y="204" text-anchor="end" font-size="12" fill="currentColor">14.67</text></svg><figcaption>共享零基线；系列字母对应图例。— 表示缺失，零值为细线。<br/>来源：同模型同任务，每版五次，固定在不同 Pod。三项分别计算中位数。</figcaption><details><summary>查看精确数据</summary><div class="table-wrap scroll" tabindex="0" role="region" aria-label="Exact chart data, scroll horizontally if needed" style="--table-min-width:300px"><table class="report-table"><caption>精确数据 / Exact values</caption><thead><tr><th scope="col">分类</th><th scope="col" class="num">基线</th><th scope="col" class="num">已部署候选</th></tr></thead><tbody><tr><th scope="row">#1 TTFA</th><td class="num">14.666</td><td class="num">9.323</td></tr><tr><th scope="row">#2 首个模型事件</th><td class="num">11.455</td><td class="num">4.705</td></tr><tr><th scope="row">#3 模型事件至 TTFA</th><td class="num">3.108</td><td class="num">3.579</td></tr></tbody></table></div></details></figure>
+<p>两组均记录到 0 次环境探测。端到端差异主要出现在首个模型事件之前。固定 Pod 的条件限制了对宿主调度、模型首包和工具准备的独立归因。样本与结果见预发逐次采样记录。</p>
+<p>同一候选镜像的采样首请求包含 70 个原生 skill description，选中正文在原生读取后进入后续请求。跨实例插话记录一次，运行中显示 context 占用，checkpoint 保存成功。三实例故障演练中，旧执行实例失去执行权后退出。替代实例恢复同一原生 Session，真实业务工具总共执行一次。完成后的交付重投返回原 Run，仍保留一次输入和一次业务调用。证据见上一轮验收记录、三实例故障演练记录和 交付重投记录。</p>
+<h2 id="section-7">遗留项</h2>
+<ul>
+<li><strong>当前提交的预发验收待运行。</strong> 现有线上功能、故障和 TTFA 证据绑定上一轮已部署候选。本轮提交的结论来自本地和 CI。</li>
+<li><strong>线上双账号负向隔离待验证。</strong> 目前只有一个授权测试账号。本地双账号测试已通过。预发的真实业务验证覆盖正向 SSO。</li>
+<li><strong>原始容量夹具仍待更新。</strong> 可选测试的两个旧断言已用本地对照识别。对照结论覆盖本次受控负载。高负载和长周期定时任务没有本轮线上样本。</li>
+<li><strong>旧执行器之间的混合版本窗口。</strong> 既有演练证明候选接管和迟到写回的行为。两个旧执行器接续消费旧条目时的重复执行窗口持续至相关旧执行器升级。</li>
+</ul>
+
+</main>
+<script data-to-pages-report-script="copy-code-v1">/* Optional enhancement; the code itself is already static and readable. */
+(()=>{"use strict";
+for(const pre of document.querySelectorAll(".report pre")){
+ const code=pre.querySelector(":scope > code");if(!code)continue;
+ let figure=pre.closest(".code-block");
+ if(!figure){figure=document.createElement("figure");figure.className="code-block";pre.before(figure);figure.append(pre);}
+ let header=figure.querySelector(".code-header");
+ if(!header){header=document.createElement("figcaption");header.className="code-header";
+  const label=document.createElement("span");label.textContent=(code.className.match(/(?:^|\s)language-([^\s]+)/)||[])[1]||"code";header.append(label);figure.prepend(header);}
+ let button=header.querySelector(".code-copy");
+ if(!button){button=document.createElement("button");button.type="button";button.className="code-copy";button.textContent="复制";header.append(button);}
+ let status=header.querySelector(".code-copy-status");
+ if(!status){status=document.createElement("span");status.className="code-copy-status";status.setAttribute("role","status");header.append(status);}
+ button.hidden=false;
+ button.addEventListener("click",async()=>{
+  const value=code.textContent;try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(value);status.textContent="已复制";}
+  catch{const range=document.createRange();range.selectNodeContents(code);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);status.textContent="已选中，请复制";}
+ });
+}
+})();
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
