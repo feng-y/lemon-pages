@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Pi RPC 收尾与 Chat 用户体验联合验收方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+.report .code-block .c { color: #3D7B7B; font-style: italic } /* Comment */
+.report .code-block .err { border: 1px solid #F00 } /* Error */
+.report .code-block .k { color: #008000; font-weight: bold } /* Keyword */
+.report .code-block .o { color: #666 } /* Operator */
+.report .code-block .ch { color: #3D7B7B; font-style: italic } /* Comment.Hashbang */
+.report .code-block .cm { color: #3D7B7B; font-style: italic } /* Comment.Multiline */
+.report .code-block .cp { color: #9C6500 } /* Comment.Preproc */
+.report .code-block .cpf { color: #3D7B7B; font-style: italic } /* Comment.PreprocFile */
+.report .code-block .c1 { color: #3D7B7B; font-style: italic } /* Comment.Single */
+.report .code-block .cs { color: #3D7B7B; font-style: italic } /* Comment.Special */
+.report .code-block .gd { color: #A00000 } /* Generic.Deleted */
+.report .code-block .ge { font-style: italic } /* Generic.Emph */
+.report .code-block .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.report .code-block .gr { color: #E40000 } /* Generic.Error */
+.report .code-block .gh { color: #000080; font-weight: bold } /* Generic.Heading */
+.report .code-block .gi { color: #008400 } /* Generic.Inserted */
+.report .code-block .go { color: #717171 } /* Generic.Output */
+.report .code-block .gp { color: #000080; font-weight: bold } /* Generic.Prompt */
+.report .code-block .gs { font-weight: bold } /* Generic.Strong */
+.report .code-block .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
+.report .code-block .gt { color: #04D } /* Generic.Traceback */
+.report .code-block .kc { color: #008000; font-weight: bold } /* Keyword.Constant */
+.report .code-block .kd { color: #008000; font-weight: bold } /* Keyword.Declaration */
+.report .code-block .kn { color: #008000; font-weight: bold } /* Keyword.Namespace */
+.report .code-block .kp { color: #008000 } /* Keyword.Pseudo */
+.report .code-block .kr { color: #008000; font-weight: bold } /* Keyword.Reserved */
+.report .code-block .kt { color: #B00040 } /* Keyword.Type */
+.report .code-block .m { color: #666 } /* Literal.Number */
+.report .code-block .s { color: #BA2121 } /* Literal.String */
+.report .code-block .na { color: #687822 } /* Name.Attribute */
+.report .code-block .nb { color: #008000 } /* Name.Builtin */
+.report .code-block .nc { color: #00F; font-weight: bold } /* Name.Class */
+.report .code-block .no { color: #800 } /* Name.Constant */
+.report .code-block .nd { color: #A2F } /* Name.Decorator */
+.report .code-block .ni { color: #717171; font-weight: bold } /* Name.Entity */
+.report .code-block .ne { color: #CB3F38; font-weight: bold } /* Name.Exception */
+.report .code-block .nf { color: #00F } /* Name.Function */
+.report .code-block .nl { color: #767600 } /* Name.Label */
+.report .code-block .nn { color: #00F; font-weight: bold } /* Name.Namespace */
+.report .code-block .nt { color: #008000; font-weight: bold } /* Name.Tag */
+.report .code-block .nv { color: #19177C } /* Name.Variable */
+.report .code-block .ow { color: #A2F; font-weight: bold } /* Operator.Word */
+.report .code-block .w { color: #BBB } /* Text.Whitespace */
+.report .code-block .mb { color: #666 } /* Literal.Number.Bin */
+.report .code-block .mf { color: #666 } /* Literal.Number.Float */
+.report .code-block .mh { color: #666 } /* Literal.Number.Hex */
+.report .code-block .mi { color: #666 } /* Literal.Number.Integer */
+.report .code-block .mo { color: #666 } /* Literal.Number.Oct */
+.report .code-block .sa { color: #BA2121 } /* Literal.String.Affix */
+.report .code-block .sb { color: #BA2121 } /* Literal.String.Backtick */
+.report .code-block .sc { color: #BA2121 } /* Literal.String.Char */
+.report .code-block .dl { color: #BA2121 } /* Literal.String.Delimiter */
+.report .code-block .sd { color: #BA2121; font-style: italic } /* Literal.String.Doc */
+.report .code-block .s2 { color: #BA2121 } /* Literal.String.Double */
+.report .code-block .se { color: #AA5D1F; font-weight: bold } /* Literal.String.Escape */
+.report .code-block .sh { color: #BA2121 } /* Literal.String.Heredoc */
+.report .code-block .si { color: #A45A77; font-weight: bold } /* Literal.String.Interpol */
+.report .code-block .sx { color: #008000 } /* Literal.String.Other */
+.report .code-block .sr { color: #A45A77 } /* Literal.String.Regex */
+.report .code-block .s1 { color: #BA2121 } /* Literal.String.Single */
+.report .code-block .ss { color: #19177C } /* Literal.String.Symbol */
+.report .code-block .bp { color: #008000 } /* Name.Builtin.Pseudo */
+.report .code-block .fm { color: #00F } /* Name.Function.Magic */
+.report .code-block .vc { color: #19177C } /* Name.Variable.Class */
+.report .code-block .vg { color: #19177C } /* Name.Variable.Global */
+.report .code-block .vi { color: #19177C } /* Name.Variable.Instance */
+.report .code-block .vm { color: #19177C } /* Name.Variable.Magic */
+.report .code-block .il { color: #666 } /* Literal.Number.Integer.Long */
+@media(prefers-color-scheme:dark){
+:root:not([data-theme="light"]) .report .code-block .c { color: #959077 } /* Comment */
+:root:not([data-theme="light"]) .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root:not([data-theme="light"]) .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root:not([data-theme="light"]) .report .code-block .k { color: #66D9EF } /* Keyword */
+:root:not([data-theme="light"]) .report .code-block .l { color: #AE81FF } /* Literal */
+:root:not([data-theme="light"]) .report .code-block .n { color: #F8F8F2 } /* Name */
+:root:not([data-theme="light"]) .report .code-block .o { color: #FF4689 } /* Operator */
+:root:not([data-theme="light"]) .report .code-block .x { color: #F8F8F2 } /* Other */
+:root:not([data-theme="light"]) .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root:not([data-theme="light"]) .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root:not([data-theme="light"]) .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root:not([data-theme="light"]) .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root:not([data-theme="light"]) .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root:not([data-theme="light"]) .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root:not([data-theme="light"]) .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root:not([data-theme="light"]) .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root:not([data-theme="light"]) .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root:not([data-theme="light"]) .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root:not([data-theme="light"]) .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root:not([data-theme="light"]) .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root:not([data-theme="light"]) .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root:not([data-theme="light"]) .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root:not([data-theme="light"]) .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root:not([data-theme="light"]) .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root:not([data-theme="light"]) .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root:not([data-theme="light"]) .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root:not([data-theme="light"]) .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root:not([data-theme="light"]) .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root:not([data-theme="light"]) .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root:not([data-theme="light"]) .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root:not([data-theme="light"]) .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root:not([data-theme="light"]) .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root:not([data-theme="light"]) .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root:not([data-theme="light"]) .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root:not([data-theme="light"]) .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root:not([data-theme="light"]) .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root:not([data-theme="light"]) .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root:not([data-theme="light"]) .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root:not([data-theme="light"]) .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root:not([data-theme="light"]) .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root:not([data-theme="light"]) .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root:not([data-theme="light"]) .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root:not([data-theme="light"]) .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root:not([data-theme="light"]) .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root:not([data-theme="light"]) .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root:not([data-theme="light"]) .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root:not([data-theme="light"]) .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root:not([data-theme="light"]) .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root:not([data-theme="light"]) .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root:not([data-theme="light"]) .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root:not([data-theme="light"]) .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root:not([data-theme="light"]) .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root:not([data-theme="light"]) .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root:not([data-theme="light"]) .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root:not([data-theme="light"]) .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root:not([data-theme="light"]) .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root:not([data-theme="light"]) .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root:not([data-theme="light"]) .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root:not([data-theme="light"]) .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root:not([data-theme="light"]) .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root:not([data-theme="light"]) .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root:not([data-theme="light"]) .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root:not([data-theme="light"]) .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root:not([data-theme="light"]) .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root:not([data-theme="light"]) .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root:not([data-theme="light"]) .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root:not([data-theme="light"]) .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root:not([data-theme="light"]) .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root:not([data-theme="light"]) .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root:not([data-theme="light"]) .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root:not([data-theme="light"]) .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root:not([data-theme="light"]) .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root:not([data-theme="light"]) .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root:not([data-theme="light"]) .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root:not([data-theme="light"]) .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+}
+:root[data-theme="dark"] .report .code-block .c { color: #959077 } /* Comment */
+:root[data-theme="dark"] .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root[data-theme="dark"] .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root[data-theme="dark"] .report .code-block .k { color: #66D9EF } /* Keyword */
+:root[data-theme="dark"] .report .code-block .l { color: #AE81FF } /* Literal */
+:root[data-theme="dark"] .report .code-block .n { color: #F8F8F2 } /* Name */
+:root[data-theme="dark"] .report .code-block .o { color: #FF4689 } /* Operator */
+:root[data-theme="dark"] .report .code-block .x { color: #F8F8F2 } /* Other */
+:root[data-theme="dark"] .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root[data-theme="dark"] .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root[data-theme="dark"] .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root[data-theme="dark"] .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root[data-theme="dark"] .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root[data-theme="dark"] .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root[data-theme="dark"] .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root[data-theme="dark"] .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root[data-theme="dark"] .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root[data-theme="dark"] .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root[data-theme="dark"] .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root[data-theme="dark"] .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root[data-theme="dark"] .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root[data-theme="dark"] .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root[data-theme="dark"] .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root[data-theme="dark"] .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root[data-theme="dark"] .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root[data-theme="dark"] .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root[data-theme="dark"] .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root[data-theme="dark"] .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root[data-theme="dark"] .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root[data-theme="dark"] .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root[data-theme="dark"] .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root[data-theme="dark"] .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root[data-theme="dark"] .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root[data-theme="dark"] .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root[data-theme="dark"] .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root[data-theme="dark"] .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root[data-theme="dark"] .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root[data-theme="dark"] .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root[data-theme="dark"] .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root[data-theme="dark"] .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root[data-theme="dark"] .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root[data-theme="dark"] .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root[data-theme="dark"] .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root[data-theme="dark"] .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root[data-theme="dark"] .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root[data-theme="dark"] .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root[data-theme="dark"] .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root[data-theme="dark"] .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root[data-theme="dark"] .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root[data-theme="dark"] .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root[data-theme="dark"] .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root[data-theme="dark"] .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root[data-theme="dark"] .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root[data-theme="dark"] .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root[data-theme="dark"] .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root[data-theme="dark"] .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root[data-theme="dark"] .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root[data-theme="dark"] .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root[data-theme="dark"] .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root[data-theme="dark"] .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root[data-theme="dark"] .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root[data-theme="dark"] .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root[data-theme="dark"] .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root[data-theme="dark"] .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root[data-theme="dark"] .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root[data-theme="dark"] .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root[data-theme="dark"] .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root[data-theme="dark"] .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root[data-theme="dark"] .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root[data-theme="dark"] .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root[data-theme="dark"] .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root[data-theme="dark"] .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root[data-theme="dark"] .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root[data-theme="dark"] .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root[data-theme="dark"] .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root[data-theme="dark"] .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root[data-theme="dark"] .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="section-1">Rook Pi RPC 收尾与 Chat 用户体验联合验收方案</h1>
+<p>V3 在 V2 的第 01–08 节补充失败演练和恢复顺序。实施继续沿用 C1–C5、U1–U8、T0–T4。源码基线为评审时的 Rook <code>main</code>。</p>
+<p>建议把本轮代码集中在三个已定位的缺口。<strong>先修 C2，确保仅 checkpoint 失败时，已确认的成功 Run 仍成功，下一轮能够读到该轮历史。再修 U2 的顶部活动和 U7 的底部跟随。</strong> C1 的三项竞态修复已合入。C3 的执行实例版本收敛、C4 的真实双账号隔离和 U1–U8 的最终候选验收仍需取证。C5 保留 Chat、智能体、Bot、立即执行和到点自动化的真实入口。<strong>先恢复，恢复不了就用任务记录回放重建。</strong> 隔离环境先跑通第 06 节的失败链路，再验正常路径。</p>
+<h2 id="section-2">01 / 证据基线及剩余问题</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">原方案主题</th>
+<th scope="col">当前判断</th>
+<th scope="col">本次剩余工作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Runtime / Skill</td>
+<td><code>executeNative</code> 已接 Pi RPC，旧 SDK Run 路径受 lint 防回归约束。原生发现、按需加载及 Linux HOME 授权已有测试。</td>
+<td>C5 逐入口核对 Run 实际经过 Pi RPC、实际身份及回执。</td>
+</tr>
+<tr>
+<td>恢复 / 输入</td>
+<td><code>requestId</code> 去重、租约交接、同一 Run 的 SSE 补读、Queue 与 Stop 已实现。迟到插话、工具回执、Stop 结算已合入。</td>
+<td>C1 只做最终候选定向复验。U4 补真实页面及跨实例证据。现有 <code>rebuild</code>、<code>handoff</code> 和中断重排作为失败演练入口。</td>
+</tr>
+<tr>
+<td>身份 / 混合版本</td>
+<td>已有 Session/Run 所有权、进程隔离、工具计数及排空。旧版本是否遵守这些规则取决于实际镜像及配置。</td>
+<td>C3 核对整个共享库执行实例。C4 补真实双账号负向验证。</td>
+</tr>
+<tr>
+<td>终态 / checkpoint</td>
+<td><code>ChatManager</code> 把 Pi 的成功结果翻成 <code>failed</code>。现有集成测试断言 <code>failed</code>、正文保留、旧 checkpoint 不变。自动化按持久化 Run 终态结算，因此也会收到 <code>failed</code>。</td>
+<td>C2 修实现及测试，并处理已经过时但仍能正常读取的旧 checkpoint。</td>
+</tr>
+<tr>
+<td>Chat 呈现</td>
+<td><code>RunEventProjection</code>、<code>RunOutput</code>、SSE、两阶段 Markdown / <code>rook-view</code>、附件、Share 和读历史都已有入口。回放复现顶部历史工具及展开后离开底部。</td>
+<td>只改已复现的两处。保留其他交互，按 U1–U8 验收。</td>
+</tr>
+<tr>
+<td>性能</td>
+<td>原方案援引两轮 TTFA 配对结果和历史 CI 计数。仓库有浏览器回放和基准脚本。</td>
+<td>保留历史基线。用最终候选核对受影响的指标及业务计数。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>本轮定向测试 225 项通过，0 失败，0 跳过。补充的 checkpoint、handoff 和 Pi RPC 恢复定向测试 28 项通过，0 失败，0 跳过，两批用例可能重叠。测试使用真实 Pi 进程配模拟 Provider 及隔离本地 MySQL。现有测试覆盖 Pi RPC 流中断后保留已完成工具、原生 context 读取、handoff 文本降级，以及 Codex 夹具的重建、Stop 和重建再次失败。F1–F9 是最终候选验收。当前 Web 构建的 Chrome 回放通过 6 组，追加反例在两种视口复现。迁移报告记载历史 CI 866 项通过、35 项跳过，并记载旧实例曾先领取智能体定时器。每条历史证据按实际 commit 和执行实例判断能否复用。源码、回放和真实预发分别记录。</p>
+<h2 id="section-3">02 / 本次与后续的边界</h2>
+<p>交付仍同时覆盖 Pi RPC 正确性和直接影响 Chat 的体验。Claude Code 与 Codex 回归共享 Web 及受影响的公共逻辑。智能体、Bot 和自动化保留正确性与身份验收。Queue、lease、原生 Skill、SSE、Share 和现有 RunEvent 是实现入口。正常 Turn 继续使用现有查询和 Runtime 能力。产品视觉演进、Developer Tools、回答质量及长期性能治理沿用原方案的后续范围。</p>
+<h2 id="section-4">03 / 正确性及发布风险收尾</h2>
+<h3 id="section-5">C1 · 最新竞态（P0，已实现）</h3>
+<p>三项 Pi RPC 竞态修复已合入。使用现有 Pi RPC、Queue 及跨实例用例。最终候选分别验证：结算前送达的插话只消费一次，Stop 前来不及消费的插话回到原 Queue 项；工具回执与 Stop 重叠时保留完成事实和有效正文；Stop 后 Run 收敛、迟到事件无法复活旧 Run，用户能开始下一轮。记录 <code>requestId</code>、<code>runId</code>、原生 Session、Queue 状态和真实工具次数。带一次原生扩展 handled 路径，区分已受理、完成回执和未确认结果。附件按现有语义留在 Queue，Pi 插话当前不接收带附件的 Queue 项。用只读工具或无外部副作用的夹具制造竞态。</p>
+<h3 id="section-6">C2 · checkpoint-only 终态（P0，需改）</h3>
+<ol>
+<li>保留 Pi 在 <code>pi-rpc.ts</code> 完成原生执行、等待事件和工具回执、最后导出 checkpoint 的顺序。沿链路传递可判别的「仅最终 checkpoint 失败」信息。输入包括已经结算的原生答复、最终 checkpoint 阶段、租约、未结清工具及插话回执。当前 <code>onNativeContext</code> 会把多种持久化异常映射到同一错误码，实现须把首次绑定、插话消费写入、工具回执和普通 checkpoint 写失败分开判断。提交 ACK 丢失沿用 <code>confirmCommit</code> 对照已提交内容及相关回执。无法确认的必需操作保留现有中断或待核对路径。</li>
+<li>调整 <code>ChatManager</code> 的成功翻转分支。由 <code>ChatStore.finishRun</code> 在 owner、Session 行锁与 lease fence 下保存 <code>Run.succeeded</code>、权威答复及 <code>checkpoint_skipped</code>。已有 <code>stopping</code>、租约丢失、未结清工具和整事务提交失败沿用各自的结算优先级。事务重试只确认或补写同一 Run 的终态。自动化继续从 Run 终态结算，验证同一个 <code>invocationId</code> 对应同一个 <code>runId</code> 和一次交付。通知失败继续由现有通知逻辑重试。</li>
+<li><strong>下一轮必须覆盖已成功但缺失的 Turn。</strong> <code>NativeContexts.openTurn</code> 现在会直接恢复一个仍可读取的旧 checkpoint。复现时让成功 Turn 留下一个可在下一轮验证的值，关掉原执行进程，再追问这个值。若已提交 checkpoint 包含这轮及其回执，沿用 resume。否则在同一个结算事务设置持久的恢复状态，保留旧 checkpoint 的内容、版本及可寻址引用，避免把它当作完整 context。建议复用现有 reset / handoff 机制，扩展 reset 记录保存旧 checkpoint 引用，标记仅在处于降级状态时触发既有 <code>handoffRuns</code> 和 handoff 重建。调整现有 reset 写入边界，使标记和成功答复一起提交，并重新核对 native binding、旧 fork point 和 Queue。标记跨重启有效，直至重建后的 checkpoint 正常绑定。若旧镜像无法安全读取该状态，C3 的同库兼容检查必须先行。正常 Turn 沿用现有 head 读取。</li>
+<li>Web 通过既有 <code>/recovery</code> 展示必要的续接信息。Run 已成功且下一轮已自动恢复时，保留答复并省去内部错误。确有后续 context 影响时给简短提示。用户仍可以发普通消息。<code>interrupted</code> 且外部结果未知时，沿用核对实际结果后继续的交互。</li>
+</ol>
+<p>先改 <code>tests/chat-manager.test.ts</code> 中明确锁定 <code>failed</code> 的测试预期，并加入冷重启追问，直接复现 V5 B3 中旧 checkpoint 缺最新 Turn 的连续性问题。补 <code>pi-attachments-checkpoint.test.ts</code> 的真实 Pi 隔离路径与 <code>automation-service.test.ts</code> 的 <code>invocationId</code> 回归。覆盖首次绑定失败、整事务失败、结果提交 ACK 丢失、Stop、lease 丢失、未知工具结果和已消费插话回执不明。另用该入口的通知夹具验证第一次确认未发送后只重试交付。对使用 Outbox 的入口，分别验 Dispatcher 的未发送和未确认状态。用独立计数核对工具与交付。用 <code>web-recovery.test.ts</code> 核对成功、续接提示和未知结果的文案。</p>
+<h3 id="section-7">C3 · 混合版本与所有权（P0，发布条件）</h3>
+<p>Rook 与 Multica 共用 MySQL。先在隔离 MySQL 演练候选与实际旧镜像并存，覆盖 <code>requires</code>、<code>started_tools</code>、历史 Queue/Run、C2 恢复状态，以及通知与 Bot/自动化交付。旧镜像可能未登记执行实例，或者统计不到工具开始，只看心跳表会遗漏它。以 发布平台实际工作负载为主，用执行实例心跳、<code>draining</code>、健康检查及已知 Worker 的领取与写回记录交叉核对。</p>
+<p>在兼容性通过后安排 Multica 小流量。对所有共享库的领取、恢复、定时和 Bot 执行实例逐个完成版本收敛。验收使用带唯一回执的只读工具，制造工具已完成后的接管，验证旧 Worker 的写回被 lease fence 拒绝，同一交付只提交一次。既有 <code>ROOK_UPGRADED_FLEET</code> 依 <code>deployment.md</code> 核实使用条件。旧路径仍可领取或重放时，先用现有 drain 让相关实例退出，无法做到再为实际兼容缺口补一处防护。保留部署前最后一个已证明兼容的镜像作为回退候选。回退前验其读取已有 checkpoint、C2 恢复状态及 Queue/投递回执的行为，并遵循现有开关回退顺序。</p>
+<h3 id="section-8">C4 · 双账号隔离（P0，验收缺口）</h3>
+<p>安排两个合法测试账号，使用独立浏览器 profile、各自 SSO 和可区分的 Provider / 工具授权。两边先分别成功查询各自的只读样本，并在同一常驻 Pi Session 中轮换一项授权，核对下一轮使用新的 SSO 或 Provider 绑定。再交叉核对私有 Session、Run/事件、附件和停止请求按现有鉴权拒绝。使用有明确差异的只读工具验证授权无法串用。只在受控记录保存账号代号、状态码、授权结论和候选 commit。<code>scripts/recovery-acceptance.ts</code> 的 <code>APIIsolation</code> 可复用已有验证口径。缺第二账号时，C4 保持阻塞，其他联验继续。</p>
+<h3 id="section-9">C5 · 既有能力与成功率（P0，复用实现）</h3>
+<p>分别从 Web Chat、智能体、Bot、立即执行和真实到点自动化触发一次只读任务。确认各入口产生并认领对应 Run，Pi Worker 走 RPC，智能体及 Bot 沿用智能体 <code>owner</code>，自动化使用任务创建者的有效 SSO 和已配置 Provider。命中一次公共 Skill 原生发现并按需加载。冷实例在无本地 context 文件时完成一次同 Session 的追问。记录入口、owner 代号、触发回执、Run 终态、工具及交付次数。同一候选、同入口、同条件的有效历史证据可以复用。</p>
+<h3 id="section-10">恢复与任务回放重建（落实于 U4、U6）</h3>
+<ol>
+<li><strong>先恢复。</strong> 浏览器断线先按游标补读原 Run。执行实例退出时，Rook Backend 先按租约收敛旧 Run。接管后的 Turn 优先打开最近已提交且能覆盖已知事实的 checkpoint，并沿用同一原生会话 ID。Rook Backend 分别核对已保存答复、工具结果和交付回执。Provider 临时错误沿用原生重试，Stop 和撤权按各自入口处理。</li>
+<li><strong>恢复不了就重建。</strong> checkpoint 丢失、无法修复的损坏、绑定不匹配、原生 resume 拒绝，或它虽可读却缺少 C2 已成功的 Turn 时，Rook Backend 使用 <code>ChatManager</code> 的 <code>rebuild</code> 和 <code>handoff</code>。「任务回放」在本方案指按顺序读取同一 Session 已保存的输入、已消费插话、Run 正文及 Pi 工具摘要，并核对能独立查询的回执。新原生会话从这些记录继续。Session ID、历史和 Queue 保持连续。附件和产物通过原有归属检查与引用读取。只有部分记录时，保留可验证事实并标明缺失。handoff 摘要失败时使用脱敏后的历史文本。工具和交付是否已确认，以各自的持久化状态或外部回执为准。新原生会话绑定且 checkpoint 提交后才清除 C2 的恢复标记。</li>
+<li><strong>按工具与交付回执决定哪些动作可以继续。</strong> 现有 <code>rebuild</code> 只在 Turn 尚未开始、Run 未取消、仍持有租约且错误可重建时，在同一 Run 内尝试一次。已经开始的 Run 先结算。确认零工具且满足现有能力门控时，Rook Backend 沿用中断重排，派发一个关联的后续 Run。工具已经开始或计数未知时，Pi 禁止自动重排原输入。用户可以从同一 Session 发起下一轮。工具结果已确认时，下一轮带上已知结果继续剩余工作。外部结果未知时，原 Run 收敛为 <code>interrupted</code> 并提示待核对。用户或入口的既有查询逻辑先按外部回执或幂等键查证，确认后才继续相关操作。已生成答复且仅交付失败时，入口复用原交付记录。确认未发送才重试交付，送达未知时先查原回执。</li>
+<li><strong>重建也失败时结束本轮。</strong> Rook Backend 按现有错误分类以 <code>native_rebuild_failed</code> 或对应终态收敛，保留已保存答复、工具回执和恢复记录。C2 保留上一个已提交 checkpoint 的可寻址引用，直至新 checkpoint 绑定。用户恢复服务可用性或授权后可从同一 Session 继续。</li>
+</ol>
+<h2 id="section-11">04 / Chat 用户体验实现契约</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">用户阶段</th>
+<th scope="col">当前行为及实施调整</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>提交 / 等待</td>
+<td>保留 <code>web/main.tsx</code> 的乐观发送、Queue 与同 <code>requestId</code> 恢复。最终候选对已受理请求丢弃一次浏览器 ACK，验证用户消息及 Run 各一次。未受理显示发送状态，静默时保持真实等待。</td>
+</tr>
+<tr>
+<td>工具和进度</td>
+<td><strong>修复 U2。</strong> <code>RunOutput</code> 当前把 <code>recentTools</code> 渲染进 <code>.run-progress</code>。Chrome 在 1440 px 浅色和 390 px 深色回放均显示两个读取工具执行中与一条已完成命令。顶部只投影当前活动、并行数和耗时。已完成工具仍在执行过程。<code>recentTools</code> 的唯一消费者是顶部，移除该消费后可一起清理其投影缓存。回放追加 <code>tool_completed</code> 后验证两处内容各自正确，再注入 thinking 和迟到回执。</td>
+</tr>
+<tr>
+<td>正文 / 富回答</td>
+<td>复用 <code>outputId</code>、连续 <code>seq</code>、流式正文和持久消息接管，验证持久消息到达前保留正文，最终只有一份富回答。一起验证历史、附件、复制与已有授权 Share 的对应内容。</td>
+</tr>
+<tr>
+<td>阅读位置</td>
+<td><strong>修复 U7。</strong> 当前 <code>ResizeObserver</code> 观察消息视口，Chrome 在两个视口中点击展开后，距底部均从 0 增至 114 px。依现有 <code>followOutput</code> 和 frame scheduler 处理 DOM 高度变化。展开前已在跟随时继续贴底，主动上滚时维持阅读锚点。只有实际可见的新回答或执行过程增量能触发「有新内容」，仅 usage/context 变化不提示。先给回放补几何、按钮和焦点断言，再限定改动到 Chat 消息区域。</td>
+</tr>
+<tr>
+<td>插话 / Queue / Stop</td>
+<td>保留现有状态和回执。核对等待、插话投递、实际消费、Stop 结算、已完成工具及正文保留。未消费的插话仍可排队，原消息和附件按 Queue 语义保留。</td>
+</tr>
+<tr>
+<td>断线 / 刷新 / 重连</td>
+<td>复用 SSE 游标及对 <code>/runs/:id</code>、历史的既有读取恢复。进程失效时先恢复 checkpoint。原生恢复失败才用任务记录回放重建。额外覆盖 SSE 终态已到但历史 GET 首次失败，页面保留已看到的正文并在重试后只显示一份。</td>
+</tr>
+<tr>
+<td>恢复 / 未知操作</td>
+<td>按 C2 处理成功且 context 降级。恢复或重建成功时，用户继续原 Session。外部结果未知时显示 <code>interrupted</code> 并提示核对外部系统。可发下一条普通消息。恢复成功无需显示内部错误。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-12">05 / 状态机复审</h2>
+<p>V5 B1 对应 C3–C5 的执行实例、身份及入口。B2 对应 C1、U3、U4，B3 对应 C2、U6，B4 对应 C5 及真实业务验收。下面按 V5 的 M1–M10 标注受影响状态。T1 按 <code>STATE_DESIGN.md</code> 核对实际事件、写入点和时序。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">状态</th>
+<th scope="col">触发者和持久化边界</th>
+<th scope="col">异常与竞态判据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M1、M3 · Worker / Run</td>
+<td>Backend 受理，Pi 给完成事实，<code>ChatStore.finishRun</code> 在租约内结算。</td>
+<td><code>prompt</code> ACK、<code>agent_end</code>、工具完成事件各自只证明本阶段。Stop 和 lease 丢失由 Backend 按当前 Run 收敛，迟到回写不能改变终态。</td>
+</tr>
+<tr>
+<td>M4 · 输入 / Queue</td>
+<td>用户提交，Backend 按 owner、<code>requestId</code> 和 Run 核对。Pi 交付插话回执由对应事务消费。</td>
+<td>重投归同一输入，未消费项回 Queue。回执不明则暂停相关派发，普通会话能力按既有规则可用。</td>
+</tr>
+<tr>
+<td>M6、M7 · 活动 / 工具</td>
+<td>Runtime 记录工具开始和完成，Web 投影当前活动与历史。</td>
+<td>同一 <code>callId</code>/<code>attemptId</code> 重复或乱序仍归到一个 Step。工具计数只显示实际并发。</td>
+</tr>
+<tr>
+<td>M9 · 连接 / 输出</td>
+<td>SSE 按连续 <code>seq</code> 更新。历史按持久化答复接管。</td>
+<td>重连、临时读取失败和富回答替换不改变 Run。已看到的正文保留。</td>
+</tr>
+<tr>
+<td>M2、M10 · checkpoint / 投递</td>
+<td>成功且 checkpoint 缺失时，成功答复和恢复标记在同一租约事务写入。下一轮先检查可用 checkpoint。仍缺已成功历史则 handoff，原生 context 重新绑定并提交后清标记。自动化按 Run 终态结算。</td>
+<td>外部结果不明、Stop、事务失败和旧执行实例写回均有独立出口。通知失败只重试通知。</td>
+</tr>
+<tr>
+<td>M9 · 滚动 / 诊断</td>
+<td>Web 保存用户跟随选择。内容变动通知现有调度器。</td>
+<td>展开、收起、流式增长、富回答结算和图片载入复用同一跟随行为。缺少 usage、context 或 Trace 仍可阅读正文。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>M5 复用原生 Skill、Extension 与授权回归。M8 复用 Extension 请求匹配和既有取消测试。M6 保留业务工具与子 Agent 归属，M7 保留原生重试、压缩及 Provider 刷新。C2 的受影响转换按以下顺序评审。Backend 在进入结算事务前验证来源和可判定性。MySQL 提交后才发布最终事实。B3 恢复标记是 Session 的续接状态。</p>
+<figure class="code-block"><figcaption class="code-header"><span>text</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>Run.running
+  原生成功 + 回执已确认 + 最终 checkpoint 失败 + 租约有效
+    → 同一事务写 Run.succeeded、答复、恢复标记
+    → 下一轮先 resume 可覆盖该 Turn 的 checkpoint
+    → 否则从任务记录 handoff → 新 checkpoint 提交后移除恢复标记
+  Stop 已受理 → 现有 stopped 结算
+  工具结果未知或失去租约 → 现有 interrupted 收敛
+  整体写入未确认 → 回读同一 Run → 核对租约再补写或由接管实例收敛
+</code></pre></figure>
+<h2 id="section-13">06 / 最终候选真实 Web Chat 验收</h2>
+<p>固定完整 commit ID、Web 构建、实际 Backend、Runtime 版本、Provider、模型、effort、测试账号权限和测试任务。区分本地注入、浏览器回放、Multica 真实操作与 Rook 版本收敛。为每项记确切命令或操作、时间点、环境、可回查证据及阻塞项。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">ID</th>
+<th scope="col">执行步骤</th>
+<th scope="col">通过证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>U1</td>
+<td>提交一次普通问答，丢 ACK 后恢复，继续同一 Session 追问。</td>
+<td>同一 <code>requestId</code>、一个用户消息、一个 Run；记录发送反馈和首个正文时点。</td>
+</tr>
+<tr>
+<td>U2</td>
+<td>运行公共 Skill 多工具只读问题，切换工具并在仍运行时截取顶部。</td>
+<td>当前状态和并发数正确；历史只留在执行过程；工具回执、业务结论与 TTFA 可对应。</td>
+</tr>
+<tr>
+<td>U3</td>
+<td>边输出边插话，再排一条带附件消息，制造 C1 三种竞态并 Stop，随后续聊。</td>
+<td>收到权威终态、已完成工具和正文保留，检查 Queue、原生 Session 和工具次数。</td>
+</tr>
+<tr>
+<td>U4</td>
+<td>活跃 Run 刷新或断线，跨实例取回，分别演练 checkpoint 可用与不可用，再让已结束 Run 的历史读取暂时失败。</td>
+<td>同一 Run、连续游标、正文连续且唯一。原生恢复沿用原生 ID，任务回放重建产生新原生 ID。两条路径都保留 Session、历史、Queue 且无内部错误横幅。</td>
+</tr>
+<tr>
+<td>U5</td>
+<td>用可核对的引用和附件生成 <code>rook-view</code>，查看历史并打开授权 Share。</td>
+<td>流式和结算各留画面，最终正文和富组件各一份，内容及授权一致。</td>
+</tr>
+<tr>
+<td>U6</td>
+<td>隔离环境跑下表 F1–F9，覆盖 C2、重建再次失败与未知外部结果。Multica 检查正常运行的对应 UI，使用隔离环境截图证明故障路径。</td>
+<td>Run/自动化终态、旧 checkpoint、一次交付、冷重启可追问。未知结果提示准确且下一问可发。</td>
+</tr>
+<tr>
+<td>U7</td>
+<td>在桌面、窄屏及深浅主题中展开/收起执行过程，主动上滚，再让正文与富回答增长。</td>
+<td>跟随时持续贴底，主动上滚时锚点保持，未读按钮与焦点正常。留操作截图或录像及 DOM/滚动断言。</td>
+</tr>
+<tr>
+<td>U8</td>
+<td>Pi、Claude Code、Codex 各走流式、真实工具和 Stop。</td>
+<td>使用实际 Runtime 的 smoke 和受影响回放。保留各自的 Run 及 Runtime 证据。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>截图注明 commit、环境、场景、视口和主题。真实业务操作使用只读样本。故障注入使用专用测试库和夹具。补充页面截图时以用户实际操作序列为准。</p>
+<h3 id="section-14">失败注入与恢复验收</h3>
+<p>用一条可回查的多步骤任务做对照。第一个工具写入带唯一回执的测试夹具，第二个工具只读这个回执，Runtime 用该值答复。每次试验独立建 Session，保留一条待处理 Queue 项。F5 在第一个工具开始前中断。故障注入使用隔离 MySQL、模拟 Provider 和测试夹具。用 Runtime 回调、事务边界或 HTTP 拦截触发。每次留存故障注入点、Session ID、原生会话 ID、<code>requestId</code>、前后 <code>runId</code>、终态、最终 <code>seq</code>、checkpoint 版本、Queue、工具计数及交付计数。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">ID</th>
+<th scope="col">在哪里注入失败</th>
+<th scope="col">必须观察到的结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>F1 · 读取失败</td>
+<td>浏览器收到半段正文后断 SSE。结算后让第一次历史 GET 返回错误。</td>
+<td>跟原 Run 和连续游标补读。已见正文可读，最终只出现一份；Runtime 启动与提交各一次。</td>
+</tr>
+<tr>
+<td>F2 · 进程退出</td>
+<td>第一轮工具、答复和 checkpoint 已提交后终止执行实例。用无本地文件的实例接管下一轮。另跑一组可恢复的 checkpoint 缺块和一组活跃 Run 断租。</td>
+<td>接管后的 Turn 在有效 checkpoint 上恢复同一原生会话 ID，并能引用第一轮回执。缺块时只有覆盖已知事实的恢复结果可继续。活跃旧 Run 先收敛，旧写回被拒绝，后续派发遵循 F5/F6。第一轮工具仍只执行一次。</td>
+</tr>
+<tr>
+<td>F3 · 原生恢复失败</td>
+<td>在新 Turn 开始前，分别注入无可恢复副本的缺失、无法修复的损坏和 Runtime 拒绝 resume。</td>
+<td>先观察原生恢复失败，再观察同一接管 Run 生成 handoff 并保存恢复记录。原生会话 ID 更新，Session ID 与 Queue 保持连续。下一问能引用先前结果，已完成工具仍只执行一次。</td>
+</tr>
+<tr>
+<td>F4 · 旧 checkpoint</td>
+<td>Pi 已生成完整答复且工具回执可确认。在 Run 结算前只让最终 checkpoint 保存失败。重启后提供可读但缺该轮的 checkpoint。</td>
+<td>Run 与投递保持应有的成功状态，旧 checkpoint 可核验。下一轮回放重建后可引用该轮答复，工具及交付计数各一次。</td>
+</tr>
+<tr>
+<td>F5 · 无工具开始</td>
+<td>使用已满足中断重排门控的 Queue 项，在当前 Run 到达 Runtime、尚未开始工具时让 lease 过期。两个执行实例同时尝试接管。另让工具开始计数不可判定。</td>
+<td>零工具时只产生一个后续 Run，保留来源、原输入和附件引用。工具开始计数未知时无自动派发。再次中断时按现有终态收敛。</td>
+</tr>
+<tr>
+<td>F6 · 工具结果未确认</td>
+<td>工具写入测试夹具后、回执持久化前中断，并让接管实例恢复失败。分别令外部回执可查和暂不可查。</td>
+<td>原 Run 为 <code>interrupted</code>，自动重排为零。同一 Session 可由用户发起下一轮。查到回执时带原结果继续。查不到时继续显示待核对，普通追问可用。夹具写入次数为一。</td>
+</tr>
+<tr>
+<td>F7 · 提交或交付失败</td>
+<td>分别丢失有工具回执的 Run 的 MySQL 提交 ACK、让整次提交回滚、令首次通知确认未发送，以及令外部通知已发送但结果未确认。</td>
+<td>ACK 丢失先回读同一 Run。回滚只补写可确认结果或按租约收敛。确认未发送只重试原交付。结果未确认先核对外部回执，无查询入口时保持待核对。所有分支都无新 Run 和工具重跑。</td>
+</tr>
+<tr>
+<td>F8 · 重建降级与失败</td>
+<td>分别让摘要请求返回错误和超时。另一轮让 handoff 后的新原生会话也拒绝绑定。</td>
+<td>摘要失败回落到文本 handoff。绑定失败以 <code>native_rebuild_failed</code> 收敛，保存原有记录。恢复可用后，同一 Session 的下一条普通消息可执行。</td>
+</tr>
+<tr>
+<td>F9 · 取消与撤权</td>
+<td>在原生恢复失败后、启用新原生会话前受理 Stop。另撤回资料或工具访问权限，再使用旧回执发起续接。</td>
+<td>Stop 收敛到权威终态，迟到结果不触发续跑。下一轮重新核对当前权限，旧回执无法授权读取附件或调用已撤权工具。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>F1–F9 先用隔离夹具完成，覆盖故障前、恢复中、最终内容及下一轮。Multica 复验真实连接中断、正常滚动接管和冷恢复。checkpoint、事务和交付故障沿用隔离环境证据，已存在同 commit、同故障点、同断言的证据可复用。</p>
+<p>F1 从 <code>web-recovery.test.ts</code>、<code>web-run-events.test.ts</code> 和 Chrome 回放进入。F2–F6 从 <code>native-context.test.ts</code>、<code>pi-lease-recovery.test.ts</code>、<code>turn-resend.test.ts</code> 和 <code>chat-manager.test.ts</code> 进入，F4 再跑真实 Pi 夹具。F7 从 <code>chat-manager.test.ts</code> 和对应入口的写回或通知夹具进入。F8–F9 从 <code>chat-handoff.test.ts</code>、<code>chat-manager.test.ts</code> 和现有权限用例进入。测试要先断言故障确实触发，再断言回退分支与最终持久状态。</p>
+<p><strong>性能口径。</strong> 分别记录发送反馈、确证活动和首个正文，单列 optimistic UI。TTFA 仍以「最终获得成功回执的首个业务工具的开始时点」减提交时点，过滤发现、探测和失败工具。对最终候选和基线交替配对，固定场景与 Provider 并同时记录成功次数。迁移报告两轮 TTFA 中位数分别为 17.180→9.083 秒和 14.666→9.323 秒，每轮每版 5 次。最终轮两组环境探测均为零，多数差异发生在首个模型事件前。保留为历史观测。呈现层报告的活动 P95 为 33.5 ms，目标 200 ms。富回答报告的结算到绘制 UI 耗时 P95 为 99.8 ms，保留原方案的 100 ms 门槛。该报告另测得 SSE <code>terminal</code> 到组件绘制的端到端 P95 为 108 ms，单列该指标。仓库 <code>benchmark-chat-presentation.py</code> 断言活动 P95 ≤ 200 ms 和累计 UI 时间 P95 ≤ 基线 1.10 倍。U2、U5、U7 受影响时分别复测相应指标，比较前核对夹具与计时边界。成功率按同窗口的 Runtime、模型及任务统计，并单列 Stop、恢复、checkpoint 降级及业务交付。</p>
+<h2 id="section-15">07 / 实施顺序、合入及发布</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">阶段</th>
+<th scope="col">负责人及执行内容</th>
+<th scope="col">完成判据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T0</td>
+<td>实施者按本报告固定 V5 与代码基线，补候选证据。发布负责人枚举真实执行实例，身份负责人确认第二账号和两端授权。</td>
+<td>每个 C/U 项都有已实现证据、待执行操作或明确阻塞。候选与回退镜像都有完整 commit。</td>
+</tr>
+<tr>
+<td>T1</td>
+<td>Backend 先完成 C2 状态图和写入评审，再修 C2 并复用 C1 回归。发布负责人演练 C3 兼容性，身份负责人准备 C4。</td>
+<td>F1–F9 有故障点、恢复方式、用户结果、调用计数与回执。先验失败和冷恢复，再跑正常回归。</td>
+</tr>
+<tr>
+<td>T2</td>
+<td>Web 修 U2、U7，和 Backend 合看 U6。对 U1、U3–U5、U8 用现有入口走一遍。</td>
+<td>行为断言先能抓住现有缺口，修后通过。将 Backend 和 Web 收尾放进一个开发 MR。</td>
+</tr>
+<tr>
+<td>T3</td>
+<td>用一个开发 MR 完成本地联合验收。确认当前候选的三 Runtime 回归、F1–F9 和 MR 最新流水线。通过后合入。</td>
+<td>保存候选 commit、测试证据及待线上取证事项。真实预发证据作为发布验收条件。</td>
+</tr>
+<tr>
+<td>T4</td>
+<td>用一次发布验收交付。按授权锁定合入后的完整 commit，满足本地检查后推送发布分支并发起同 commit 的 镜像构建。完成同库兼容及 发布配置检查，再在 Multica 核对实例版本和 C1、C4、C5、U1–U8。补真实断线与滚动接管证据，随后核验 Rook 与 Multica 同库执行实例收敛。</td>
+<td>截图、Run、构建、发布单和执行实例对应。P0、真实双账号、关键 Web 操作与业务入口均满足验收，所有旧领取/恢复/写回路径退出。变更候选后只重验受影响项。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>本地跑 <code>node scripts/check-test-pi.mjs</code> 后，使用专用 MySQL 执行受影响的 <code>pi-rpc</code>、<code>pi-rpc-checkpoint</code>、<code>pi-attachments-checkpoint</code>、<code>pi-lease-cluster-steering</code>、<code>pi-lease-recovery</code>、<code>turn-resend</code>、<code>chat-manager</code>、<code>automation-service</code>、<code>chat-events</code>、<code>web-run-events</code>、<code>web-recovery</code> 和 <code>web-chat-markdown</code>。合入用 <code>npm run check</code>、<code>npm test</code>、<code>npm run build</code> 和 MR 自带 MySQL 的 <code>npm run test:ci</code>。Web 构建回放用 <code>python3 scripts/check-chat-presentation.py</code>。性能只对受影响的同口径基线运行既有基准脚本。发布沿用 <code>release:build</code>、<code>release:deploy</code>、<code>release:record</code> 和对应 发布平台实例检查。验收结果存放在 <code>.scratch/&lt;effort&gt;/</code>。</p>
+<h2 id="section-16">08 / 评审结论</h2>
+<ul>
+<li><strong>R1 · 事实与范围。</strong> C1 与 Pi RPC 主链已实现。C2 由源码和测试确认与原方案冲突。U2、U7 有当前构建的浏览器反例。C3、C4、C5 和 U1–U8 的最终线上证据按第 06–07 节关闭。</li>
+<li><strong>R2 · 正确性与 UX。</strong> 本轮直接修复 C2、U2、U7。C2 的终态、旧 checkpoint 与下一轮历史用同一故障场景核对。按 F1–F9 验证先恢复、任务回放重建、再失败及结果未知的出口。</li>
+<li><strong>R3 · 可执行验收与发布。</strong> T3 关闭开发合入。T4 在同一次发布验收内分别记录 Multica 小流量验证与共享库执行实例收敛。缺少第二授权账号或未退出旧执行路径时，联验保持开放。</li>
+</ul>
+<p>仓库行号、历史报告链接和本地证据路径随本地原件交付。</p>
+
+</main>
+<script data-to-pages-report-script="copy-code-v1">/* Optional enhancement; the code itself is already static and readable. */
+(()=>{"use strict";
+for(const pre of document.querySelectorAll(".report pre")){
+ const code=pre.querySelector(":scope > code");if(!code)continue;
+ let figure=pre.closest(".code-block");
+ if(!figure){figure=document.createElement("figure");figure.className="code-block";pre.before(figure);figure.append(pre);}
+ let header=figure.querySelector(".code-header");
+ if(!header){header=document.createElement("figcaption");header.className="code-header";
+  const label=document.createElement("span");label.textContent=(code.className.match(/(?:^|\s)language-([^\s]+)/)||[])[1]||"code";header.append(label);figure.prepend(header);}
+ let button=header.querySelector(".code-copy");
+ if(!button){button=document.createElement("button");button.type="button";button.className="code-copy";button.textContent="复制";header.append(button);}
+ let status=header.querySelector(".code-copy-status");
+ if(!status){status=document.createElement("span");status.className="code-copy-status";status.setAttribute("role","status");header.append(status);}
+ button.hidden=false;
+ button.addEventListener("click",async()=>{
+  const value=code.textContent;try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(value);status.textContent="已复制";}
+  catch{const range=document.createRange();range.selectNodeContents(code);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);status.textContent="已选中，请复制";}
+ });
+}
+})();
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
