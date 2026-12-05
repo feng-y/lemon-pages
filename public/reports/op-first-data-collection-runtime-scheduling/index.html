@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OP-FIRST 数据采集与运行时调度分配方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<header>
+<h1>OP-FIRST 数据采集与运行时调度分配方案</h1>
+<p class="subtitle">DaVinci Hermes · 现状机制、单机实测与平滑化改造 · <span style="white-space:nowrap">2026-12-05</span></p>
+</header>
+
+<div class="summary">
+<p><strong>结论。</strong>op-first 的采集链路是完整的，但统计刷新离线、人工、受 BOSS 7 天窗口约束。运行期分配是“均值成本 + 固定 deadline”的整数阶梯，模型加载时冻结每个 H 桶的 worker 数。五张目标图在 165–228 桶的成本从 29.88ms 到 32.58ms，却因 30ms 门槛分成 1 和 2 个 worker，这是分配偏差的直接来源。</p>
+<p>在 2388 个 case 的 replay 里，刷新 bootstrap 只让 9 次执行从 1 个 worker 变成 2 个；单机换新 bootstrap 后，delay、storyc、dnw 的 p99 下降，feat_key 与 expa 基本不变。把 deadline 从 30ms 降到 15ms，才把五模型前台 p99 从 52.6–87.4ms 降到 45.6–53.4ms。15ms 稳态下三张图在 45.6–47.6ms，feat_key 与 expa 在 53.3–53.4ms，30–40ms 的目标仍没有达到。</p>
+<p>建议按三步改。先加 5% 向上余量，并让 worker 数沿 H 单调。再把 101–480 的桶宽从 64 降到 32，并把 481–1024 的单一尾桶展开。尾部分位系数不作为默认，量化后它会把图的总成本放大 3.7–5.4 倍，直接顶到 8 worker 上限。单机随后验证 15ms + 5% 余量，目标是把 feat_key 与 expa 也升到 3 个 worker。长期用 v6 按 H 条件存分位，用总执行时间定 worker 数。</p>
+</div>
+
+<nav class="report-toc" aria-label="章节目录">
+<ul>
+<li><a href="#background">1. 背景与目标</a></li>
+<li><a href="#collection">2. 数据采集</a></li>
+<li><a href="#runtime">3. 运行时调度</a></li>
+<li><a href="#bias">4. 偏差来源</a></li>
+<li><a href="#live">5. 单机实测</a></li>
+<li><a href="#design">6. 优化方案</a></li>
+<li><a href="#plan">7. 实施与验收</a></li>
+<li><a href="#risks">8. 风险与待决策</a></li>
+</ul>
+</nav>
+
+<section id="background">
+<h2>1. 背景与目标</h2>
+<p>五个模型的特征执行 p99 超过 8% 阈值：<code>com_cvr_mmx_feat_key_delay_ctcvr_jy</code> 10.51%、<code>com_cvr_v1a_exp_delay_ctcvr_xj</code> 10.06%、<code>com_cvr_v1a_exp_storyc_ctcvr_xj</code> 9.44%、<code>com_cvr_mmx_dnw_add50_ctcvr_ht</code> 9.98%、<code>com_cvr_mmx_expa_trt_ctcvr_xj</code> 9.04%。</p>
+<p>目标是前台 <code>cal_fea</code> p99 落在 30–40ms，第一步先压 p97。改动范围限于 Hermes op-first 的数据采集、统计生成、加载期计划与请求期选择。模型图结构、上游召回与投放决策不在本次范围。</p>
+<p>“前台”指 <code>biz_predict_latency{function="cal_fea",strategy="op_first_latency"}</code> 的口径，包含请求进入特征执行到返回的等待与实际执行。“后台”指 <code>hermes_worker_execution{tag2="background"}</code> 的累计活跃耗时，不含依赖队列等待与 join 等待。两者不是同一口径，不能直接相减。</p>
+</section>
+
+<section id="collection">
+<h2>2. 数据采集与统计生成</h2>
+
+<h3>2.1 端到端链路</h3>
+<figure>
+<svg class="engineering" viewBox="0 0 360 552" style="max-width:480px;margin:auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="flow-title flow-desc">
+<title id="flow-title">op-first 数据与计划链路</title>
+<desc id="flow-desc">请求执行时记录每个 Op 的耗时，按轮次采样为 PV batch，上传 BOSS 后离线合并为 statistics v5 bootstrap。模型加载时生成 H 桶计划，请求期只查表。</desc>
+<defs>
+<marker id="flow-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="var(--muted)"/></marker>
+</defs>
+<g data-role="node">
+<rect x="20" y="10" width="320" height="50" rx="5" fill="var(--accent)" fill-opacity=".07" stroke="var(--accent)" stroke-width="1.2"/>
+<text x="180" y="32" font-size="13" text-anchor="middle" fill="var(--ink)">请求执行与 Op 计时</text>
+<text x="180" y="49" font-size="12" text-anchor="middle" fill="var(--ink)">op_run_ns_v2 · 只计执行</text>
+</g>
+<path d="M180 60 V82" fill="none" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#flow-arrow)"/>
+<g data-role="node">
+<rect x="20" y="88" width="320" height="50" rx="5" fill="var(--accent)" fill-opacity=".05" stroke="var(--accent)" stroke-width="1.2"/>
+<text x="180" y="110" font-size="13" text-anchor="middle" fill="var(--ink)">PV 采样</text>
+<text x="180" y="127" font-size="12" text-anchor="middle" fill="var(--ink)">2% · ≤1000/轮 · 3h</text>
+</g>
+<path d="M180 138 V160" fill="none" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#flow-arrow)"/>
+<g data-role="node">
+<rect x="20" y="166" width="320" height="50" rx="5" fill="var(--accent)" fill-opacity=".05" stroke="var(--accent)" stroke-width="1.2"/>
+<text x="180" y="188" font-size="13" text-anchor="middle" fill="var(--ink)">本地 PV batch v3</text>
+<text x="180" y="205" font-size="12" text-anchor="middle" fill="var(--ink)">executed_mask · effective</text>
+</g>
+<path d="M180 216 V238" fill="none" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#flow-arrow)"/>
+<g data-role="node">
+<rect x="20" y="244" width="320" height="50" rx="5" fill="var(--warn)" fill-opacity=".06" stroke="var(--warn)" stroke-width="1.2"/>
+<text x="180" y="266" font-size="13" text-anchor="middle" fill="var(--ink)">BOSS decisions</text>
+<text x="180" y="283" font-size="12" text-anchor="middle" fill="var(--ink)">decisions · 7 天保留</text>
+</g>
+<path d="M180 294 V316" fill="none" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#flow-arrow)"/>
+<g data-role="node">
+<rect x="20" y="322" width="320" height="50" rx="5" fill="var(--warn)" fill-opacity=".06" stroke="var(--warn)" stroke-width="1.2"/>
+<text x="180" y="344" font-size="13" text-anchor="middle" fill="var(--ink)">离线合并 → v5 bootstrap</text>
+<text x="180" y="361" font-size="12" text-anchor="middle" fill="var(--ink)">人工刷新 · 启动时读取</text>
+</g>
+<path d="M180 372 V394" fill="none" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#flow-arrow)"/>
+<g data-role="node">
+<rect x="20" y="400" width="320" height="50" rx="5" fill="var(--accent)" fill-opacity=".05" stroke="var(--accent)" stroke-width="1.2"/>
+<text x="180" y="422" font-size="13" text-anchor="middle" fill="var(--ink)">模型加载 → H 桶计划</text>
+<text x="180" y="439" font-size="12" text-anchor="middle" fill="var(--ink)">一次生成 · runner 共享</text>
+</g>
+<path d="M180 450 V472" fill="none" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#flow-arrow)"/>
+<g data-role="node">
+<rect x="20" y="478" width="320" height="50" rx="5" fill="var(--muted)" fill-opacity=".08" stroke="var(--muted)" stroke-width="1.2"/>
+<text x="180" y="500" font-size="13" text-anchor="middle" fill="var(--ink)">请求期 SelectPlan</text>
+<text x="180" y="517" font-size="12" text-anchor="middle" fill="var(--ink)">按 H 查表 · 不重算</text>
+</g>
+</svg>
+<figcaption>采集、合并、计划生成、请求期选择是四段独立责任。运行期不做成本计算。</figcaption>
+</figure>
+
+<h3>2.2 在线计时与采样</h3>
+<p>请求进入 <code>FeatureExtractProvider</code> 后，每个 Op 执行结束时记录 <code>op_run_ns_v3</code>、<code>original_item_size</code> 与 <code>executed_mask</code>。计时语义是 <code>op_run_ns_v2</code>，只含该 Op 的实际执行，不含依赖等待。采样器 <code>hermes_cost_capture</code> 按 2% 选 PV，每轮最多 1000 个。轮次默认 3 小时加 jitter，采样窗口最多 3600 秒，收轮有 30 秒 drain。</p>
+<p>请求线程只写内存 timing。完成 PV 通过有界 MPSC 交给 collector 线程。轮次聚合、zstd 压缩、effective 更新、文件和 BOSS I/O 都在后台执行。本地目录按日期保留最近 3 组，受 72 小时 TTL 和 512MiB 预算约束。上传受每日 20 个 Pod 的软目标与 jitter 控制，允许并发竞争少量超出。</p>
+
+<table class="report-table">
+<caption>采样默认参数</caption>
+<thead><tr><th scope="col">参数</th><th scope="col">默认值</th><th scope="col">说明</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>hermes_cost_sample_rate</code></th><td>0.02</td><td>只接受 1%–5%</td></tr>
+<tr><th scope="row"><code>hermes_cost_round_interval_s</code></th><td>3 小时 + jitter</td><td>决定采样频率</td></tr>
+<tr><th scope="row">每轮 PV 上限</th><td>1000</td><td>超过后本轮不再领取</td></tr>
+<tr><th scope="row">采样窗口</th><td>≤3600 秒</td><td>运行时再限制为不超过间隔</td></tr>
+<tr><th scope="row">每日软目标</th><td>20 个 Pod</td><td>不保证恰好命中</td></tr>
+<tr><th scope="row">本地保留</th><td>3 组 / 72 小时 / 512MiB</td><td>先到先删</td></tr>
+</tbody>
+</table>
+
+<h3>2.3 statistics v5</h3>
+<p>每轮 PV batch 在本地转换为 <code>hermes_statistics_generation</code> v5。BOSS <code>decisions</code> 与 Python 合并工具、bootstrap 都使用同一格式。事实是整数充分统计量，可按 <code>op_type_name + op_type</code> 跨轮次、跨 Pod、跨 BOSS 对象合并：</p>
+<table class="report-table">
+<caption>v5 的整数事实与投影</caption>
+<thead><tr><th scope="col">字段</th><th scope="col">含义</th><th scope="col">用途</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>elapsed_ns_sum</code></th><td>该 Op 所有样本的总耗时</td><td>合并、求均值</td></tr>
+<tr><th scope="row"><code>sample_count</code></th><td>执行次数</td><td>user 侧分母</td></tr>
+<tr><th scope="row"><code>item_count_sum</code></th><td>累计 item 数</td><td>item 侧分母</td></tr>
+<tr><th scope="row"><code>elapsed_ns_histogram</code></th><td>128 个定长对数桶</td><td>投影 p97 / p99</td></tr>
+<tr><th scope="row"><code>intercept_ns</code></th><td>user 侧 <code>elapsed_sum ÷ sample_count</code></td><td>plan 的固定成本</td></tr>
+<tr><th scope="row"><code>per_item_ns</code></th><td>item 侧 <code>elapsed_sum ÷ item_count_sum</code></td><td>plan 的每 item 成本</td></tr>
+<tr><th scope="row"><code>mean / p97 / p99_elapsed_ns</code></th><td>按样本的均值与分位</td><td>默认值与尾部诊断</td></tr>
+</tbody>
+</table>
+<p>成本键只有 <code>(op_type_name, side)</code>。model、实例名、item-size bucket 和执行布局都不进入 optimizer 的查询接口。同类型的多个实例各贡献一份耗时与样本数。这样可以把不同模型、不同 Pod 的同类 Op 样本池化，代价是图结构不同的模型共享同一份类型成本。</p>
+
+<div class="callout warn">
+<strong>关键事实。</strong><code>intercept_ns</code> 与 <code>per_item_ns</code> 始终是均值。<code>--quantile</code> 只决定未知 Op 的默认值，不改已知 Op 的均值成本。p97 / p99 是每个 Op 单次执行耗时的分位，不是图级总耗时的分位；计划用均值成本，所以它优化的是均值，不是尾部。
+</div>
+
+<h3>2.4 bootstrap 刷新现状</h3>
+<p>生产 bootstrap 是随配置发布的 JSON 文件，由 BOSS <code>decisions</code> 离线合并生成。进程启动和 model load/reload 时读取。替换文件本身不会让已加载模型重算计划，必须发布或重启。</p>
+<div class="table-wrap scroll" style="--table-min-width:720px" tabindex="0" role="region" aria-label="三份 bootstrap 的来源与水位，可横向滚动">
+<table class="report-table fixed">
+<caption>三份 bootstrap 的来源与水位</caption>
+<colgroup><col style="width:34%"><col style="width:13%"><col style="width:13%"><col style="width:12%"><col style="width:28%"></colgroup>
+<thead><tr><th scope="col">文件</th><th scope="col" class="short">旧水位</th><th scope="col" class="short">新水位</th><th scope="col" class="short">事实数</th><th scope="col">默认 user / item (ns)</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>fine_ads/ordinary/hermes_statistics.json</code></th><td class="short">20261020</td><td class="short">20261204</td><td class="short">400 → 383</td><td>37,398 → 44,026 / 1,122 → 1,507</td></tr>
+<tr><th scope="row"><code>fine_trade/ordinary/hermes_statistics.json</code></th><td class="short">20261204</td><td class="short">20261204</td><td class="short">237</td><td>21,048 / 3,030</td></tr>
+<tr><th scope="row"><code>tools/hermes_statistics/initial_statistics.json</code></th><td class="short">20261020</td><td class="short">20261204</td><td class="short">383</td><td>37,398 → 44,026 / 1,122 → 1,507</td></tr>
+</tbody>
+</table>
+</div>
+<p>本次刷新使用 DaVinci fine 应用 在线上机房 20261128–20261204 的 80 个 Pod/day，builder 为 <code>python-boss-statistics-v4</code>。fine_ads 的 generation hash 从 <code>598cf11a…</code> 变为 <code>faec750a…</code>。BOSS 只保留最近 7 个已封闭日期，所以刷新窗口不能晚于当前日期，也不能补更早的历史。</p>
+<table class="report-table fixed">
+<caption>新旧统计的逐 Op 中位变化</caption>
+<colgroup><col style="width:28%"><col style="width:24%"><col style="width:24%"><col style="width:24%"></colgroup>
+<thead><tr><th scope="col">侧</th><th scope="col" class="num">均值</th><th scope="col" class="num">p97</th><th scope="col" class="num">p99</th></tr></thead>
+<tbody>
+<tr><th scope="row">user</th><td class="num">+9.4%</td><td class="num">0.0%</td><td class="num">+20.0%</td></tr>
+<tr><th scope="row">item</th><td class="num">+14.9%</td><td class="num">+16.7%</td><td class="num">+25.0%</td></tr>
+</tbody>
+</table>
+<p class="muted">变化按 362 个共同 Op 的中位数统计。fine_ads 旧文件停在 20261020，水位落后 45 天，均值与尾部都偏低。</p>
+</section>
+
+<section id="runtime">
+<h2>3. 运行时调度与分配</h2>
+
+<h3>3.1 责任划分</h3>
+<div class="table-wrap scroll" style="--table-min-width:720px" tabindex="0" role="region" aria-label="采集与调度链路的代码入口，可横向滚动">
+<table class="report-table fixed">
+<caption>采集与调度链路的代码入口</caption>
+<colgroup><col style="width:20%"><col style="width:48%"><col style="width:32%"></colgroup>
+<thead><tr><th scope="col">责任</th><th scope="col">代码</th><th scope="col">关键输出</th></tr></thead>
+<tbody>
+<tr><th scope="row">在线计时与前后台区间</th><td><code>model_server/model_server/feature/feature_extract_provider.cpp</code></td><td>PV timing、前后台 active</td></tr>
+<tr><th scope="row">采样、轮次、BOSS 上传</th><td><code>model_server/model_server/hermes_cost_capture.cpp</code></td><td>PV batch v3、effective</td></tr>
+<tr><th scope="row">v3 → v5 转换</th><td><code>model_server/model_server/hermes_cost_artifact.cpp</code></td><td>本地 statistics</td></tr>
+<tr><th scope="row">v5 合并与投影</th><td><code>hermes/src/statistics_generation.cpp</code>、<code>tools/hermes_statistics/</code></td><td><code>op_costs</code>、默认值</td></tr>
+<tr><th scope="row">启动快照与恢复</th><td><code>model_server/model_server/hermes_statistics_runtime.cpp</code></td><td>process effective</td></tr>
+<tr><th scope="row">H 桶与计划生成</th><td><code>hermes/src/execution_optimizer.cpp</code></td><td><code>OpFirstExecutionPlan</code></td></tr>
+<tr><th scope="row">模型加载时接计划</th><td><code>model_server/model_server/fea/hermes_runner.cpp</code>、<code>data/model_curator.cpp</code></td><td><code>HERMES_EXECUTION_OPTIMIZER_PLAN</code></td></tr>
+<tr><th scope="row">计划执行</th><td><code>hermes/src/fea_runner_op_first.cpp</code></td><td>worker、ready queue</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>3.2 请求期选择</h3>
+<p>在线开关 <code>hermes_op_first_type</code> 只接受 0 和 2。0 走 <code>ITEM_SPLIT=0</code> 的 <code>Parallel_V1</code>，2 选 <code>OP_FIRST_LATENCY</code>。其他整数按 0 处理。3 和 4 是内部或 replay 策略，不在线上开放。</p>
+<table class="report-table">
+<caption>请求期选择规则</caption>
+<thead><tr><th scope="col">条件</th><th scope="col">结果</th><th scope="col">观测</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>type != 2</code></th><td><code>Parallel_V1</code>（ITEM_SPLIT=0）</td><td>策略计数</td></tr>
+<tr><th scope="row">H = 0</th><td><code>OP_FIRST_SERIAL</code>，只执行 user 工作</td><td><code>tag3=zero_items</code></td></tr>
+<tr><th scope="row">H &lt; 64</th><td><code>OP_FIRST_SERIAL</code>，不查 latency 计划</td><td><code>tag3=low_items</code></td></tr>
+<tr><th scope="row">没有计划，或模型没有 OP_FIRST runner</th><td>回落 <code>Parallel_V1</code></td><td><code>tag3=no_plan</code></td></tr>
+<tr><th scope="row">H 超出最大桶</th><td>用最大桶的计划，不回落</td><td><code>tag3=beyond_range</code></td></tr>
+<tr><th scope="row">其余</th><td><code>OP_FIRST_LATENCY</code>，按 H 选桶</td><td><code>tag4=workers</code></td></tr>
+</tbody>
+</table>
+<p>低 H 阈值由 <code>hermes_op_first_min_parallel_batch</code> 控制，默认 64，非正值关闭。H 小于阈值时先切串行，避免为很小的批启动多 worker。</p>
+
+<h3>3.3 计划生成</h3>
+<p>ModelCurator 在 model load/reload 时把 optimizer 交给 Hermes runner。optimizer 用同一代统计和同一组 H 桶，为每条输入 path 生成 latency 分包计划。计划不可变，由 runner 池共享。</p>
+<p>H 桶的当前划分是：<code>1–100</code> 一个桶；<code>101–164</code> 到 <code>421–480</code> 以 64 为宽；<code>481–1024</code> 合并为一个保守尾桶；另有 H=0。每桶的代表 H 取 <code>minimum + (maximum - minimum) / 2</code>。</p>
+<p>每个 path group 的成本是 <code>intercept_ns + per_item_ns × H</code>。optimizer 先算串行成本 <code>serial_cost</code>，再按 <code>ceil(serial_cost / deadline)</code> 求所需 worker，clamp 到 1–8。<code>hermes_op_first_worker_deadline_ms</code> 默认 30ms，只在模型加载时读取。分包模拟后，计划里的 <code>worker_count</code> 取实际有工作的最大 owner 加一，避免启动空转 worker。这个值不保证运行期的实际并行宽度。</p>
+<p>计划日志的 <code>predicted_parallel_ns</code> 是 <code>serial_cost / workers</code>，是下界，不是调度模拟的完工时间。真实前台 active 受负载均衡、Op 尾部、CPU 竞争和启动开销影响，通常高于这个下界。</p>
+
+<table class="report-table">
+<caption>五张目标图在各 H 桶的 worker 数</caption>
+<thead><tr><th scope="col">H 桶</th><th scope="col" class="num">代表 H</th><th scope="col" class="num">serial 范围 (ms)</th><th scope="col" class="num">30ms</th><th scope="col" class="num">15ms</th></tr></thead>
+<tbody>
+<tr><th scope="row">1–100</th><td class="num">50</td><td class="num">9.5–10.3</td><td class="num">1</td><td class="num">1</td></tr>
+<tr><th scope="row">101–164</th><td class="num">132</td><td class="num">21.0–22.8</td><td class="num">1</td><td class="num">2</td></tr>
+<tr><th scope="row">165–228</th><td class="num">196</td><td class="num">29.9–32.6</td><td class="num">1–2</td><td class="num">2–3</td></tr>
+<tr><th scope="row">229–292</th><td class="num">260</td><td class="num">38.8–42.3</td><td class="num">2</td><td class="num">3</td></tr>
+<tr><th scope="row">293–356</th><td class="num">324</td><td class="num">47.7–52.1</td><td class="num">2</td><td class="num">4</td></tr>
+<tr><th scope="row">357–420</th><td class="num">388</td><td class="num">56.6–61.8</td><td class="num">2–3</td><td class="num">4–5</td></tr>
+<tr><th scope="row">421–480</th><td class="num">450</td><td class="num">65.3–71.3</td><td class="num">3</td><td class="num">5</td></tr>
+<tr><th scope="row">481–1024</th><td class="num">752</td><td class="num">107.1–117.3</td><td class="num">4</td><td class="num">8</td></tr>
+<tr><th scope="row">0</th><td class="num">0</td><td class="num">2.5–2.7</td><td class="num">1</td><td class="num">1</td></tr>
+</tbody>
+</table>
+<p class="muted">30ms 一列由同一组 serial 成本按 <code>ceil(serial/30ms)</code> 算出。15ms 一列取自测试实例的计划日志。范围表示五图在该桶的差异。</p>
+
+<h3>3.4 计划执行</h3>
+<p><code>fea_runner_op_first.cpp</code> 先执行 catalog 计划声明的串行前缀，再把就绪的 path group 放进共享优先队列。优先级按 bottom-level 计算。N 个 bthread worker 从同一个队列取任务，允许 work stealing。子 task 只等待真实前驱，不因同属某个执行任务增加整包屏障。worker 启动失败只降低并发，不改变正确性。</p>
+
+<h3>3.5 参数与观测</h3>
+<table class="report-table">
+<caption>op-first 的关键开关</caption>
+<thead><tr><th scope="col">开关</th><th scope="col">默认</th><th scope="col">读取时机</th><th scope="col">作用</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>hermes_op_first_type</code></th><td>2（模板）</td><td>每次模型执行</td><td>0 Parallel_V1 / 2 latency</td></tr>
+<tr><th scope="row"><code>hermes_op_first_worker_deadline_ms</code></th><td>30</td><td>模型加载</td><td>worker 数的分母</td></tr>
+<tr><th scope="row"><code>hermes_op_first_min_parallel_batch</code></th><td>64</td><td>请求期</td><td>低于阈值走串行</td></tr>
+<tr><th scope="row"><code>hermes_statistics_bootstrap_path</code></th><td>发布目录</td><td>进程启动</td><td>v5 快照路径</td></tr>
+</tbody>
+</table>
+<table class="report-table">
+<caption>定位分配问题的指标</caption>
+<thead><tr><th scope="col">指标</th><th scope="col">标签</th><th scope="col">回答什么</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>biz_predict_latency</code></th><td><code>function</code>、<code>model</code>、<code>strategy</code>、<code>quantile</code></td><td>前台端到端 p97 / p99</td></tr>
+<tr><th scope="row"><code>hermes_worker_execution</code></th><td><code>name</code>、<code>tag1</code>、<code>tag2</code>、<code>quantile</code></td><td>前台 / 后台 worker 活跃耗时</td></tr>
+<tr><th scope="row"><code>hermes_execution_strategy</code></th><td><code>tag4=workers</code>、<code>tag3=reason</code></td><td>实际选了多少 worker、为什么</td></tr>
+<tr><th scope="row"><code>HERMES_EXECUTION_OPTIMIZER_PLAN</code></th><td>日志</td><td>每个 H 桶的成本与 worker 数</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="bias">
+<h2>4. 分配偏差的来源</h2>
+
+<h3>4.1 0.1ms 翻一档</h3>
+<p>五张图的 Op 构成和成本非常接近。165–228 桶的串行成本从 29.883ms 到 32.585ms，跨度 2.7ms。30ms 门槛把前两张分到 1 个 worker，后三张分到 2 个；15ms 门槛把它们分成 2 和 3。门槛两侧没有过渡。</p>
+<table class="report-table">
+<caption>165–228 桶的串行成本与 worker 数</caption>
+<thead><tr><th scope="col">模型</th><th scope="col" class="num">serial (ms)</th><th scope="col" class="num">30ms 下 workers</th><th scope="col" class="num">15ms 下 workers</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>com_cvr_mmx_feat_key_delay_ctcvr_jy</code></th><td class="num">29.883</td><td class="num">1</td><td class="num">2</td></tr>
+<tr><th scope="row"><code>com_cvr_mmx_expa_trt_ctcvr_xj</code></th><td class="num">29.957</td><td class="num">1</td><td class="num">2</td></tr>
+<tr><th scope="row"><code>com_cvr_v1a_exp_delay_ctcvr_xj</code></th><td class="num">30.044</td><td class="num">2</td><td class="num">3</td></tr>
+<tr><th scope="row"><code>com_cvr_v1a_exp_storyc_ctcvr_xj</code></th><td class="num">30.086</td><td class="num">2</td><td class="num">3</td></tr>
+<tr><th scope="row"><code>com_cvr_mmx_dnw_add50_ctcvr_ht</code></th><td class="num">32.585</td><td class="num">2</td><td class="num">3</td></tr>
+</tbody>
+</table>
+<p>这五张图的计划日志来自同一台 fine 实例的 15ms 进程。serial 成本与 deadline 无关，所以 30ms 一列可直接由同一组成本算出。</p>
+
+<h3>4.2 均值与尾部</h3>
+<p>统计里的 p97 / p99 是每个 Op 单次执行耗时的分位。按成本加权，user 侧的 p97 倍数是 3.71，item 侧是 5.39。若把每个 Op 的均值成本乘以它自己的 p97/mean，图的总串行成本会被放大 3.7–5.4 倍。这不是“更保守”，而是把每个 Op 都当成同时命中 p97，直接顶到 8 worker 上限。</p>
+<table class="report-table fixed">
+<caption>逐 Op 的尾部倍数</caption>
+<colgroup><col style="width:14%"><col style="width:22%"><col style="width:22%"><col style="width:21%"><col style="width:21%"></colgroup>
+<thead><tr><th scope="col">侧</th><th scope="col" class="num">p97/mean</th><th scope="col" class="num">p99/mean</th><th scope="col" class="num">加权 p97</th><th scope="col" class="num">加权 p99</th></tr></thead>
+<tbody>
+<tr><th scope="row">user</th><td class="num">2.86</td><td class="num">3.86</td><td class="num">3.71</td><td class="num">5.43</td></tr>
+<tr><th scope="row">item</th><td class="num">5.16</td><td class="num">7.56</td><td class="num">5.39</td><td class="num">9.46</td></tr>
+</tbody>
+</table>
+<div class="callout danger">
+<strong>决策。</strong>逐 Op 的尾部分位系数不作为默认方案。尾部主要来自 H 的差异，plan 已经用 <code>per_item_ns × H</code> 计入了 H；再乘一次会重复计算。真正需要的分位要在固定 H 下统计，属于 v6 的范围。
+</div>
+
+<h3>4.3 桶的代表值</h3>
+<p>当前每桶取中点。成本对 H 线性，所以桶内越靠近上沿，中点成本低估越多。合并尾桶 <code>481–1024</code> 的代表值是 752，上沿是 1024，item 成本低估 36%。在 15ms 下，这个桶统一给 8 个 worker；H 刚过 481 的请求只需要约 5 个，多出的 worker 是浪费。在 30ms 下，H 接近 1024 的请求需要约 5 个，计划只给 4 个，尾部被低估。</p>
+<table class="report-table">
+<caption>桶中点相对上沿的成本低估（item 线性近似）</caption>
+<thead><tr><th scope="col">桶</th><th scope="col" class="num">代表 H</th><th scope="col" class="num">上沿</th><th scope="col" class="num">低估</th></tr></thead>
+<tbody>
+<tr><th scope="row">1–100</th><td class="num">50</td><td class="num">100</td><td class="num">+100%</td></tr>
+<tr><th scope="row">101–164</th><td class="num">132</td><td class="num">164</td><td class="num">+24%</td></tr>
+<tr><th scope="row">165–228</th><td class="num">196</td><td class="num">228</td><td class="num">+16%</td></tr>
+<tr><th scope="row">229–292</th><td class="num">260</td><td class="num">292</td><td class="num">+12%</td></tr>
+<tr><th scope="row">293–356</th><td class="num">324</td><td class="num">356</td><td class="num">+10%</td></tr>
+<tr><th scope="row">357–420</th><td class="num">388</td><td class="num">420</td><td class="num">+8%</td></tr>
+<tr><th scope="row">421–480</th><td class="num">450</td><td class="num">480</td><td class="num">+7%</td></tr>
+<tr><th scope="row">481–1024</th><td class="num">752</td><td class="num">1024</td><td class="num">+36%</td></tr>
+</tbody>
+</table>
+<p>1–100 桶的低估看起来最大，但这一桶被 <code>min_parallel_batch=64</code> 的串行规则挡住大半，且绝对成本只有约 10ms，不是当前尾部的主要来源。真正需要先处理的是 165–228 的门槛和 481–1024 的合并尾桶。</p>
+</section>
+
+<section id="live">
+<h2>5. 单机实测</h2>
+<p>实验在线上机房一台实例上进行，同时间另取一台未改配置的实例作对照。测试实例先换 20261204 bootstrap、保持 30ms，随后把 <code>hermes_op_first_worker_deadline_ms</code> 改为 15ms 并重启。指标取自实例本地 <code>/metrics</code>，窗口为进程启动后 11 分钟与 22 分钟。样本量小，结论只用于方向判断。</p>
+<div class="table-wrap scroll" style="--table-min-width:700px" tabindex="0" role="region" aria-label="五模型前台延迟，可横向滚动">
+<table class="report-table">
+<caption>五模型前台 <code>cal_fea</code> p97 / p99（μs）</caption>
+<thead><tr><th scope="col">模型</th><th scope="col" class="num">对照 30ms + 旧统计</th><th scope="col" class="num">30ms + 新统计</th><th scope="col" class="num">15ms + 新统计（21 分钟）</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>com_cvr_v1a_exp_delay_ctcvr_xj</code></th><td class="num">74.0 / 90.5</td><td class="num">52.5 / 59.9</td><td class="num">41.1 / 45.8</td></tr>
+<tr><th scope="row"><code>com_cvr_v1a_exp_storyc_ctcvr_xj</code></th><td class="num">74.5 / 82.3</td><td class="num">46.5 / 52.6</td><td class="num">40.7 / 47.6</td></tr>
+<tr><th scope="row"><code>com_cvr_mmx_dnw_add50_ctcvr_ht</code></th><td class="num">97.9 / 115.3</td><td class="num">53.7 / 87.4</td><td class="num">43.5 / 45.6</td></tr>
+<tr><th scope="row"><code>com_cvr_mmx_feat_key_delay_ctcvr_jy</code></th><td class="num">68.0 / 76.9</td><td class="num">71.0 / 79.8</td><td class="num">52.9 / 53.4</td></tr>
+<tr><th scope="row"><code>com_cvr_mmx_expa_trt_ctcvr_xj</code></th><td class="num">71.9 / 89.4</td><td class="num">73.1 / 84.9</td><td class="num">47.1 / 53.3</td></tr>
+</tbody>
+</table>
+</div>
+<p class="muted">对照实例的 p97 / p99 在 22:32 同一时刻取值。测试实例的 30ms 数据在 22:32，15ms 数据在 22:55。单实例、短窗口，读数会受当时流量与 CPU 影响。</p>
+
+<p>统计刷新的效果不一致。delay、storyc、dnw 的 p99 明显下降；feat_key 与 expa 基本不变或略差。这说明旧统计的偏差确实存在，但只刷新统计不足以把五张图都拉回目标，deadline 才是更强的主导变量。</p>
+
+<div class="table-wrap scroll" style="--table-min-width:640px" tabindex="0" role="region" aria-label="15ms 稳态 worker 与 CPU，可横向滚动">
+<table class="report-table">
+<caption>15ms 稳态的 worker 与 CPU</caption>
+<thead><tr><th scope="col">模型</th><th scope="col" class="num">前台 worker p99 (ms)</th><th scope="col" class="num">后台累计 p99 (ms)</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>com_cvr_v1a_exp_delay_ctcvr_xj</code></th><td class="num">37.8</td><td class="num">62.2</td></tr>
+<tr><th scope="row"><code>com_cvr_v1a_exp_storyc_ctcvr_xj</code></th><td class="num">35.1</td><td class="num">67.7</td></tr>
+<tr><th scope="row"><code>com_cvr_mmx_dnw_add50_ctcvr_ht</code></th><td class="num">36.5</td><td class="num">65.8</td></tr>
+<tr><th scope="row"><code>com_cvr_mmx_feat_key_delay_ctcvr_jy</code></th><td class="num">44.9</td><td class="num">56.6</td></tr>
+<tr><th scope="row"><code>com_cvr_mmx_expa_trt_ctcvr_xj</code></th><td class="num">39.1</td><td class="num">114.2</td></tr>
+</tbody>
+</table>
+</div>
+<p>CPU 使用 30.0 核，配额 62 核。前台 worker p99 为 35.1–44.9ms，与前台端到端 p99 相差约 8–14ms，这部分是排队、串行前缀和调度开销。要把端到端 p99 压到 30–40ms，worker p99 需要接近 30ms；当前五张图都高于这个水平，feat_key 的 44.9ms 最远。</p>
+</section>
+
+<section id="design">
+<h2>6. 优化方案</h2>
+
+<h3>6.1 候选与取舍</h3>
+<div class="table-wrap scroll" style="--table-min-width:760px" tabindex="0" role="region" aria-label="分配平滑化的候选方案，可横向滚动">
+<table class="report-table fixed">
+<caption>分配平滑化的候选方案</caption>
+<colgroup><col style="width:14%"><col style="width:31%"><col style="width:28%"><col style="width:19%"><col style="width:8%"></colgroup>
+<thead><tr><th scope="col">方案</th><th scope="col">做法</th><th scope="col">效果</th><th scope="col">代价 / 风险</th><th scope="col" class="short">结论</th></tr></thead>
+<tbody>
+<tr><th scope="row">P1 向上余量</th><td><code>required_workers = ceil(serial × (1+margin) / deadline)</code>，margin 建议 0.05</td><td>把 30ms 的有效门槛降到 28.57ms，165–228 桶五图全部到 2 worker</td><td>全局多给一点 worker，CPU 小幅上升；等价于缩小 deadline</td><td class="ok short">先做</td></tr>
+<tr><th scope="row">P1 单调 worker</th><td>生成计划后，<code>workers[k] = max(workers[k], workers[k−1])</code></td><td>消除大 H 反而少 worker 的倒挂</td><td>极少触发；不改变正常桶</td><td class="ok short">先做</td></tr>
+<tr><th scope="row">P2 细桶</th><td>101–480 宽度 64 → 32；481–1024 按 64 展开，不再合并</td><td>主区间每 32 个 item 一档，尾桶不再用 752 代表 1024</td><td>每模型计划从 9 条增到约 23 条，plan 表仍很小</td><td class="ok short">第二步</td></tr>
+<tr><th scope="row">P2 上沿代表值</th><td>代表 H 取桶上沿，不再取中点</td><td>桶内不再低估，尾部更保守</td><td>低 H 端过度供给；CPU 上升；不如细桶精确</td><td class="warn short">备选</td></tr>
+<tr><th scope="row">P2 尾部分位系数</th><td>逐 Op 乘 p97/mean</td><td>看似修正尾部，实际把总成本放大 3.7–5.4 倍</td><td>所有桶顶到 8 worker，CPU 不可接受</td><td class="danger short">否决</td></tr>
+<tr><th scope="row">P3 v6 H 条件分位</th><td>按 <code>(op, side, H 桶)</code> 存分位，或按图指纹存总执行分位</td><td>在固定 H 下修正尾部，可直接对总 p99 定 worker 数</td><td>schema、采样量和合并逻辑都要改</td><td class="warn short">长期</td></tr>
+<tr><th scope="row">运行时精确 H</th><td>每个请求按实际 H 现算计划</td><td>无量化误差</td><td>破坏加载期不可变计划契约，增加请求期计算与竞争</td><td class="danger short">否决</td></tr>
+<tr><th scope="row">model 进成本键</th><td>按模型分别统计类型成本</td><td>消除跨模型共享</td><td>样本被稀释，短窗口内估不准；五图当前高度相似</td><td class="warn short">暂不做</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>6.2 目标配置</h3>
+<p>第一步保持 30ms 的语义目标，加 5% 余量，并把桶细化。165–228 拆成 165–196 与 197–228 后，feat_key 在下半桶约 27.65ms，仍为 1 个 worker；上半桶约 32.11ms，升到 2 个。delay、storyc、dnw 在整桶本来就是 2 个，拆分后保持。这样 worker 数沿 H 单调上升，门槛附近不再整桶跳变。</p>
+<p>第二步做 15ms + 5% 余量的单机 A/B。15ms 下 165–228 的五图是 2 或 3 个 worker；加 5% 余量后有效门槛是 14.29ms，feat_key 与 expa 的 29.88/29.96ms 超过 2×14.29=28.57ms，升到 3 个。这两张正是当前没有达标的图。其余三张不变。</p>
+<p>尾部在 15ms 下的变化更明显。合并尾桶当前统一给 8 个 worker；按 64 展开后，481–544 只需约 5 个，961–1024 才需要 8 个。这既减少低尾段的 CPU 浪费，也让真正的长尾拿到足够 worker。</p>
+
+<div class="callout">
+<strong>不改的部分。</strong>请求期选计划的接口、<code>OP_FIRST_SERIAL</code> 的低 H 规则、串行前缀、ready queue 与 work stealing 都不变。改动集中在加载期的成本与桶参数，以及计划生成后的单调化。
+</div>
+</section>
+
+<section id="plan">
+<h2>7. 实施与验收</h2>
+
+<h3>7.1 开关与代码边界</h3>
+<table class="report-table">
+<caption>新增开关</caption>
+<thead><tr><th scope="col">开关</th><th scope="col">类型 / 默认</th><th scope="col">语义</th><th scope="col">读取时机</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>hermes_op_first_worker_margin_ratio</code></th><td>double / 0.0（建议 0.05）</td><td>成本向上余量，范围 0–0.25</td><td>模型加载</td></tr>
+<tr><th scope="row"><code>hermes_op_first_h_bucket_width</code></th><td>int / 64（建议 32）</td><td>101–480 的桶宽；481 以上固定 64 展开</td><td>模型加载</td></tr>
+<tr><th scope="row"><code>hermes_op_first_monotone_workers</code></th><td>bool / false（建议 true）</td><td>worker 数沿 H 单调不减</td><td>模型加载</td></tr>
+</tbody>
+</table>
+<p>三个开关默认关闭或保持现值，合入后不改变线上行为。灰度时按实例或配置组打开，回滚只需恢复默认值并触发 model reload 或重启。</p>
+<table class="report-table">
+<caption>改动落点</caption>
+<thead><tr><th scope="col">文件</th><th scope="col">改动</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>hermes/src/execution_optimizer.h / .cpp</code></th><td>新增 <code>ExecutionSizingOptions</code>；<code>BuildHBuckets</code> 接收桶宽；worker 公式应用 margin；生成后做单调化；日志补 margin、width、monotone</td></tr>
+<tr><th scope="row"><code>hermes/src/op_first_plan.h</code></th><td>只补桶宽与余量的合法范围常量，计划类型不变</td></tr>
+<tr><th scope="row"><code>model_server/model_server/fea/hermes_cost_flags.cpp</code></th><td>定义并校验三个开关</td></tr>
+<tr><th scope="row"><code>model_server/model_server/fea/hermes_runner.cpp</code></th><td>加载期读取开关，传给 optimizer；计划日志带出新参数</td></tr>
+<tr><th scope="row"><code>model_server/model_server/data/model_curator.cpp</code></th><td>不改。optimizer 已经在这里交给 runner</td></tr>
+</tbody>
+</table>
+<p>没有新增模块依赖。<code>hermes_runner</code> 到 optimizer 的边已经存在。推送前运行 <code>python3 harness/core/reference/check_module_deps.py</code>，确认实际边与方案一致。</p>
+
+<h3>7.2 实施顺序</h3>
+<div class="task-list">
+<div>
+<h3>P1 · 余量、单调与细桶</h3>
+<dl>
+<dt>实施</dt><dd>三个开关与 optimizer 改动；默认值保持现状。</dd>
+<dt>验证</dt><dd>单元测试覆盖边界：margin 0 与 0.05、桶宽 32、单调化；replay 对比新旧计划。</dd>
+<dt>状态</dt><dd class="warn">待实施</dd>
+</dl>
+</div>
+<div>
+<h3>P2 · 单机 A/B</h3>
+<dl>
+<dt>实施</dt><dd>测试实例打开 margin 0.05、width 32、monotone；对照实例不动。先 30ms，再 15ms。</dd>
+<dt>验证</dt><dd>稳态 ≥20 分钟，比较五模型前台 p97/p99、worker 前后台、CPU、错误与超时。</dd>
+<dt>状态</dt><dd class="warn">待实施</dd>
+</dl>
+</div>
+<div>
+<h3>P3 · 上线判断</h3>
+<dl>
+<dt>实施</dt><dd>单机达到验收后再评估发布；未达到则先做 v6，不带病推全。</dd>
+<dt>验证</dt><dd>发布单 SLO、灰度实例与全量对照。</dd>
+<dt>状态</dt><dd class="warn">待决策</dd>
+</dl>
+</div>
+</div>
+
+<h3>7.3 验收</h3>
+<p>目标行为以单机稳态观测为准，不以计划日志里的 predicted 值代替：</p>
+<table class="report-table">
+<caption>验收条件</caption>
+<thead><tr><th scope="col">项</th><th scope="col">条件</th><th scope="col">证据</th></tr></thead>
+<tbody>
+<tr><th scope="row">前台 p99</th><td>五模型 <code>cal_fea</code> p99 ≤ 40ms</td><td><code>biz_predict_latency</code> 稳态读数</td></tr>
+<tr><th scope="row">前台 p97</th><td>五模型 ≤ 35ms</td><td>同上</td></tr>
+<tr><th scope="row">worker 执行</th><td>前台 worker p99 ≤ 30ms；后台 p99 不比基线恶化 20% 以上</td><td><code>hermes_worker_execution</code></td></tr>
+<tr><th scope="row">资源</th><td>CPU ≤ 45 核（72% 配额），无持续 CPU throttle；相对当前 30.0 核增量 ≤ 30%</td><td>cgroup / 实例监控</td></tr>
+<tr><th scope="row">正确性</th><td>超时、错误率、队列等待不上升；plan 覆盖与 <code>beyond_range</code> 计数不异常</td><td>服务指标与日志</td></tr>
+</tbody>
+</table>
+<p>如果 15ms + margin 仍有两张图超过 40ms，说明只调计划参数不够，下一步应做 v6 的 H 条件分位，而不是继续压 deadline 或放大 margin。</p>
+</section>
+
+<section id="risks">
+<h2>8. 风险与待决策</h2>
+<table class="report-table">
+<caption>风险与未决项</caption>
+<thead><tr><th scope="col">项</th><th scope="col">影响</th><th scope="col">处置</th></tr></thead>
+<tbody>
+<tr><th scope="row">bootstrap 刷新是人工的</th><td>fine_ads 曾停在 20261020，落后 45 天；BOSS 只留 7 天，断档后无法补</td><td>把刷新做成定期任务；至少在发版前检查水位</td></tr>
+<tr><th scope="row">统计刷新本身收益有限</th><td>replay 里只改变 9/2388 次执行的 worker 数，不能单独解决五模型</td><td>与 deadline、桶细化一起评估，不把刷新当作唯一修复</td></tr>
+<tr><th scope="row">8 worker 上限</th><td>15ms 下尾桶已经 8；再压 deadline 不会增加并行</td><td>细桶后按段分配；必要时评估上限与 CPU 配额</td></tr>
+<tr><th scope="row">单机证据</th><td>流量、模型分布与全量不同；短窗口噪声大</td><td>稳态 ≥20 分钟；对照实例；上线前再看发布单 SLO</td></tr>
+<tr><th scope="row">尾部分位系数</th><td>逐 Op 乘 p97 会把成本放大 3.7–5.4 倍</td><td>不进入默认方案；等 v6 的固定 H 分位</td></tr>
+<tr><th scope="row">成本键无 model</th><td>五图共享类型成本；图结构差异被平均</td><td>当前五图高度相似，先不动；需要时再评估按图指纹分桶</td></tr>
+</tbody>
+</table>
+<p>需要人工决定的事项有三件。第一，margin 0.05、桶宽 32、单调化是否作为生产默认，还是只作为灰度配置。第二，15ms 是否接受为全量 deadline，还是只在目标模型所在实例上开。第三，是否为 v6 的 H 条件分位单独立项。三项都会改变上线范围与资源预算，不能由本地实验代替。</p>
+</section>
+
+<section id="appendix">
+<h2>附录：证据与复现</h2>
+<details>
+<summary>展开：实验配置、文件与命令</summary>
+<p>测试实例 <code>fine 测试实例</code>，对照实例 <code>fine 对照实例</code>，均为 线上机房 <code>DaVinci fine 应用</code>。<code>测试实例</code> 在 20261205 22:22 与 22:34 两次重启，分别使用 30ms 与 15ms deadline；两次都加载 20261204 bootstrap。</p>
+<p>统计文件：<code>model_server/production/conf/fine_ads/ordinary/hermes_statistics.json</code>，generation hash <code>faec750a3c478e1108a80bf6e800d6b32bbe53bbb1637e97f764db6667301663</code>，文件 sha256 <code>11cc46aec0572e3a70b361c3d504f3a48c524aa20ec00f0ee6657bc2492325af</code>。旧文件 sha256 <code>140460d5…</code>，水位 20261020。备份为 <code>hermes_statistics.json.bak-20261205</code> 与 <code>gflags.conf.bak-20261205</code>。</p>
+<p>Replay 使用 <code>本地 replay capture</code> 的 2388 个 case。旧统计与新统计各跑一遍：9 次执行从 1 个 worker 变为 2 个，切换样本的中位延迟变化 −16.0ms；全量 p97 31.5 → 31.0ms，p99 44.7 → 44.1ms。该 capture 不含五个目标模型，所以 replay 只能证明“统计刷新不会破坏计划”，不能替代单机 A/B。</p>
+<p>计划读数来自 <code>实例业务日志</code> 的 <code>HERMES_EXECUTION_OPTIMIZER_PLAN</code>。指标读数来自实例 <code>实例本地 /metrics</code>。CPU 由 cgroup <code>cpuacct.usage</code> 在 5 秒窗口内差分得到。</p>
+</details>
+</section>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
