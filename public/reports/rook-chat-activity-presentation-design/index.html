@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Chat Activity Presentation · 实施方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="rook-chat-activity-presentation--实施方案">Rook Chat Activity Presentation · 实施方案</h1>
+<blockquote>
+<p>方案状态：设计审查通过，可进入实现。不是开发完成或生产验收报告。以当前仓库的公开事件、会话呈现契约和已有验收基线为依据；执行者在自己的 worktree 中复核最新代码后实施，不绑定机器、checkout、分支或新增模块目录。</p>
+</blockquote>
+<h2 id="01--结论与交付边界">01 · 结论与交付边界</h2>
+<p>将 Chat 中的原始执行步骤列表升级为面向用户的 Activity：运行中能理解正在做什么、最近发生了什么；结束后只保留低干扰的摘要；展开可查看所有已记录的公开工具调用、执行说明和异常。Observer 继续负责完整轨迹、Context、Skill、模型请求、用量和性能诊断。两者使用相同的 RunEvent 与 RunEventProjection，不产生两份业务状态。</p>
+<p>本次交付包括：运行中进展、完成/停止/失败摘要、工具语义归一、执行记录渐进披露、既有 Trace 跳转、回放与性能回归。普通用户即使没有 developer-tools 功能权限，也能查看自己的公开执行记录。开发者工具保持现有权限和懒加载。</p>
+<p><strong>非目标：</strong> 不修改 Pi RPC、Claude Code、Codex 的 Agent Loop、Queue、checkpoint、Run 结算与恢复、Provider 或用户隔离；不新增模型调用、强制 prompt、DB 表、API、后台任务、Observer 采集或新事件协议；不让可视化失败影响 Run 成功率。不修改自动化、Kanban、分享快照的现有产品行为。</p>
+<h2 id="02--源码事实与差距">02 · 源码事实与差距</h2>
+<p>以下路径是仓库内现有代码定位依据，不是要求新文件必须放入指定目录。实施前核对目标 worktree 的实际文件和最新契约；若重构过，则找到等价职责，不复制过时代码。</p>
+<table>
+<thead>
+<tr class="header">
+<th>已有代码/契约</th>
+<th>已核实事实</th>
+<th>本次改造边界</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>src/chat/events.ts</td>
+<td>RuntimeEvent 与 RunEvent；seq、at、工具身份、assistant phase、thinking 状态、重试/压缩、用量；没有公开隐藏推理正文</td>
+<td>不改事件 schema；仅消费已允许的公开内容</td>
+</tr>
+<tr class="even">
+<td>src/chat/tool-details.ts、pi-events.ts</td>
+<td>Pi 使用文本摘要；Claude/Codex 白名单提取后常为 JSON；已有脱敏、截断和预算</td>
+<td>展示层解析已有格式，不扩大采集字段或预算</td>
+</tr>
+<tr class="odd">
+<td>src/runtime/codex-app-server.ts</td>
+<td>commandExecution、fileChange、webSearch 等 item；MCP 工具名为 server/tool</td>
+<td>真实名称映射；未知工具保留原名</td>
+</tr>
+<tr class="even">
+<td>web/run-events.ts</td>
+<td>RunEventProjection 按身份增量更新；stepList(terminal) 结算未完成项；appendEvents 按 seq 去重、检测缺口</td>
+<td>复用状态及身份；允许增加轻量变更通知，不重写 reducer</td>
+</tr>
+<tr class="odd">
+<td>web/run-output.tsx</td>
+<td>useRunEvents 复用 SSE/历史；useRunEventOutput 增量投影；RunOutput 负责活动、正文与过程；ProcessStepRow 直接展示输入首行</td>
+<td>重构 Chat 的 Activity 呈现；保留正文逻辑、原始公开详情与 SSE</td>
+</tr>
+<tr class="even">
+<td>web/main.tsx</td>
+<td>每个 Run 的 RunOutput；developerToolsButton 可按 runId 跳转轨迹；权限独立</td>
+<td>复用既有入口，避免两个重复 Trace 入口</td>
+</tr>
+<tr class="odd">
+<td>web/developer-tools/trace.ts、index.tsx</td>
+<td>Trace 自己消费 RunEventProjection，另有输入记录、统计和诊断；不等于公开详情全集</td>
+<td>保持诊断投影、统计口径及功能开放不变</td>
+</tr>
+<tr class="even">
+<td>web/kanban.tsx、automation.tsx</td>
+<td>Kanban 复用 ProcessStepRow；自动化有自己的过程列表</td>
+<td>Chat 新展示不得隐式改变两个调用方；保留兼容组件或显式 Chat variant</td>
+</tr>
+<tr class="odd">
+<td>CHAT_UI_BASELINE.md、tests/web-run-output.test.ts、tests/web-run-events.test.ts</td>
+<td>已有权威正文、状态、历史、三 CLI 和性能基线</td>
+<td>复用现有覆盖；有意变更的断言才更新</td>
+</tr>
+</tbody>
+</table>
+<p>现状中的关键差距：process.length 将不同语义混成步骤数；Thinking 与工具混排；长命令/路径挤占列表；工具名称仅覆盖部分 Pi 名称；当前进展缺少稳定的用户语义。已有源码可满足第一版，不需要另建 Trace 平台。</p>
+<h2 id="03--目标体验与交互契约">03 · 目标体验与交互契约</h2>
+<p>以下均为设计线框、合成示例，不是已实现页面截图或真实业务结果。</p>
+<h3 id="运行中默认态">运行中（默认态）</h3>
+<pre class="text"><code>                         [查询服务清单和监控指标]
+
+正在运行命令 · 已用时 1 分 10 秒
+正在查询各服务的运行指标（如有公开执行说明）
+
+  ✓ 读取 Skill · topology
+  ✓ 读取 Skill · monitor
+  ⋯ 运行命令 · 获取服务指标
+  › 查看执行记录
+</code></pre>
+<p>当前状态与耗时固定在当前活动区，优先显示明确的活跃操作；最近三条是可证明的工具活动窗口（不是数据保留上限），有并发时显示实际正在执行的数量。已完成工具的成功仅表示工具报告成功，不意味着业务目标已经完成。没有可靠业务描述时，显示「运行命令 · &lt;可识别对象&gt;」或「运行命令」，不得编造「已获取全部指标」。</p>
+<p>原生公开 commentary 可直接显示在进展区，保留原文意义；后续活动发生时不能把旧 commentary 当作当前状态。较长说明允许展开阅读。阶段性回答继续以正文形式出现，已输出的内容可独立阅读和复制。没有工具的普通问答不强行生成最近活动列表。</p>
+<h3 id="完成默认折叠">完成（默认折叠）</h3>
+<pre class="text"><code>› 已完成 · 用时 1 分 10 秒 · 12 次工具调用
+
+服务运行情况汇总
+[正文、表格、图表……]
+
+[复制] [赞踩] [分享]                 [用量] [轨迹*]
+</code></pre>
+<p>完成态的摘要位于对应 Run 正文之前，终态来自已持久化的 Run 状态，而非最后一个工具或 assistant item 的结束。只有确知成功才显示已完成。工具失败、未确认操作即使 Run 成功，也在折叠摘要中明确显示计数。耗时未知则省略，不能用 0 秒补齐；只有已记录工具数，历史有缺口时标「已记录」。用量区保留 token/cache 等现有信息，总耗时只出现一次。对于无工具但有可信耗时的普通问答，仅显示轻量完成/耗时；无活动、无耗时的旧记录不产生空展开控件。</p>
+<h3 id="展开activity所有普通用户可见">展开（Activity，所有普通用户可见）</h3>
+<pre class="text"><code>⌄ 已完成 · 用时 1 分 10 秒 · 12 次工具调用
+  › 读取 2 个 Skill 文件
+  › 运行命令 · &lt;简短对象或原生描述&gt;
+  › 读取 3 个文件
+  › 调用工具 · server/tool             失败
+  › 运行命令 · &lt;对象&gt;                  已完成
+  › 执行说明                           （公开文本）
+
+    展开单条：
+    输入/命令摘要：&lt;脱敏后的已记录内容&gt;
+    结果摘要：&lt;脱敏后的已记录内容&gt;
+    摘要已截断 / 此步骤未记录详细内容
+</code></pre>
+<p>主列表一行一项；长命令、完整路径及结果只在展开后显示。语义图标与短标题用于识别，不以颜色作为唯一状态信号。普通工具成功可弱化；失败、未完成、停止、未知状态要明确文字。聚合组可展开成员，单个成员再展开输入、输出、已知耗时；每次实际工具调用均可追溯，不显示完整未记录原始参数。Thinking 的逐步记录及模型时序留给 Trace。重试与上下文恢复保留有意义的公开状态/异常，不将正常内部过程写成业务进度。</p>
+<p>仅有 developer-tools 权限时，复用现有「轨迹」操作按当前 runId 打开 Trace。无权限不显示入口，不把基本 Activity 隐藏。键盘可展开、折叠、访问成员并复制；窄屏截断的是标题视觉预览，不丢失已记录详情。用户向上滚动时保持锚点和原有「有新内容 · 回到底部」行为。执行中主动展开时，终态到达不抢焦点或强制合起；默认未展开时保持折叠。切换 Session/Run 后不串用展开状态。</p>
+<h2 id="04--activity-数据流与契约">04 · Activity 数据流与契约</h2>
+<pre class="text"><code>Pi / Claude Code / Codex native adapters
+                  │
+       public RunEvent (seq / at)
+                  │
+       SSE + JSON replay (现有)
+                  │
+       RunEventProjection (现有)
+              ┌───┴────┐
+              │        │
+        Chat Activity  Observer Trace / Diagnosis
+        (展示投影)      (既有独立投影)
+              │
+         Chat RunOutput + existing body
+</code></pre>
+<p>建议新增纯展示投影（概念名 ChatActivityProjection，不强制模块路径、类型名或目录结构）。不重新解释 Runtime 原始事件，不持久化 Activity，不引入第二套运行状态机。输入是同一 Run 已接受的 ProcessStep、已有 Run terminal/运行信号及可见文本分类；输出为当前进展、可见操作、计数、未确认/失败提示与可展开引用。以下为逻辑契约，实施者可以用等价类型表达。</p>
+<pre class="ts"><code>type ActivityKind =
+  | &#39;command&#39; | &#39;read&#39; | &#39;search&#39; | &#39;write&#39;
+  | &#39;skill&#39; | &#39;web&#39; | &#39;tool&#39;
+  | &#39;note&#39; | &#39;retry&#39; | &#39;context&#39;;
+
+type ActivityRow = {
+  id: string;                  // kind + canonical step.id
+  kind: ActivityKind;
+  label: string;
+  target?: string;             // safe, evidence-backed
+  sourceStepIds: string[];     // all members, in order
+  state: StepState;            // reuse canonical state
+};
+
+type ChatActivityView = {
+  current: ActivityRow | undefined;
+  recent: ActivityRow[];       // last 3, not storage limit
+  runningTools: number;
+  toolCount: number;
+  failedTools: number;
+  unresolvedTools: number;
+  rows: ActivityRow[];         // complete public activity
+};
+</code></pre>
+<p>逻辑类型中的 StepState 指现有 reducer 的状态集合；实际代码可复用或映射，禁止自造独立执行状态。Activity row 的原始输入输出通过 sourceStepIds 查现有公开 ProcessStep；无需复制全文。所有索引按 Run 隔离。工具 identity 使用现有 attemptId/callId 合成后的 step.id，assistant 用现有 assistantKey；不按文本、名称或时间去重。组键取首个成员稳定 identity。</p>
+<p>RunEventProjection 的步骤对象会原地更新，数组长度不变也可能有 tool_completed、progress、assistant snapshot 或 discard；不能只用 steps.length 或对象引用判断变化。推荐在已有 apply 路径提供可选的变更通知/dirty step keys，Activity 更新派生索引；也可用现有 trace.ts 的增量缓存模式实现等价方案，但状态只以 ProcessStep 为准。输入前缀替换、seq 重读或 Run 切换时重建投影。终态首次到达允许一次线性结算；普通事件/计时 tick 不反复扫描整段历史。不要为了增量缓存更改 Observer 的公共输出。</p>
+<h3 id="工具语义归一">工具语义归一</h3>
+<table>
+<thead>
+<tr class="header">
+<th>分类</th>
+<th>Pi</th>
+<th>Claude Code</th>
+<th>Codex</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>command</td>
+<td>bash</td>
+<td>Bash</td>
+<td>commandExecution</td>
+</tr>
+<tr class="even">
+<td>read</td>
+<td>read、ls</td>
+<td>Read</td>
+<td>仅明确的原生读取操作</td>
+</tr>
+<tr class="odd">
+<td>search</td>
+<td>grep、find</td>
+<td>Grep、Glob</td>
+<td>仅明确的原生搜索操作</td>
+</tr>
+<tr class="even">
+<td>write</td>
+<td>edit、write</td>
+<td>Edit、Write、MultiEdit、NotebookEdit</td>
+<td>fileChange</td>
+</tr>
+<tr class="odd">
+<td>skill</td>
+<td>skill_read；已知 Skill 文件读取</td>
+<td>明确的 Skill 调用或 Skill 文件读取</td>
+<td>明确的 Skill 调用或文件读取</td>
+</tr>
+<tr class="even">
+<td>web</td>
+<td>已知网络查询工具</td>
+<td>WebSearch、WebFetch</td>
+<td>webSearch</td>
+</tr>
+<tr class="odd">
+<td>tool</td>
+<td>其他原生名</td>
+<td>mcp__server__tool 等</td>
+<td>server/tool、dynamicToolCall 等</td>
+</tr>
+</tbody>
+</table>
+<p>实际映射优先使用精确 runtime/tool 名；对未确认的工具不作行为推断。Codex 通过 shell 执行 cat、grep 或复杂管道时第一版仍为 command；不试图解析任意 Shell 或推断业务操作。读取 SKILL.md 仅可称读取 Skill 文件，不等同于 Skill 已使用、已加载或对回答产生影响。真正调用 skill_read 才按相应语义显示。未知名称显示原名并可展开现有摘要。</p>
+<h3 id="标题与目标提取规则">标题与目标提取规则</h3>
+<ol>
+<li>当前任务进展：优先使用 Runtime 已公开的 commentary 或可信执行说明；不得把 hidden reasoning 映射为用户进展。</li>
+<li>工具行：原生描述仅当现有公开字段确实携带并经过安全提取时使用；当前 tool_started/detail 主要只有命令、路径、查询等，不能假定 description 可取。不为首版修改协议。</li>
+<li>Pi 纯文本摘要与 Claude/Codex JSON 摘要分别安全读取。JSON 只取已知标量字段（command/path/query/pattern/description/changes 等现有白名单适用项），解析失败回退通用标题。路径标题优先 basename；详情保留已脱敏原路径。Shell 默认显示「运行命令」，短预览仅从已公开摘要取安全片段；不运行、不解析扩展、不重建原始参数。</li>
+<li>无明确目标、摘要被截断无法可靠解析、未知工具：以通用语义或原名降级。原生公开详情继续以纯文本渲染，不作为 HTML，不从 Observer 输入记录补齐。</li>
+</ol>
+<h3 id="聚合排序和时间">聚合、排序和时间</h3>
+<p>首版只合并<strong>已经结算、成功且连续</strong>的同类读取/搜索操作；工具并发、重试边界、公开 assistant block、其他类别、失败/未知均是边界。默认运行态保持每项稳定 identity，不重组活跃项；终态时可对未展开的成功历史组聚合。若用户正在阅读已展开记录，保持当前列表和焦点，下一次主动打开时应用分组。聚合不跨 Run，不吞掉错误或未确认操作，也不把命令执行或写操作默认合并。无法确认顺序/边界时宁可不合并。组展开后顺序与源 step 一致。</p>
+<p>计数以唯一 tool step 为单位，不以 RunEvent 数、group 数或 Thinking 数计；工具 active 数来自实际 running tool；失败为 failed；Run 已终结时仍无完成事件的工具计为未确认（含 stopped/incomplete/unknown）。成功 Run 中曾有工具失败仍保留事实；不能推断某次失败已恢复业务目标。总耗时取持久化 Run duration；运行中由已有 createdAt 计算经过时间；没有可靠 duration 时显示未知或省略，不累加并发工具时长作为 Run 耗时。</p>
+<h2 id="05--状态映射与顺序">05 · 状态映射与顺序</h2>
+<p>这是 UI 派生状态，不是新 RunState。执行始终以 Backend 已确认的 Run 状态为准；当前活动由现有 projection 决定。</p>
+<table>
+<thead>
+<tr class="header">
+<th>条件</th>
+<th>用户可见结果</th>
+<th>不允许</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>active 且尚无事件</td>
+<td>正在准备执行，已有 createdAt 时显示用时</td>
+<td>猜测模型、审批、工具阶段</td>
+</tr>
+<tr class="even">
+<td>active，工具未结算</td>
+<td>当前工具/实际并发数；最近活动</td>
+<td>工具开始后就标成功</td>
+</tr>
+<tr class="odd">
+<td>active，无活动工具</td>
+<td>正在思考/等待模型回复/生成回复，依据已知信号</td>
+<td>显示原始思考；停留在旧工具</td>
+</tr>
+<tr class="even">
+<td>有重试/恢复或压缩事件</td>
+<td>正在重试/恢复上下文等中性事实；保留异常</td>
+<td>自行发起重试或恢复</td>
+</tr>
+<tr class="odd">
+<td>SSE 重连/历史缺口</td>
+<td>执行记录正在重连；保持已显示内容及身份</td>
+<td>将网络断开等同 Run 失败</td>
+</tr>
+<tr class="even">
+<td>stopping，尚无 terminal</td>
+<td>正在停止；继续接收有效事件</td>
+<td>点击 Stop 即宣布已停止</td>
+</tr>
+<tr class="odd">
+<td>terminal succeeded</td>
+<td>已完成；仍显示失败/未确认计数</td>
+<td>用最后一次工具完成替代终态</td>
+</tr>
+<tr class="even">
+<td>terminal failed/interrupted/stopped</td>
+<td>对应失败/中断/已停止；保留已有公开正文和工具记录</td>
+<td>清空结果、将未完成工具标成功</td>
+</tr>
+<tr class="odd">
+<td>历史加载未完成、无终态证据</td>
+<td>读取中/记录暂不可用，已有回答仍可读</td>
+<td>从存在回答推断完整 Activity 或假造总耗时</td>
+</tr>
+</tbody>
+</table>
+<p>优先级：已确认 terminal &gt; stopping &gt; reconnecting &gt; 活跃工具/重试/恢复/公开输出等当前可证活动 &gt; 准备/执行中。并发时不只依赖 findLast(running) 的 assistant 状态；只报告已知正在执行的工具集合。重连不改变实际步骤状态。迟到/重复事件遵循已有 reducer 与 seq 规则；若 tool completion 先到、start 后到，则同一身份原位补齐，不新增第二行。Run 结算后不得因 UI 事件回到 running。pending history / 保存正文切换沿用现有 awaitingHistory、hasResponse。</p>
+<h3 id="正文不回归契约">正文不回归契约</h3>
+<p>保留当前 RunOutput 的 bodySteps、stageAnswers、commentary、coveredByResponse、output_discarded 与 soleCopy 逻辑。Activity 不把任何正文重新分类成工具活动。Pi intermediate、Claude unknown、Codex commentary/partial_answer/final_answer 按原 adapter 语义处理，unknown 不强行判为进展或最终答案。不得仅按字符串去重。</p>
+<p>阶段性回答在首事件顺序的正确位置显示；最终回答仍以已保存消息为权威，流式内容在原有时机替换；失败或 Stop 且无保存回答时保留可读公开文本。富回答的占位、终态组件唯一挂载、Markdown 复制、分享和滚动保持原语义。若 Activity 摘要放在正文前的布局与已经流式出现的阶段回答发生冲突，优先保持既有可见正文顺序和阅读锚点，而非重新排序历史消息。</p>
+<h2 id="06--实施步骤可独立-worktree-执行">06 · 实施步骤（可独立 worktree 执行）</h2>
+<p>T0 — 基线与范围锁定。读取目标 checkout 的 AGENTS.md、CONTEXT.md、README.md、DESIGN.md、CHAT_UI_BASELINE.md 及相关目录约定；检查当前 branch/diff 和上述调用链。记录自己的 HEAD、lockfile、当前测试/浏览器版本和基线构建。若实际 schema 或 phase 变更，复核最新契约。仅在用户选择的 worktree 内开发，不要求使用报告作者所在路径或分支；不干涉其他 worktree。基线保存到任务自己的证据目录。</p>
+<p>T1 — Activity 投影和语义归一。新增纯函数或轻量缓存的展示投影；实现工具精确映射、安全短标题、按 canonical step identity 更新、当前/最近项及计数、终态聚合、历史缺口和未知降级。扩展现有 reducer 的变化通知仅在确实需要时做，且不改变原有 output。交付可单测的投影契约；不得引入 Runtime/DB 改动。</p>
+<p>T2 — Chat 运行态、终态与交互。重用 RunOutput 的现有消息及状态逻辑，在其 Chat 展示责任范围替换原始列表；当前状态、最近 3 项、耗时、失败提示、完成摘要、分组和详情按 §03 实现。保持现有 DOM/键盘语义或同步调整浏览器选择器。默认折叠不挂载完整详细组件；展开才渲染列表及按需详情。长列表可以按 UI 分段加载/虚拟化，直到所有记录可访问，不改变 API 或记录数量。将时钟 tick 局限在小组件，禁止引发整段富回答重建。</p>
+<p>T3 — Trace 联动与兼容收口。复用 main.tsx 已有 developerToolsButton/runId 选择逻辑；有权限时一个入口，无权限时保持 Activity。旧 Run、缺摘要、三 Runtime、历史重新打开均降级可读。检查 Kanban 的共享 ProcessStepRow 及 automation 列表不发生非预期变化；不修改 Share 快照格式。必要时采用纯 Chat-specific renderer 或显式 variant，避免共享组件的隐式回归。更新已有 CHAT_UI_BASELINE.md 与必要用户文档，不复制新架构说明。</p>
+<p>T4 — 验收、回滚和交接。执行 §07–08，先定向测试与真实浏览器，再按仓库约定跑构建和 MR 检查；只在当前工作项授权范围内发布/合入。交付改动、测试结果、真实截图、基线/候选性能对照与 Runtime 证据。若不满足功能或性能门槛，修复对应缺口或保留旧展示，不以人工解释代替通过。无需建新灰度框架；回退 Chat 展示提交即可，RunEvent 数据、Trace、历史和已保存消息保持兼容。</p>
+<h2 id="07--功能验收矩阵">07 · 功能验收矩阵</h2>
+<p>所有项目为实现后的计划验收；本报告未执行本次改造测试。每项证据保存实际输入、关键事件、预期/实际结果和目标 checkout 摘要；fixture 与真实 Runtime 证据分别标注。</p>
+<table>
+<thead>
+<tr class="header">
+<th>场景</th>
+<th>通过标准</th>
+<th>验证入口</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>无工具普通问答</td>
+<td>不出现空执行列表；最终正文唯一，已有耗时可信</td>
+<td>web-run-output / 浏览器</td>
+</tr>
+<tr class="even">
+<td>46 步混合任务</td>
+<td>默认无原始命令长列表；最近最多 3 项；逐次工具可追溯</td>
+<td>新增 fixture + 浏览器截图</td>
+</tr>
+<tr class="odd">
+<td>3 个并行工具</td>
+<td>实际活跃计数正确；每个完成事件独立更新，无虚构顺序或耗时</td>
+<td>web-run-events / browser</td>
+</tr>
+<tr class="even">
+<td>同类成功读取</td>
+<td>可分组且成员数、顺序与源一致；失败/未知、写操作不被吞掉</td>
+<td>投影测试</td>
+</tr>
+<tr class="odd">
+<td>摘要格式差异/截断</td>
+<td>Pi 文本、Claude/Codex JSON、旧事件、未知名称均可读；无不可信 HTML</td>
+<td>tool-details / 投影测试</td>
+</tr>
+<tr class="even">
+<td>阶段性/最终回答</td>
+<td>既有正文顺序、复制、替换、富组件唯一挂载保持</td>
+<td>现有 web-run-output / web-run-events</td>
+</tr>
+<tr class="odd">
+<td>重复、断线、刷新</td>
+<td>按原 cursor 续接，实时和重放派生结果一致，计数不重复</td>
+<td>SSE fixture / runtime matrix</td>
+</tr>
+<tr class="even">
+<td>Stop、失败、中断</td>
+<td>stopping 直到 terminal；错误或未确认可见，已有公开结果保留</td>
+<td>现有测试 + 浏览器</td>
+</tr>
+<tr class="odd">
+<td>late / completion before start</td>
+<td>同一身份补齐，attempt 隔离，不复活已终态 Run</td>
+<td>reducer 回归</td>
+</tr>
+<tr class="even">
+<td>权限</td>
+<td>普通用户能看 Activity；Trace 仅功能已开放者可达并定位当前 Run</td>
+<td>浏览器，两种身份 fixture</td>
+</tr>
+<tr class="odd">
+<td>320/390/402/1440 CSS px、深浅色</td>
+<td>无横向页面溢出；行标题可读，详情可访问，焦点与滚动稳定</td>
+<td>浏览器实际截图</td>
+</tr>
+<tr class="even">
+<td>500 工具压力样本</td>
+<td>默认列表有界、全部公开详情可展开访问；无历史丢失；达到性能门槛</td>
+<td>扩展 benchmark + 浏览器</td>
+</tr>
+<tr class="odd">
+<td>Kanban、自动化、分享</td>
+<td>原公开记录、权限、快照与正文行为不变</td>
+<td>受影响调用方回归</td>
+</tr>
+</tbody>
+</table>
+<p>三 Runtime 矩阵复用当前 tests/presentation-runtime.sh 与 tests/presentation-runtime.test.ts；该入口在 Linux、必要权限与本地 MySQL 条件下使用独立临时实例及隔离用户，非生产库。A 只读、B 先答后查、C 排队插话 Stop、D 工具失败恢复、E 富回答均需保留原通过口径，增加 Activity 语义与实时/回放一致性检查。当前基线 Pi RPC 在部分插话样本可能拒绝插话，按最新契约验证队列保留，不为 Activity 改 Runtime。真实 CLI + 固定 Provider 夹具用于确定性证据；另在获准的真实模型环境各选一项业务型只读任务验收。不能把固定 Provider 夹具当成真实模型验收。</p>
+<pre class="sh"><code># 从实施者当前 worktree 的仓库根运行
+node --import tsx --test tests/web-run-events.test.ts \
+  tests/web-run-output.test.ts tests/tool-details.test.ts
+npm run check
+npm run build
+python scripts/check-chat-presentation.py --artifacts &quot;$UI_EVIDENCE&quot;
+bash tests/presentation-runtime.sh
+python scripts/check-chat-presentation.py \
+  --runtime-traces &quot;$MATRIX_EVIDENCE&quot; --artifacts &quot;$REPLAY_EVIDENCE&quot;
+# 按项目规则运行 npm test 或 CI；新投影测试加入现有发现入口
+</code></pre>
+<p>上面变量由执行者指向自身证据目录，不预设具体工作区。真实 Runtime 矩阵脚本打印实际证据路径；使用该路径作为 MATRIX_EVIDENCE。若依赖不可用，明确标记对应验收未完成，不能宣布三 Runtime 全部通过。</p>
+<h2 id="08--性能与可观测验收">08 · 性能与可观测验收</h2>
+<p>现有 CHAT_UI_BASELINE.md 的历史实测：工具开始至绘制 P95 33.7 ms、公开 commentary 至绘制 P95 33.5 ms，普通长回答 UI 时间 P95 357.7 ms；这些是原先提交、同机合成回放的基线证据，不是本次性能测量。保留原有门槛，并以实施者当前基线构建与候选构建重新对照。</p>
+<table>
+<thead>
+<tr class="header">
+<th>指标</th>
+<th>门槛/检查方法</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>工具 start / commentary 接收至实际绘制 P95</td>
+<td>≤ 200 ms，沿用既有口径</td>
+</tr>
+<tr class="even">
+<td>普通长回答累计主线程 UI 时间 P95</td>
+<td>≤ 同机基线 1.10 倍</td>
+</tr>
+<tr class="odd">
+<td>46/500 工具 fixture 的折叠态 UI 时间 P95</td>
+<td>≤ 同机基线 1.10 倍；实际 DOM 详细行数有界</td>
+</tr>
+<tr class="even">
+<td>主线程长任务</td>
+<td>原基线零长任务的样本维持零；压力样本无新增归因于 Activity 的 &gt;50 ms 任务</td>
+</tr>
+<tr class="odd">
+<td>Activity 更新复杂度</td>
+<td>普通事件批次仅处理变更身份；计时 tick 不重算历史；terminal/rebuild 可线性一次</td>
+</tr>
+<tr class="even">
+<td>网络与模型开销</td>
+<td>同输入基线/候选不增加 API 请求类别、轮询、模型调用或写库次数</td>
+</tr>
+<tr class="odd">
+<td>首屏与懒加载</td>
+<td>默认不挂载全部详细行、不加载 Observer bundle；展开详情按需渲染</td>
+</tr>
+<tr class="even">
+<td>富回答回归</td>
+<td>保留现有 rich benchmark 门槛、DOM 唯一实例及终态替换</td>
+</tr>
+</tbody>
+</table>
+<pre class="sh"><code>python scripts/benchmark-chat-presentation.py \
+  &quot;$BASELINE_WEB_BUILD&quot; &quot;$CANDIDATE_WEB_BUILD&quot; &quot;$PERF_EVIDENCE&quot; --runs 20
+python scripts/benchmark-chat-presentation.py \
+  &quot;$BASELINE_WEB_BUILD&quot; &quot;$CANDIDATE_WEB_BUILD&quot; &quot;$RICH_EVIDENCE&quot; --rich
+</code></pre>
+<p>扩展同一 benchmark 或等价 fixture，增加 46/500 工具回放与折叠/展开观测；不得把现有纯文本基准脚本当作已覆盖压力样本。至少 20 次同机交替回放，保存输入 hash、build hash、浏览器版本、逐次数据和 P95、long task trace。断言展开后所有已记录工具可访问；若分页/虚拟化，用滚动或继续加载验证最后一项。网络对照以浏览器请求日志和实际 Runtime 记录为证据，不能仅凭没有新增 fetch 代码宣布线上请求量已验证。</p>
+<h2 id="09--方案审核及关闭条件">09 · 方案审核及关闭条件</h2>
+<p>审查对象：本次设计而非实现。审核以源码责任、数据/状态一致性、可执行性和现有验收契约为判据。</p>
+<table>
+<thead>
+<tr class="header">
+<th>审查问题</th>
+<th>结论与修订</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>是否重复建设 Trace 或泄漏隐藏推理？</td>
+<td>通过。公开 RunEvent 为唯一基础；输入记录和逐 Thinking 保留在 Observer。</td>
+</tr>
+<tr class="even">
+<td>业务进展是否有真实来源？</td>
+<td>通过。删除对额外摘要模型、原生 description 必然存在及 Shell 业务意图推断的依赖；未知降级。</td>
+</tr>
+<tr class="odd">
+<td>是否会破坏三 Runtime、正文或历史？</td>
+<td>通过（设计）。身份、phase、terminal、已有回放与共享组件边界明确；以矩阵关闭实测。</td>
+</tr>
+<tr class="even">
+<td>是否能增量更新 mutable projection？</td>
+<td>通过（设计）。明确 dirty key 通知或等价增量方案，不能按数组长度判断。</td>
+</tr>
+<tr class="odd">
+<td>聚合是否丢失失败、并发或可追溯性？</td>
+<td>通过（设计）。仅稳定连续成功的读取/搜索，成员保留，异常独立，活跃/并发不误合并。</td>
+</tr>
+<tr class="even">
+<td>是否绑定具体 worktree 或预设目录？</td>
+<td>通过。现有文件仅供定位，新文件组织由实施者决定；路径变量均来自当前环境。</td>
+</tr>
+<tr class="odd">
+<td>是否有明确验收与回退？</td>
+<td>通过。已有测试入口、增量矩阵、性能阈值和证据要求明确；回退不涉及数据迁移。</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审查结论：允许进入开发。</strong> 无需新后端设计、用户额外审批或先完成 Evaluation。尚未验证的是候选 UI、真实 Runtime/Provider、性能和最新 worktree 的实际差异。它们属于实施验收，不是已完成事实。</p>
+<p>本方案保留的设计选择：默认最近 3 项、运行态不重组、仅聚合连续成功读取/搜索、首版不做 Shell 业务语义解析、默认不新增事件字段。若实施发现现有公开数据不够，先用通用标题降级；若确实需要扩大采集或改 Runtime 语义，单独提出证据及最小变更，不在本次无条件扩 scope。</p>
+<p>最终完成定义：§07、§08 关键项通过，三 Runtime 分别有明确结果，实际 UI 证据与性能对照可复查，Observer 与非 Chat 调用方无回归。工程状态必须分别注明已实现、已验证、已发布；本方案自身通过不代表后三者已经完成。</p>
+
+</main>
+<script data-to-pages-report-script="copy-code-v1">/* Optional enhancement; the code itself is already static and readable. */
+(()=>{"use strict";
+for(const pre of document.querySelectorAll(".report pre")){
+ const code=pre.querySelector(":scope > code");if(!code)continue;
+ let figure=pre.closest(".code-block");
+ if(!figure){figure=document.createElement("figure");figure.className="code-block";pre.before(figure);figure.append(pre);}
+ let header=figure.querySelector(".code-header");
+ if(!header){header=document.createElement("figcaption");header.className="code-header";
+  const label=document.createElement("span");label.textContent=(code.className.match(/(?:^|\s)language-([^\s]+)/)||[])[1]||"code";header.append(label);figure.prepend(header);}
+ let button=header.querySelector(".code-copy");
+ if(!button){button=document.createElement("button");button.type="button";button.className="code-copy";button.textContent="复制";header.append(button);}
+ let status=header.querySelector(".code-copy-status");
+ if(!status){status=document.createElement("span");status.className="code-copy-status";status.setAttribute("role","status");header.append(status);}
+ button.hidden=false;
+ button.addEventListener("click",async()=>{
+  const value=code.textContent;try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(value);status.textContent="已复制";}
+  catch{const range=document.createRange();range.selectNodeContents(code);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);status.textContent="已选中，请复制";}
+ });
+}
+})();
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
