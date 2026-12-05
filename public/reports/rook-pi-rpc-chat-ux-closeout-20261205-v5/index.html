@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Pi RPC 最终稳定性修复与生产切换方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<header><p class="eyebrow">ROOK · 技术方案 · 2026-12-05（北京时间）</p><h1>Rook Pi RPC 最终稳定性修复与生产切换方案</h1><p>联合验收收尾 V5 · 最终三轮审核 · 方案级通过，工程验收待完成</p><p><strong>最终决定：</strong>仅推进两个目标：关闭滚动窗口冷恢复的 <code>execution_cleanup_failed</code>，完成生产版本安全切换及剩余验收。保留原生 Runtime 选型、现有恢复与重建、原生 Skill、Chat 呈现、Queue 及性能收益，不重新开展架构设计或 UX 泛化优化。</p><p>本版是联合验收 V4 的收尾修订，不是新的 Runtime 架构版本。继续遵守 C1–C5、U1–U8、F1–F9、M1–M10 和此前 Runtime V5 的成功率、原生语义及无本地持久化约束。已通过的同版本有效证据直接复用；只重验相关改动、缺失证据及最终发布版本。</p></header>
+<nav class="report-toc"><a href="#baseline">事实基线</a> · <a href="#diagnose">根因定位</a> · <a href="#contract">修复契约</a> · <a href="#test">故障验收</a> · <a href="#release">生产切换</a> · <a href="#tasks">实施与结项</a> · <a href="#review">最终审核</a></nav>
+<section id="baseline"><h2>01 / 事实基线与剩余范围</h2><p>依据北京时间 2026-12-05 21:35 更新的《Pi RPC V4 测试评估报告 V2》，受测预发候选两个 Pod 就绪，隔离 MySQL 全量检查 930 通过、33 跳过、0 失败。本次仅复核报告正文，未独立运行测试、读取原始故障日志或复核嵌入截图，不能把报告未证明的事实标为通过。</p>
+<table><thead><tr><th>事项</th><th>最新证据</th><th>本轮处理</th></tr></thead><tbody><tr><td>Chat UX / Queue</td><td>预发报告：当前活动不含历史完成工具，展开贴底、主动上滚保留位置，刷新接回同一 Run、Stop 保留工具回执，Queue 附件接续及 ACK 去重通过。</td><td>结束 U2/U7 专项；仅受影响呈现回归。</td></tr><tr><td>业务与权限</td><td>自动化立即执行/定时投递、Bot 回写/撤权预发通过；同一用户真实 SSO 轮换后 native ID 不变。隔离三轮身份与 Provider 轮换保留常驻 Worker，六次模型请求使用当时凭据。</td><td>真实双账号缺第二授权账号；真实同 Worker 凭据轮换未证实；独立智能体入口沿用有效历史证据，否则补最小 smoke。</td></tr><tr><td>恢复</td><td>隔离演练中正常 checkpoint、分片损坏、native ID 不匹配及明确拒绝 resume 后 handoff 通过。此前 F4 已验证 checkpoint-only 失败保留成功 Run 与自动化投递。</td><td>专项修复首次预发冷恢复故障，保留既有恢复契约。</td></tr><tr><td>发布兼容</td><td>实际构建包/隔离 MySQL 的 Legacy 混跑、两个回滚版本读取与 Dispatcher 接手演练通过；旧版本仍能复现 ACK 丢失重复通知。预发 RDS 六项检查通过。</td><td>最终候选相关兼容路径复验；不将隔离兼容当生产收敛。</td></tr><tr><td>性能</td><td>同预发入口每版本五次：Admission 0.767→0.731 s、Run 14.528→14.148 s、TTFA 4.110→4.070 s，样本均成功；本地富回答 P95 94.661→95.166 ms，低于 100 ms。</td><td>关闭独立优化；仅最终候选及相关改动的性能回归，不推导生产总体成功率。</td></tr></tbody></table>
+<p>明确未关闭的故障：滚动窗口第一次冷恢复，事件中恢复出旧附件标记，工具调用数为 0；最后事件至终态间隔 5.285 秒，最终 <code>execution_cleanup_failed</code>，Run 响应字段为空。后续至少八次恢复成功并保留 native ID，未确定首次触发条件。隔离 MySQL 的三个租约恢复用例曾超时，随后一个定向用例 42.1 秒通过。两类异常是否同源尚未知，5.285 秒不能直接归因为某个 Cleanup 超时。</p></section>
+<section id="diagnose"><h2>02 / T1：专项定位与最小修复</h2><p>先定位实际候选构建、故障 Run、执行实例、真实代码及错误码传播路径。枚举所有能够生成或映射 <code>execution_cleanup_failed</code> 的代码分支，确认具体触发条件、原始异常、所有权和终态优先级；核对实际项目 AGENTS.md 与既有状态机。不要先猜超时，不通过延长等待、吞掉错误或批量重跑掩盖问题。</p>
+<table><thead><tr><th>阶段</th><th>必须回答的问题</th><th>证据</th></tr></thead><tbody><tr><td>恢复 / 初始化</td><td>是否从正确 checkpoint 恢复；native ID、上下文版本及附件是否属于本轮。</td><td>现有恢复记录、native binding、实际文件来源及原生事件。</td></tr><tr><td>原生执行</td><td>是否已生成完整有效最终消息；settlement、abort、error、retry 的实际事实。</td><td>最后有效消息、原生终态、已确认工具/插话回执。流式附件标记不等于完整成功。</td></tr><tr><td>结果保存</td><td>是否存在有效结果被 cleanup 异常覆盖；正文和终态是否实际提交。</td><td>Run、消息、事务确认、checkpoint 和 recovery 记录。</td></tr><tr><td>清理 / 退役</td><td>具体哪个操作失败：等待退出、IPC、回调收尾、进程组或资源释放等，按真实代码确认。</td><td>开始、结束、耗时、原始异常、退出状态、尚未关闭的执行归属；比较实际配置计时边界。</td></tr><tr><td>租约 / 发布竞争</td><td>恢复或清理中是否收到 drain、Stop、lease 丢失、退役事件；旧 Worker 是否仍能发起工具。</td><td>租约与实例版本、Run ownership、supervisor 生命周期及迟到回写证据。</td></tr><tr><td>三个本地超时</td><td>阻塞点是执行、进程退出、数据库锁/连接还是测试夹具；是否与首次故障同源。</td><td>分别定向运行原用例并保留失败阶段，不以单项成功证明根因已解。</td></tr></tbody></table>
+<p>优先从已有真实日志、RunEvent、租约记录及测试产物还原时间线；证据不足时仅针对缺失点补最小结构化异常诊断。复现同样的滚动恢复条件（原实例失效、新实例无本地文件、旧附件可读、正常模型执行、资源退出），在实际关键阶段确定性注入失败与竞态。若只能证明某个候选缺陷而不能解释首次故障，分别记录已修复缺陷和仍未知的原故障。</p></section>
+<section id="contract"><h2>03 / 核心契约：执行结果与 Worker 生命周期分别判定</h2><p><strong>修复方向：</strong>辅助清理失败不能自动覆盖已确认且可靠保存的成功业务结果；进程或执行权未收回、外部结果未知、结果提交未确认则不是单纯辅助清理。依据真实代码与反例实施，不能把所有 cleanup 错误改成成功。</p>
+<svg class="engineering" viewBox="0 0 680 294" role="img" aria-label="执行结果和 Worker 生命周期分别判定，通过现有租约终态仲裁后继续同一会话"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="currentColor"/></marker></defs><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="180" y="10" width="320" height="42" rx="8"/><path d="M340 52V72H170V91 M340 72H510V91" marker-end="url(#arrow)"/><rect x="10" y="91" width="320" height="68" rx="8"/><rect x="350" y="91" width="320" height="68" rx="8"/><path d="M170 159V180H340V196 M510 159V180H340" marker-end="url(#arrow)"/><rect x="105" y="196" width="470" height="42" rx="8"/><path d="M340 238V252" marker-end="url(#arrow)"/><rect x="105" y="252" width="470" height="34" rx="8" stroke="#0d9488"/></g><g fill="currentColor" font-size="14" text-anchor="middle"><text x="340" y="36" font-weight="600">原生完成、取消或异常</text><text x="170" y="113" font-weight="600">Run 结果与持久化事实</text><text x="170" y="135" font-size="12">完整答复 / 必需回执 / 提交确认</text><text x="510" y="113" font-weight="600">Worker 生命周期</text><text x="510" y="135" font-size="12">正常可复用 / 异常隔离并退役</text><text x="340" y="222" font-weight="600">既有终态仲裁 + 执行权及资源回收约束</text><text x="340" y="274" font-weight="600">同一逻辑 Session 下一轮 resume / handoff</text></g></svg>
+<p>图示为责任划分，不表示两分支可以无条件并行提交或提前释放 lease。继续使用现有 Run、Supervisor、终态事务、lease/claim fence、checkpoint 和 handoff；核对真实提交及资源收尾顺序后做最小改造。</p>
+<table><thead><tr><th>实际事实</th><th>Run 结算</th><th>Worker / 下一轮</th></tr></thead><tbody><tr><td>原生成功，完整有效结果与必要回执已可靠保存，仅辅助清理失败，既有终态裁决允许成功</td><td>保持成功，记录清理异常，不丢正文、不触发业务重跑。</td><td>立即停止该 resident 复用，按现有监督机制退役；下一轮使用覆盖已确认历史的 checkpoint 或 handoff。</td></tr><tr><td>原生成功且有完整结果，尚未可靠提交</td><td>仅在仍有执行权、满足原终态及必要回执条件时，通过既有受保护路径保存同一结果；提交不明先回读。不能仅凭内存正文判成功。</td><td>按真实清理与上下文状态处理；不可证明完整 context 时保留恢复记录。</td></tr><tr><td>原生失败、未结算、仅阶段性正文或必要操作未知</td><td>沿用实际 failed / interrupted / stopped 契约，保留可确认内容；不 catch-all 成功。</td><td>退役异常 Worker，未知副作用沿用待核对，不盲重放。</td></tr><tr><td>Stop 与完成/清理竞争</td><td>沿用现有事务优先级、唯一终态；已完成工具和公开文本不被迟到事件覆盖。</td><td>停止新输入派发；未消费 Queue 按现有契约处理。</td></tr><tr><td>lease 丢失、旧实例迟到、提交 ACK 不明</td><td>旧 owner 不得补写权威结果；由现有所有权和提交确认机制收敛。</td><td>旧 Worker 失去执行权并退役；接管者不能从旧进程退出推定外部操作未发生。</td></tr><tr><td>清理失败涉及执行仍可能继续</td><td>不是纯辅助故障。按现有归属、未结清工具与取消/中断语义处理。</td><td>用现有 fence 与监督机制撤销旧执行入口、阻止新操作、回收或隔离；不得继续复用或在风险未收敛时派发可能重复的操作。</td></tr></tbody></table>
+<h3>状态机不变式</h3><ol><li>原生结果、持久化结果、可恢复性与 Worker 可复用性分开取证；可靠结果及原有终态优先级共同决定成功。</li><li>在有效 lease/claim 保护下执行既有终态仲裁；终态只提交一次。提交 ACK 丢失先确认原记录，不重新执行模型或工具。</li><li>异常 resident 不再接受下一 Run。现有 Supervisor 退役、撤销旧工具入口及写回权，迟到回调不能作用于新 Run；不能为保护成功结果绕过未结清副作用或执行权约束。</li><li>已成功答复但旧 checkpoint 缺该轮时，复用已建设的恢复标记及 handoff，保留旧可寻址副本，不将可读旧 checkpoint 当完整历史。</li><li>清理等待有明确所有者、等待事件、异常出口与既有收敛路径；不遗留无主 running。复用原有监督与超时，不为所有 Session 新增限制。</li></ol>
+<p>仅修改真实根因所在的最小路径。当前未直接读取最新 Rook 源码，具体 adapter、Worker/Supervisor 与结算函数以实际定位为准。若影响共用终态逻辑，Claude Code、Codex 仅做对应回归，不更换执行方式。</p></section>
+<section id="test"><h2>04 / T2：诊断与定向故障验收</h2>
+<p>优先复用现有 Observer 与异常日志。最新 Observer 报告仅证明本机诊断输入和轨迹优化，尚未部署验收；本专项不依赖其上线。只在实际缺失的异常路径补充 Run、Worker 代次、native Session、lease/claim、失败阶段、原始错误、单调耗时、最后原生结果及必要回执、持久化/清理结果。已有记录足够时不新增；不增加正常路径的模型请求、每轮握手、数据库往返、全量 Trace 或凭据采集。</p>
+<table><thead><tr><th>场景</th><th>操作</th><th>通过判据</th></tr></thead><tbody><tr><td>R1 · 原始冷恢复反例</td><td>复现滚动窗口、旧附件、无本地文件、新实例恢复、零工具回答；保留最后事件至终态轨迹。</td><td>定位真实失败阶段及触发条件；修复后正文完整，保持应有 native ID，不可恢复时沿用 handoff。</td></tr><tr><td>R2 · 成功后辅助 cleanup 失败</td><td>在真实对应边界注入失败，覆盖结果已提交和仍有权保存同一有效结果。</td><td>可靠成功不翻转；正文唯一、错误可查、异常 resident 不复用、无第二次模型/工具执行。</td></tr><tr><td>R3 · 未完成或不确定结果</td><td>原生未结算、事务回滚、提交 ACK 丢失、必要工具结果未知。</td><td>不假成功；按既有终态/恢复或提交确认收敛，保留已确认文本，不盲重放。</td></tr><tr><td>R4 · Worker 回收异常</td><td>注入退出、IPC、清理失败中的实际相关分支。</td><td>故障 resident 退役，旧执行入口和写回失效；下一轮同逻辑 Session 可用。</td></tr><tr><td>R5 · Stop × Cleanup / Completion</td><td>在结算及清理阶段触发 Stop，包含未消费 Queue 与迟到事件。</td><td>唯一终态，已完成工具和正文保留，Queue 不丢不重复。</td></tr><tr><td>R6 · Lease 丢失 × Cleanup / 提交</td><td>故障窗口丢失租约，由其他实例接管，并引入迟到/重复回执。</td><td>旧 owner 不能写回或开始新操作；结果及交付按事实收敛，已确认业务不重复。</td></tr><tr><td>R7 · 滚动版本与附件恢复</td><td>实际旧镜像、候选、回滚镜像按兼容条件隔离演练；最终预发真实滚动接管。</td><td>附件、历史与 Queue 一致，冷恢复成功，未知操作不被旧路径重跑。</td></tr><tr><td>R8 · 三个本地租约超时用例</td><td>分别定位真实阻塞，复用原测试，必要时补对应竞态用例。</td><td>说明各阻塞原因及影响，相关用例通过；独立问题单列，不以一次复测成功冒充关闭。</td></tr></tbody></table>
+<p>优先已有项目夹具、真实 Pi、隔离 MySQL 与定向浏览器复测。先完成本地反例及修复，再用同一最终候选在 Multica 回测真实恢复、Stop 与下一轮。共享状态变化时回归 F4 checkpoint-only、F3 resume 拒绝、F6 未知工具及 F7 交付等实际受影响路径。真实浏览器截图和操作结果证明答复、恢复提示及连续阅读未退化，不重新跑无关全矩阵。</p><p><strong>关闭标准：</strong>原故障有证据支持的根因、相应最小修复及区分修复前后的故障回归。若客观无法重建原始日志，明确原故障仍未解释、已证明风险覆盖与剩余影响；不以 CI 绿灯、八次成功或错误文案代替关闭。该未知仍是最终验收缺口。测试或基础设施原因亦需可审查证据。</p></section>
+<section id="release"><h2>05 / T3：生产切换及真实验收</h2><p>与专项定位并行准备发布。预发与生产共用 MySQL，旧 Dispatcher 已在隔离实验复现重复通知。此前 Legacy 兼容、回滚和 RDS 通过的证据不等于生产所有旧实例退出。生产切换保持 Legacy Queue；Rows 切换归 Queue 独立方案。</p>
+<table><thead><tr><th>阶段</th><th>行动</th><th>完成条件</th></tr></thead><tbody><tr><td>P1 · 真实身份</td><td>两个合法授权账号验证 Session、Run、事件、附件、Stop、真实工具权限交叉拒绝；保留 Bot 撤权证据。</td><td>缺第二账号按此前约定标 TODO，其他工作继续；不得伪造真实隔离通过或宣告全部结项。</td></tr><tr><td>P2 · 凭据连续性</td><td>真实预发核对常驻 Worker 的 SSO/Provider 轮换，记录非敏感配置 revision、进程代次与实际身份。</td><td>真实请求使用当前有效凭据；不支持热更新则沿用退役/恢复。区分同 native ID 与同进程；不强求复用而影响 Chat。</td></tr><tr><td>P3 · 候选与回退</td><td>固定最终镜像及共享库兼容条件，复用实际旧镜像及回滚演练，对相关修改做必要回归；核对已有 RDS 检查仍适用，变化时按现有流程补查。</td><td>明确旧领取、恢复、Dispatcher、Queue、checkpoint 和待核对记录的边界，回退镜像可安全读取新状态。</td></tr><tr><td>P4 · Multica 最终验收</td><td>部署最终候选，小流量定向验证真实冷恢复、Stop、续聊与核心业务。</td><td>冷恢复故障关闭，相关 UX 无退化，同版本证据可审查。</td></tr><tr><td>P5 · Rook 生产滚动升级</td><td>现有发布、drain 及监督机制处理全部相关执行实例；不兼容旧恢复/派发路径先退出。</td><td>旧 Worker 与 Dispatcher 不再领取、恢复、派发或写回；滚动期间已完成操作不重跑。若协调不足，先最小修复真实兼容缺口。</td></tr><tr><td>P6 · 版本收敛</td><td>核对 Rook、Multica 实际工作负载、镜像、心跳、draining 与执行记录。</td><td>全部相关实例兼容，旧入口退出；不只看预发 Pod 健康或旧心跳标记。</td></tr><tr><td>P7 · 核心回测</td><td>真实 Chat、智能体、Bot、手动/到点自动化、冷恢复及通知交付；复用有效历史证据并补真正缺失项。</td><td>正确身份、实际 Pi RPC、工具与交付次数、续接和相关 UX 符合原契约；待核对通知可发现及处置，不盲重发未知送达。</td></tr></tbody></table>
+<p>回滚采用已证明兼容当前持久化状态的镜像和既有开关顺序；先阻止不安全的旧领取/发送。隔离中候选写入后回滚未重复发送，不代表任意旧版本或竞态安全。不同时启用 Rows 与 Runtime 切换，不默认停止全部 Chat。真实外部操作使用只读或受控样本。</p></section>
+<section id="tasks"><h2>06 / 实施顺序与最终结项清单</h2>
+<table><thead><tr><th>任务</th><th>交付及依赖</th></tr></thead><tbody><tr><td>T1 · 根因与最小修复</td><td>实际代码落点、触发条件、反例、状态契约及最小修复。</td></tr><tr><td>T2 · 诊断与验证</td><td>复用现有 Observer/日志；完成 R1–R8 中相关场景、真实 Pi/隔离 MySQL、必要 UI 及其他 Runtime 回归。T1/T2 连续推进。</td></tr><tr><td>T3 · 发布准备与切换</td><td>P1–P3 与 T1/T2 可独立并行；P4–P7 在最终候选及必要正确性条件满足后推进，不等待无关优化。</td></tr></tbody></table>
+<p>本次明确结束 Pi RPC 选型、原生 Skill 改造、U2/U7、插话/Queue/Stop/刷新专项、独立 TTFA 与富回答性能优化。仅受影响场景回归；长期 Chat UX、Observer、Queue Rows 独立持续推进。</p>
+<ol><li>首次 execution_cleanup_failed 根因及实际触发条件明确，有相应修复与可审查反例。</li><li>有效结果、Worker 退役、租约、Stop、未知副作用与冷恢复实际状态机回归通过，无无主 running，无新增正常 Session 限制。</li><li>最终候选真实滚动恢复与用户体验回测通过，已完成业务和通知不因清理或回执缺失重复执行。</li><li>真实双账号及凭据轮换等剩余验收完成；缺合法资源则保持 TODO，明确发布范围和未关闭结项项。</li><li>生产发布、旧 Dispatcher/Worker 退出及全部相关实例版本收敛有真实证据，安全回退可行。</li><li>最终核心业务与相关性能/成功率回归通过，沿用既有口径和可比较窗口，主动 Stop 单列；不改变成功定义，不将小样本当总体成功率证明。</li></ol>
+<p>交付实际修改、根因与反例、故障注入和状态机结果、真实预发及生产发布记录、必要浏览器证据、性能回归与结项评估，而非又一份计划。既有项目规则决定合入部署权限，不引入新审批流程。</p></section>
+<section id="review"><h2>07 / 最终三轮审核</h2>
+<table><thead><tr><th>审核角度</th><th>发现与最终收敛</th></tr></thead><tbody><tr><td>第一轮 · 事实与范围</td><td>附件标记、零工具、5.285 秒间隔和空响应不能证明原生成功或超时根因。首次故障未关闭；八次成功、930 项 CI 或同 native ID 不等同根因、真实凭据轮换或总体成功率证明。</td></tr><tr><td>第二轮 · 状态机与修复</td><td>防止把所有 cleanup 错误改成功、提前释放 lease、未回收 Worker 复用、提交不明重复运行。明确原生终态、权威提交、执行权撤销及异常退役；复用 stale checkpoint 恢复与去重，不新增全局状态机。</td></tr><tr><td>第三轮 · 发布与验证</td><td>预发与隔离不能证明生产收敛；旧 Dispatcher 有已知重放风险。实际新旧及回退兼容、最终候选、身份和真实运行取证。Rows 独立；诊断不依赖未上线 Observer；不扩大已通过 UX 和性能专项。</td></tr></tbody></table>
+<p><strong>方案级最终审核通过，可以直接实施。</strong>本轮是对测试报告、V4、既有恢复及 Observer 报告的三角度交叉复核，不是独立 Agent 审核或最新业务源码、运行测试验收。设计决定为执行结果与 Worker 可复用性分别判定，异常 resident 退出但不误伤可靠成功结果，使用现有发布协调且保持 Legacy。尚未确定 cleanup 根因、未取得第二授权账号、真实常驻凭据轮换及生产版本收敛仍未完成。</p><h3>依据与继承</h3><ul><li><a href="https://pages.lemonyhn.top/reports/pi-rpc-v4-test-assessment-v2/">Pi RPC V4 测试评估报告 V2</a>：最新实测、冷恢复故障、性能与遗留项。</li><li><a href="https://pages.lemonyhn.top/reports/rook-pi-rpc-chat-ux-closeout-20261205-v4/">联合验收方案 V4</a>：既有 C/U/F 与发布边界。</li><li><a href="https://pages.lemonyhn.top/reports/pi-rpc-recovery-development-20261205/">Pi RPC 恢复与 Chat 开发验证</a>：F4、恢复、通知待核对。</li><li><a href="https://pages.lemonyhn.top/reports/rook-native-runtime-integration-20261204-v5/">原生 Runtime V5</a>：M1–M10、成功与持久化降级。</li><li><a href="https://pages.lemonyhn.top/reports/rook-observer-trace-development-20261205/">Observer 一期开发报告</a>：诊断能力及未部署边界。</li><li><a href="https://pages.lemonyhn.top/reports/chat-queue-merge-assessment-final-20261205/">Chat Queue 最终合入评估</a>：Legacy/Rows 兼容和回退。</li></ul></section>
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end -->
+</body>
+</html>
