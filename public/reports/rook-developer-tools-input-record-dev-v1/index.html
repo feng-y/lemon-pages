@@ -536,7 +536,21 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li><code>web/developer-tools/</code> 增加「系统」「请求配置」两类行，用户行检查器增加「实际输入」页签，系统行有「正文」页签，请求配置有「工具」和「请求参数」页签。搜索覆盖系统提示词和分段正文。</li>
 <li><code>CONTEXT.md</code> 新增词条「输入记录」，<code>README.md</code> 更新功能状态，<code>DESIGN.md</code> 数据表补一行。</li>
 </ul>
-<h2 id="section-10">验证结果</h2>
+<h3 id="section-10">界面</h3>
+<p>以下截图来自本地 harness，数据是合成的示例数据，不是线上 Session。</p>
+<p><img src="shots/trace-overview.jpg" alt="轨迹页的系统行、请求配置行和 Turn 中途的变更行。第 2 轮的系统提示词标「与上一轮相同」。变更行出现在两次工具调用之间：「新增 edit · 移除 bash」。" /></p>
+<p>轨迹页的系统行、请求配置行和 Turn 中途的变更行。第 2 轮的系统提示词标「与上一轮相同」。变更行出现在两次工具调用之间：「新增 edit · 移除 bash」。</p>
+<p><img src="shots/user-input.jpg" alt="用户行的「实际输入」页签。用户消息按来源分段显示，这一段是项目上下文和用户消息。" /></p>
+<p>用户行的「实际输入」页签。用户消息按来源分段显示，这一段是项目上下文和用户消息。</p>
+<p><img src="shots/system-body.jpg" alt="系统行的「正文」页签，显示 Runtime 渲染后的完整系统提示词。" /></p>
+<p>系统行的「正文」页签，显示 Runtime 渲染后的完整系统提示词。</p>
+<p><img src="shots/request-tools.jpg" alt="请求配置行的「工具」页签，列出本轮可用工具。" /></p>
+<p>请求配置行的「工具」页签，列出本轮可用工具。</p>
+<p><img src="shots/request-params.jpg" alt="请求配置行的「请求参数」页签，显示除模型、工具和消息历史外的其余请求参数。" /></p>
+<p>请求配置行的「请求参数」页签，显示除模型、工具和消息历史外的其余请求参数。</p>
+<p><img src="shots/mobile.jpg" alt="390px 宽度下的窄屏显示，无横向滚动。" /></p>
+<p>390px 宽度下的窄屏显示，无横向滚动。</p>
+<h2 id="section-11">验证结果</h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -573,7 +587,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tr>
 <tr>
 <td>界面核对</td>
-<td>本地 harness 加 Playwright：三类新行、三个页签、变更行位置、搜索、390px 无横向滚动</td>
+<td>本地 harness 加 Playwright：三类新行、三个页签、变更行位置、搜索、390px 无横向滚动，截图见上节</td>
 <td>通过</td>
 </tr>
 <tr>
@@ -586,7 +600,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </div>
 <p>真实 Pi 的核对结果：记录的系统提示词与 provider 收到的 <code>system</code> 逐字符一致（3,855 字符，provider 侧 3,972 字符，差额来自 Pi 的 provider 适配），<code>model</code>、<code>tools</code> 和其余请求参数逐项一致，<code>inputs</code> IPC 帧到达父进程。6 个工具的 <code>initial</code> 请求头为 3,674 字符。</p>
 <p>证据限制：界面核对用的是本地 harness 的合成数据，不是线上 Session。改动未部署，线上端到端效果未验证。</p>
-<h2 id="section-11">遗留事项</h2>
+<h2 id="section-12">遗留事项</h2>
 <ul>
 <li>Claude Code 和 Codex 没有真实 Run 的证据。两者只记录 Rook 追加的系统提示词和用户消息分段，代码路径成立，但没跑过真机。</li>
 <li>改动未部署。部署后需用真实 Session 回测：记录是否落库、接口是否只返回 owner 的数据、界面是否按来源显示分段。</li>
