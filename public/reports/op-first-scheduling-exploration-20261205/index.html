@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OP-FIRST 调度策略探索与验证</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="op-first-调度策略探索与验证">OP-FIRST 调度策略探索与验证</h1>
+<p>最终审核版 · 2026-12-05 · 实验任务书（非生产实施 SPEC）</p>
+<h2 id="1-决策与目标">1. 决策与目标</h2>
+<p><strong>审核结论：允许进入探索和验证阶段，不批准任何候选策略直接进入生产。</strong></p>
+<p>目标是在不改变特征输出语义的前提下，探索最有效的 OP-FIRST
+调度策略，使五个目标模型前台特征执行 P99 尽可能达到 40ms 以内，P97
+争取达到 35ms 以内，同时控制 CPU cost/request 和实例吞吐损失。40ms
+是原始目标，不是已证明可达的门槛。</p>
+<p>本任务职责：通用侧提供可证伪的机制和候选策略；执行 Agent
+核实仓库、采集真实数据、完成可复现对照实验并作出保留/淘汰判断。探索性改动隔离于生产实现。只在实验结束后给出推荐生产改动，不提前建设调度框架。</p>
+<h3 id="已知证据与边界">已知证据与边界</h3>
+<p>依据原始调度分析报告（2026-12-05），而非本轮重新测量：</p>
+<ul>
+<li>当前加载期使用平均串行成本 W(H)，按 ceil(W/deadline) clamp 到
+1–8，生成不可变 H 桶计划；实际执行 worker 数可能小于请求值。运行期按 H
+选计划，执行串行前缀、bottom-level ready queue
+和共享取任务机制。必须以当前代码核实这些事实。</li>
+<li>165–228 桶内五图成本约 29.88–32.58ms，30ms deadline 使 worker 数跨
+1/2 档，15ms 跨 2/3
+档。固定粗桶与整数阈值可能造成分配偏差，但不是已经证明的根因。</li>
+<li>更新统计后原报告将 deadline 从 30ms 降到 15ms，五图 P99 从
+52.6–87.4ms 区间下降到 45.6–53.4ms
+区间。单实例、不同时间窗口，未控制流量及 CPU 竞争，不能归因全部收益于
+worker 数。</li>
+<li>原有 2388 个 replay case
+不包含五个目标模型。它们可用于兼容性验证，不可用于证明目标模型效果。</li>
+<li>原报告延迟表标题写 μs 而正文写 ms；Agent 先核实 metric
+单位和聚合口径。不同指标的分位数不能直接相减归因。</li>
+</ul>
+<p>目标模型及历史单机 P99（按正文 ms 口径，仅供定位）：</p>
+<table>
+<thead>
+<tr>
+<th>目标图</th>
+<th style="text-align: right;">30ms + 新统计</th>
+<th style="text-align: right;">15ms + 新统计</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M1</td>
+<td style="text-align: right;">59.9</td>
+<td style="text-align: right;">45.8</td>
+</tr>
+<tr>
+<td>M2</td>
+<td style="text-align: right;">52.6</td>
+<td style="text-align: right;">47.6</td>
+</tr>
+<tr>
+<td>M3</td>
+<td style="text-align: right;">87.4</td>
+<td style="text-align: right;">45.6</td>
+</tr>
+<tr>
+<td>M4</td>
+<td style="text-align: right;">79.8</td>
+<td style="text-align: right;">53.4</td>
+</tr>
+<tr>
+<td>M5</td>
+<td style="text-align: right;">84.9</td>
+<td style="text-align: right;">53.3</td>
+</tr>
+</tbody>
+</table>
+<p>以上数字不是新策略的对照实验。不要使用它们作为归因证据。</p>
+<h2 id="2-审核后保留的候选与执行顺序">2. 审核后保留的候选与执行顺序</h2>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>内容</th>
+<th>进入条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>E0</td>
+<td>Worker Sweep，建立实测上限</td>
+<td>必做</td>
+</tr>
+<tr>
+<td>S1</td>
+<td>Exact H / 决策边界</td>
+<td>有显著 H 量化偏差或多配/少配</td>
+</tr>
+<tr>
+<td>S2</td>
+<td>DAG-aware Plan Selection</td>
+<td>worker 分配仍有收益且 W-only 无法解释</td>
+</tr>
+<tr>
+<td>S3</td>
+<td>Task Granularity / Critical Path</td>
+<td>实际并行度不足，存在合法切分机会</td>
+</tr>
+<tr>
+<td>S4</td>
+<td>Conditional Cost Model</td>
+<td>成本预测残差影响决策</td>
+</tr>
+<tr>
+<td>S5</td>
+<td>Load-aware Plan Selection</td>
+<td>最优静态计划随负载实质变化</td>
+</tr>
+</tbody>
+</table>
+<p>E0 是参照实验，不是生产策略。S1–S5
+独立竞争，允许全部或部分淘汰。先执行低成本的 E0 和 S1 诊断，再基于 E0 的
+trace / 数据按需选择后续策略；不要同时更改多个变量。原方案的 5%
+margin、细桶、单调化作为廉价对照候选，而非已批准的默认值。</p>
+<h2 id="3-e0建立实测并行收益基线">3. E0：建立实测并行收益基线</h2>
+<h3 id="31-代码与数据入口">3.1 代码与数据入口</h3>
+<p>Agent 首先读取项目 AGENTS.md、相关契约及实际 checkout。核实
+optimizer、plan、runner 的 ownership、worker
+的准确语义（是否含请求线程、requested/effective/active 的区别）、低 H
+串行回落、依赖与任务切分限制。以代码事实覆盖报告中的历史描述。</p>
+<p>固定 commit、模型版本、bootstrap generation、构建参数、CPU
+quota/cpuset、NUMA、运行环境。先为 replay/benchmark 提供直接指定 1–8 个
+worker 的实验入口，确保每个 worker
+数重新生成合法的完整计划，而不是只覆盖 worker_count
+字段。仅改实验入口；不要把 debug flag 暴露成生产策略。</p>
+<p>采集五个目标模型的真实输入及对应输出基线。保留自然流量分布（用于整体
+P97/P99）与单独的尾延迟/H 边界诊断样本。尾部过采样不能直接合并计算总体
+P99；若使用抽样权重，记录权重和计算方法。保留可重放的请求
+ID/哈希、H、模型、时间段以及采样规则。</p>
+<h3 id="32-分两轮测量">3.2 分两轮测量</h3>
+<table>
+<thead>
+<tr>
+<th>轮次</th>
+<th>实验设计</th>
+<th>输出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>E0a</td>
+<td>单请求或低竞争；五图；覆盖真实高频 H、165–228 临界区及有样本的大
+H；固定同一批输入；P=1–8</td>
+<td>各 H 的延迟、CPU/请求、并行效率、正确性与候选 Pareto 前沿</td>
+</tr>
+<tr>
+<td>E0b</td>
+<td>对 E0a 的非劣候选及现有策略，在固定正常和峰值 offered QPS
+下重放原始到达分布与模型混合</td>
+<td>实例级尾延迟、吞吐、CPU、排队、超时及其他模型影响</td>
+</tr>
+</tbody>
+</table>
+<p>初始 H 诊断锚点：64、128、196、228、384、512、768、1024
+附近；根据实际 H 分布收缩或扩展，不要求每个 H
+都有样本或穷举全部组合。H&lt;64
+单独验证现有串行策略。先用现有计划、30ms/15ms deadline、当前 Parallel_V1
+作为对照；新旧 bootstrap 对比不是 E0 的独立变量。</p>
+<p>用配对的同一请求集合、相同 offered load
+和随机化/交错运行顺序降低时间漂移；预热后测量，重复独立运行至少 3
+轮。负载测试优先 open-loop
+或原到达时间回放，记录实际完成量、丢弃和超时，避免 coordinated
+omission。按真实混合流量聚合总体 P99，不能将分桶 P99
+做算术平均。先测量基线噪声，再决定样本量，P99
+样本不足或置信区间过宽时不作强结论。</p>
+<h3 id="33-必须采集的证据">3.3 必须采集的证据</h3>
+<table>
+<thead>
+<tr>
+<th>数据</th>
+<th>定义与用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>延迟</td>
+<td>每请求端到端单调时钟耗时；P50/P97/P99、样本量、超时/失败率</td>
+</tr>
+<tr>
+<td>工作量</td>
+<td>所有任务 active wall-time 总和，和 CPU time 分开</td>
+</tr>
+<tr>
+<td>关键路径</td>
+<td>实际执行图、串行前缀、各节点成本；计算 span 和 longest task</td>
+</tr>
+<tr>
+<td>调度</td>
+<td>requested/effective
+worker、时间加权活跃并行宽度、ready/start/end、queue wait、join</td>
+</tr>
+<tr>
+<td>CPU</td>
+<td>固定负载下进程/cgroup CPU 秒数除以完成请求数；记录 offered/completed
+QPS、失败数、背景负载与 throttle</td>
+</tr>
+<tr>
+<td>环境</td>
+<td>运行队列、CPU
+使用、NUMA/内存与缓存相关指标（只有竞争假设成立才扩展）</td>
+</tr>
+</tbody>
+</table>
+<p>bthread 不是独占 CPU 核；线程 CPU 时间不能不加校验地归给某个
+bthread。多请求成本需在相同
+QPS/流量下统计，必要时使用可验证归因或隔离测量。采样 trace
+默认仅实验环境开启，验证其自身开销；相同插桩条件比较，另做不插桩对照。</p>
+<p>E0 交付：真实 model × H × P
+矩阵；每格记录样本量、P97、P99、CPU/request、有效并行度、是否输出一致。用原始样本构建候选
+Pareto 前沿，不用假设曲线填补缺测格。若所有 1–8 worker 无法达到
+40ms，明确是当前实验范围不可达，不继续盲降 deadline。</p>
+<h2 id="4-候选策略竞争">4. 候选策略竞争</h2>
+<h3 id="s1--exact-h--决策边界">S1 · Exact H / 决策边界</h3>
+<p>假设：固定桶中点低估上沿，造成阈值附近少配，粗尾桶导致多配。</p>
+<p>对照同一 cost model、deadline 和 planner，比较现有粗桶、5%
+margin、细桶、实际 H 决策边界。在线不重新计算 DAG。若 W=A+B<em>H、B&gt;0
+且其他条件不变，则整数 worker 阈值可由 W(H)&gt;k</em>D 推导：切换起点
+floor((k*D-A)/B)+1；实际采用相同整数/舍入口径，另处理 B=0、H
+上限、串行规则、clamp、有效 worker 和分包变化。按真实 H
+生成候选计划，兼容布局才允许合并区间。</p>
+<p>证伪：消除量化偏差后在 E0 矩阵上仍未改善分配/资源效率，或 plan
+膨胀不值得。保留最简单有效方案；不因为 worker
+数更平滑就判定成功。单调化需重新生成合法计划，不强制非单调的实测最优选择。</p>
+<h3 id="s2--dag-aware-plan-selection">S2 · DAG-aware Plan Selection</h3>
+<p>假设：仅总工作量 W/P
+忽略关键路径、并行宽度和实际任务切分，因而预测错过有效 worker。</p>
+<p>在加载期复用现有 planner，枚举 P=1–8。比较：</p>
+<ul>
+<li>W-only：现有 W/P。</li>
+<li>Work–Span：max(W/P, S)，S 为候选执行 DAG
+的最长依赖路径（包含串行前缀）。这是下界，不是实际延迟预测。</li>
+<li>List Scheduling Simulation：按真实依赖、前缀、任务切分、bottom-level
+优先级、可用 worker 模拟 makespan，随后基于训练样本校准开销。</li>
+</ul>
+<p>不同 P 若改变任务 DAG，W 和 S 都应重算；严格区分真实 OP
+DAG、分包后的任务 DAG
+与实际运行轨迹。先核实现有分包模拟输出，复用可用机制，不另造
+runtime。</p>
+<p>使用与校准集独立的时间窗口和请求验证预测，比较候选排序、资源约束下的
+latency regret 与实际选择收益。CPU 成本使用实测估计，不拿 W 当作 CPU
+秒数。证伪：模拟更准但没有改善计划选择、预测误差仍无法解释实际表现，或增加加载成本超过收益。仅保留真正有增量的复杂度。</p>
+<h3 id="s3--task-granularity--critical-path">S3 · Task Granularity /
+Critical Path</h3>
+<p>假设：ready task 数不足、长 path group 或串行前缀限制并行收益，而不是
+worker 数不足。</p>
+<p>先看 E0 真实 trace，区分 ready-but-no-worker、依赖未就绪、worker
+启动/运行竞争。固定 P，对可合法拆分的任务比较当前粒度与约 2x/4x task
+数（仅实验候选）。禁止破坏 item
+range、共享状态、输出顺序或依赖语义；不存在合法切分则直接记录不适用。</p>
+<p>进一步的局部策略只按证据探索：长 group
+拆分；过短任务合并；消除不必要前缀；在保持优先级与依赖语义下尝试直接执行
+ready successor，减少 queue 往返。每次仅改变一个机制。</p>
+<p>证伪：空闲来自不可消除的关键路径、增加任务仅提高队列/同步成本，或负载均衡改善但
+P99/CPU 资源无净收益。</p>
+<h3 id="s4--conditional-cost-model">S4 · Conditional Cost Model</h3>
+<p>假设：按 OP type/side 池化的平均成本不能准确代表固定
+H、不同模型或执行布局的实际成本。</p>
+<p>先离线竞争：当前 W=A+B*H（基线）、分段线性模型、OP+H
+条件成本、在有足够样本时按 graph fingerprint
+或实际布局分层。使用按时间隔离的训练/验证数据，记录样本覆盖、稀疏桶回退及
+unknown OP。报告 MAE/尾部残差、计划决策 regret，而非仅看拟合误差。</p>
+<p>不要把每个 OP 的 P97/mean 同时乘到所有成本上；原报告已提示 H
+混杂与分位数不可加。图级条件总耗时分位可用于校准预测，但不能直接除以
+deadline 决定 worker，也不能把某种 P 的测量当作另一种 P
+的串行成本。只有证明更丰富的统计能改变正确决策，才提出 statistics schema
+v6 和刷新方案。否则继续用 v5。</p>
+<h3 id="s5--load-aware-plan-selection">S5 · Load-aware Plan
+Selection</h3>
+<p>假设：低负载最优 P
+在高负载下不再最优，请求间资源竞争抵消请求内收益。</p>
+<p>先固定候选静态计划，在正常/峰值 offered QPS
+下比较真实混合流量，找出最优 P
+是否稳定变化。只有静态最优在不同负载下产生重复的显著分歧，才探索加载期保留少量候选计划、运行期以廉价且有实际预测能力的负载信号选择。避免在线
+DAG 模拟，控制滞回与刷新频率，验证跨请求公平性、过载行为与稳定性。</p>
+<p>对照：每个负载下的最佳静态策略、一个全负载统一静态策略和自适应策略。证伪：自适应不能优于稳健静态策略、信号滞后导致振荡、吞吐下降或非目标模型受损。不得因单机低负载收益而引入全局
+admission controller。</p>
+<h2 id="5-决策规则与验收">5. 决策规则与验收</h2>
+<p>以下是本次提出的实验判据；先在 E0 测量基线噪声，Agent
+可在看到候选结果之前调整数值并记录原因，不得事后移动门槛。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>判据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正确性</td>
+<td>相同输入与现有输出符合当前 replay
+契约；异常/超时不可增加为获取低延迟</td>
+</tr>
+<tr>
+<td>候选保留</td>
+<td>预注册最小有效收益：重复测量中 P99 改善至少 5%
+且超出基线噪声，或同等延迟下 CPU/request 至少节省
+5%；不满足则淘汰或证据不足</td>
+</tr>
+<tr>
+<td>资源边界</td>
+<td>候选总体 CPU/request 相对同 QPS 的 15ms 基线增幅不超过
+30%，同时核实实例硬资源预算、稳定吞吐和无持续
+throttle；使用更严格的真实预算</td>
+</tr>
+<tr>
+<td>最终目标</td>
+<td>五图自然流量 P99 ≤40ms、P97
+≤35ms；未达标则交付最优实测方案、剩余瓶颈和不可达证据，不宣称通过生产验收</td>
+</tr>
+<tr>
+<td>预测质量</td>
+<td>与可行实测 Pareto 候选比较；同资源预算下延迟 regret 目标
+≤10%，并验证独立时间窗口</td>
+</tr>
+<tr>
+<td>系统影响</td>
+<td>同一 offered load 下对比完成
+QPS、其他模型尾延迟、错误与超时；超过预先记录的基线波动即复查</td>
+</tr>
+<tr>
+<td>运行成本</td>
+<td>记录计划条数、内存、model-load 耗时、请求期 lookup
+开销；不接受无法量化的复杂度提升</td>
+</tr>
+</tbody>
+</table>
+<p>目标选择：满足延迟目标的候选中选择 CPU
+成本最小者；无法满足时，在资源约束内选择 P99
+最低的非劣候选。对于小样本或无法分辨的收益，优先简单现有策略。最优表只代表实测候选和负载范围，不是所有可能调度算法的全局最优。</p>
+<p>候选 Retain / Reject / Inconclusive / Not
+Applicable；每项需要数据及可复现依据。独立有效的候选可以最后组合，组合后必须与最强单独候选及基线对照，不假定收益可加。</p>
+<h2 id="6-执行产物与结束条件">6. 执行产物与结束条件</h2>
+<ol type="1">
+<li>事实记录：checkout
+commit、代码入口、现有契约、指标单位、真实请求覆盖与当前状态。</li>
+<li>可复现实验：运行命令、固定配置、输入索引、plan
+hash、原始指标与结果文件；不用完整原始请求进入发布报告。</li>
+<li>E0 实测矩阵与 Pareto 前沿，解释 worker
+数、依赖、任务粒度与资源竞争。</li>
+<li>候选策略实验记录：假设、控制变量、对照、样本量、观测结果、统计不确定性及判断；未测试策略写明原因。</li>
+<li>最终推荐：明确保留/淘汰哪些策略、收益、适用边界、最小生产改动范围及后续灰度验收方式。若没有候选胜出，明确保留基线及下一步最有价值的未知点。</li>
+<li>清理临时原型；保留可复现必要实验工具及证据，不污染生产默认配置。</li>
+</ol>
+<p>Agent 自主完成能够验证的工作，遇到样本或权限缺失先尝试已有采集与
+replay
+入口，报告实际阻塞。只有确实需要改变范围、资源预算或生产行为时才提交决策。本任务结束于有证据的策略选择，不直接全量部署。</p>
+<h2 id="7-本轮审核范围">7. 本轮审核范围</h2>
+<p>已审查原始报告与候选实验方案；未重新读目标仓库源码、未运行
+replay、未进行线上测试。所有候选机制、5% 最小收益、三轮重复、10% regret
+和 30% 资源门槛属于设计或验收提案，其中 40ms/35ms
+及资源增幅参考原报告；具体数值在实验前固定并结合测量误差调整。没有任何虚构的新测量。原报告的真实流量/单位/worker
+语义及当前实现版本需由执行 Agent 核实。</p>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
