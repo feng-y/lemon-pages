@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rook Observer 一期 · V9 实施与验收规格</title><style> :root{color-scheme:light dark;--ground:#faf8f4;--ink:#1b1c1a;--muted:#62665f;--line:#e5e1d8;--accent:#0f6e75} @media(prefers-color-scheme:dark){:root{--ground:#141614;--ink:#e6e8e4;--muted:#a5aaa4;--line:#2d332e;--accent:#5fc6cc}} *{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.75 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:880px;margin:auto;padding:48px 28px 64px}header{border-bottom:1px solid var(--line);padding-bottom:24px}h1{font-size:clamp(26px,4vw,38px);line-height:1.25;margin:10px 0}h2{font-size:23px;margin:30px 0 12px;line-height:1.35}h3{font-size:17px;margin:20px 0 8px}p{margin:10px 0;overflow-wrap:anywhere}.kicker,.muted{font-size:13px;color:var(--muted)}.lead{font-size:18px;color:var(--accent)}a{color:var(--accent)}table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5;table-layout:auto}th,td{padding:9px 12px;vertical-align:top;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}.table-wrap{overflow-x:auto}section{margin-top:26px}@media(max-width:480px){main{padding:26px 15px 42px}th,td{padding:8px 7px}h2{font-size:20px}}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;padding:12px;border:1px solid var(--line)}code{overflow-wrap:anywhere}ul{padding-left:1.5em}td,th{overflow-wrap:anywhere}table{table-layout:fixed}table td:first-child,table th:first-child{width:23%}a{overflow-wrap:anywhere}h2{scroll-margin-top:20px}
+
+.table-wrap.scroll{max-width:100%;overflow-x:auto}.table-wrap.scroll table{min-width:var(--table-min-width)}.table-wrap.scroll:focus-visible{outline:2px solid var(--accent)}
+</style></head><body><main class="report"><h1>Rook Observer 一期 · V9 实施与验收规格</h1>
+<p>2026-12-05（北京时间） · 技术方案 · V8 的执行版</p>
+<p><strong>最终设计审核：通过（可作为开发 Taskbook 启动）。工程验收：未执行。</strong> 本规格明确目标行为、最小证据、规则、接口、实施任务与上线门槛；接手 Agent 无需重新定义产品。当前未直接访问 Rook main、未运行三 Runtime，文件位置以已合入开发报告为核对锚点，接口新增和 Runtime 能力仍须按 W0 实证确认。未知不能作为完成依据。</p>
+<nav aria-label="章节目录"><p><strong>目录</strong></p><ul><li><a href="#section-1">01 · 目标、范围与完成定义</a></li><li><a href="#section-2">02 · 真实基线及改造落点</a></li><li><a href="#section-3">03 · Runtime 适配：证据合同与验证方法</a></li><li><a href="#section-4">04 · 最小数据与读取契约</a></li><li><a href="#section-5">05 · 四项诊断规则（直接实现，不重新设计）</a></li><li><a href="#section-6">06 · UI 操作契约</a></li><li><a href="#section-7">07 · 采集生命周期与性能约束</a></li><li><a href="#section-8">08 · 可直接执行的 Taskbook</a></li><li><a href="#section-9">09 · 最终验收矩阵（不是已运行结果）</a></li><li><a href="#section-10">10 · 最终方案审核及接手指令</a></li></ul></nav><h2 id="section-1">01 · 目标、范围与完成定义</h2>
+<p>Observer 的目的不是记录所有数据，而是帮助工程师完成「发现异常 → 查看证据 → 定位修改对象 → 人工修改 → 重新运行核验」。一期交付四项 L1+L2，统一使用同一份 Run 证据；Evaluation、自动优化均不建设，四项完成且真实人工优化案例成立后再考虑。沿用 Chat 内可选开发者工具插件、现有权限与原生 Runtime；不扩大到 Bot、Scheduler、Kanban、管理员跨用户聚合，不新建 Prompt/Skill 管理平台、不改变 Skill 发现或注入方式、不默认代理模型流量。</p>
+<div aria-label="表格 1，可横向滚动" class="table-wrap scroll" role="region" style="--table-min-width: 640px" tabindex="0"><table class="report-table">
+<thead>
+<tr>
+<th>能力</th>
+<th>每个 Runtime 的最低可用交付（发布门槛）</th>
+<th>人工修改目标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Execution Diagnostics</td>
+<td>Run/工具调用身份、错误及结果、重试或替代路径可检查；至少能确认失败点和最终状态</td>
+<td>Tool、Runtime、错误处理</td>
+</tr>
+<tr>
+<td>Context Engineering</td>
+<td>可检查实际交给 Runtime 的用户分段及 Rook 指令、来源与两次可比较快照的变化；完整 provider 上下文另标覆盖</td>
+<td>Prompt、项目指令、上下文拼装</td>
+</tr>
+<tr>
+<td>Skill Diagnostics</td>
+<td>至少有原生发现/可用性证据以及一次可复核的原生调用或加载证据；能区分明确未发现、请求但未证实加载、实际加载和未知</td>
+<td>安装位置、作用域、Description、正文</td>
+</tr>
+<tr>
+<td>Performance Analysis</td>
+<td>Run 耗时、工具调用次数/耗时/错误、可确认的阶段时间或未归因；可对实际观测指标做前后比较</td>
+<td>调度、模型、Tool、上下文成本</td>
+</tr>
+</tbody>
+</table></div>
+<p>最低目标是每个 Runtime 都有实证，不要求 Claude Code/Codex 暴露与 Pi 等量的 provider 数据。某项最低目标确实无法通过已安装版本的原生接口获得时，记录缺失、尝试下文非侵入替代证据；仍无法达标则该 Runtime/能力组合不得宣称完成，阻塞一期完成，提交具体证据和缺口，由 owner 决定支持范围或能力替代，不能静默删减。可先交付已达标的场景给受限预发验证。</p>
+<h2 id="section-2">02 · 真实基线及改造落点</h2>
+<p>依据 V7 技术方案、已合入的输入记录开发报告 V3 与 V8（不是当前 main 代码审计）。V3 已验证 Pi native RPC 的多轮输入记录；Claude Code/Codex 只记录 Rook 可见部分且未真实验收；存在终态后迟到记录、旧实例覆盖缺失、无清理策略。V3 的 provider 对照文字同时给出了“逐字符一致”及不同字符数（3855 与 3972），因此只能承认适配前后不同边界，不能视为逐字一致证明。</p>
+<table>
+<thead>
+<tr>
+<th>已有落点（报告中的路径）</th>
+<th>V9 改造责任</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>src/chat/input-records.ts；run-context.ts</td>
+<td>保持原四类 user_message/context/system_prompt/request_header 及 v1 解码；新增明确来源、关联身份、快照/Skill 证据；用户原文、Rook 拼接文本与 Runtime 展开分开</td>
+</tr>
+<tr>
+<td>src/chat/native.ts、pi-rpc-extension.ts、pi-rpc.ts</td>
+<td>原有 before_agent_start、context、before_provider_request 只读捕获；关联每次可识别请求和结果，不修改 payload；扩展仅诊断必要的原生字段</td>
+</tr>
+<tr>
+<td>src/chat/isolated.ts、native-worker.ts、manager.ts、server.ts</td>
+<td>复用 inputs IPC 与持久角色判断；Run 启动固定录制配置，写入失败与 Chat 分离；旧 worker 不冒充完整记录</td>
+</tr>
+<tr>
+<td>src/chat/store.ts</td>
+<td>复用 Run 内容表、分块和 owner 查询；新增按 Run 的有界读取和完整性标识（若现有契约已等价则不新增）；落实过期清理</td>
+</tr>
+<tr>
+<td>web/developer-tools/、既有 RunEvent 投影</td>
+<td>保留插件入口、分包、历史读取、轨迹/Analytics；新增诊断投影、筛选及证据跳转，不再建独立页面系统</td>
+</tr>
+</tbody>
+</table>
+<p>V7 已描述 RunEvent 的 seq、callId、durationMs，Pi 的 outputId、context_usage 等；at 曾是数据库写入时间。W0 查证现状，不根据旧文档硬编码。已知 GET /api/chat/sessions/:id/inputs 是 v1 入口，存储报告描述 content_kind='input'、2000 字符分块和 JSON 行。保留旧客户端/旧 worker 可用，禁止直接修改旧字段意义。若路径已迁移，沿实际 owner 和调用链定位等价实现。</p>
+<h2 id="section-3">03 · Runtime 适配：证据合同与验证方法</h2>
+<p>公开接口只证明候选能力，不证明已部署版本支持。W0 必须记录 Runtime binary/SDK 版本、调用入口、真实事件样本、字段路径、采集边界、覆盖限制及测试命令。每个组合记录 verified / partial / unsupported / untested，不使用“官方文档有”直接置 verified。优先复用 Rook 已订阅事件，再补最小只读原生观测；不得为诊断切换 Runtime 或开启会改变工具集、权限和提示词的配置。</p>
+<div aria-label="表格 3，可横向滚动" class="table-wrap scroll" role="region" style="--table-min-width: 760px" tabindex="0"><table class="report-table">
+<thead>
+<tr>
+<th>Runtime</th>
+<th>Execution / Performance</th>
+<th>Context</th>
+<th>Skill</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pi native RPC</td>
+<td>已有 RPC 工具/turn/message 事件、usage/outputId 候选；核实同一模型响应与请求关联、重试区别</td>
+<td>before_agent_start 为 Runtime 渲染点，context 为相应消息边界；before_provider_request 为 provider 序列化前观测点，可能是增量请求且后续 handler 可改；已安装版本支持时用结构化 systemPromptOptions/contextFiles 或等价来源；没有则只归因可证实分段</td>
+<td>原生资源发现结果/已加载 prompt options；显式 /skill 展开、实际 Read/工具结果中能核实的 SKILL.md 证据；不能把 catalog 当正文注入</td>
+</tr>
+<tr>
+<td>Claude Code</td>
+<td>使用当前实际 CLI stream-json 或 SDK 接入（以 main 为准），system/init、assistant、tool_use/tool_result、result 用量等候选；累计结果不得当每次模型请求</td>
+<td>已有 rook_append；可用版本才订阅 InstructionsLoaded/实际会话内容或 SDK context usage summary（估算）；不启用需额外 token-count 请求的 full 模式，不声称完整系统提示词</td>
+<td>init.skills/原生可用性结果；Skill 调用与对应结果、可确认的文件读取/注入；仅有用户请求不等于触发成功，InstructionsLoaded 不覆盖所有 AGENTS.md 方式</td>
+</tr>
+<tr>
+<td>Codex</td>
+<td>已使用 App Server 则映射 thread/turn/item identities、item/started/completed、thread/tokenUsage/updated、thread/compacted 等；累计 usage 去重，旧版本无时间字段时明确不可用；若实际接入不同，映射现有原生事件</td>
+<td>已有 developerInstructions 和用户输入分段；原生 thread/turn 记录及压缩事件仅代表相应边界，不是完整 provider prompt</td>
+<td>原生 skills/list（同 cwd、原生配置、不 forceReload、不 extraRoots），仅诊断开启时在可控边界获取；显式 Skill 输入与实际工具成功读取的证据分别记录；不读任意 shell 文本推断已注入</td>
+</tr>
+</tbody>
+</table></div>
+<p>三者使用同一测试 Workspace：安装一个专用 marker Skill，准备一份带唯一标记的项目指令和一个本地只读测试工具；执行普通请求、显式 Skill 请求、确定会读取 Skill 正文的请求、调用失败工具后使用替代工具、两轮输入、上下文压缩/恢复（Runtime 支持时）。在本地测试 provider 或原生事件上核对标记、先后顺序和对应结果。发现数据只使用 Runtime 原生结果；安装预期来自现有安装结果/明确测试配置，不建设扫描器。Skill 原生列表只有名字时身份限定为该 Runtime、cwd、scope 已知部分；不猜测路径或同名覆盖。日志/会话文件只在已授权 Session 的原生记录路径且可验证身份时作为补充，禁止全盘扫描、同步读大文件或把当前文件作为历史事实。</p>
+<h2 id="section-4">04 · 最小数据与读取契约</h2>
+<p>证据以 Rook Run 为边界，不能把 Rook Run 等同原生 turn 或 provider 请求。现有 RunEvent 是执行事实源，原有 input 是已记录输入事实源；只新增缺失语义，不重复落完整 RunEvent。以下是目标投影类型（非声称已有 TS 类型）；W0 把每字段映射到实际 producer、持久字段、reader 与 fixture，若现有字段等价直接复用。</p>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>最少字段及约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RunRef / Span</td>
+<td>sessionId、runId、runtime、runtimeVersion（已知才有）、segmentId、nativeThreadId/turnId（可空）、nativeCallId、kind、state、eventRefs、sourceSeq；用 (run, segment, source, nativeId, kind) 关联；不靠时间/相邻行猜配；缺真实关联时独立显示</td>
+</tr>
+<tr>
+<td>EvidenceRef</td>
+<td>id、sourceLayer (rook/runtime/provider-boundary)、sourceKind、nativeId、captureSeq、capturedAt、scope、coverage、captureStatus、payloadRef、redactedHash、originalLength（可得时）、truncated；sourceLayer 与 observed 不等价于最终 provider 输入</td>
+</tr>
+<tr>
+<td>ContextSnapshot / Block</td>
+<td>snapshotId、run/segment、requestRef（可空）、boundary、ordered blocks；block 有 role、category、sourceKey、occurrence、contentDigest、byteLength、token{value,method,unit,scope}；category=user/handoff/project/instructions/skill-description/skill-body/history/tool-schema/tool-result/other/unknown；缺分类保留 unknown，不重复计数</td>
+</tr>
+<tr>
+<td>SkillEvidence</td>
+<td>identity{runtime,name,scope,pathRef?}、catalogSnapshotRef、state、eventRef、contentDigest（捕获时有才填）、activationKind、expectedRef（来自安装结果或本次诊断的人工期望）</td>
+</tr>
+<tr>
+<td>Finding</td>
+<td>ruleId、domain、certainty (fact/computed/candidate)、headline、evidenceRefs、observedValues、missingInputs、targetRef、manualCheck；输出无异常只在所需证据完备且规则已执行时成立；不宣称因果或自动评分</td>
+</tr>
+</tbody>
+</table>
+<p>证据分两个维度：quality=observed/reconstructed/partial/unavailable（对所声明边界）；status=not_enabled/recording/draining/complete/partial/expired/legacy_unknown。单条证据的截断和 Run 采集完整性分别表示；complete 只表示已声明采集流完整，并不代表所有 Runtime 字段可观测。老记录无 marker 时显示 legacy_unknown。记录 unavailable 的原因：unsupported/not_captured/dropped/not_correlated 等；空集合必须有完整 catalog 范围才能表示“没有”。记录原生时间来源 source/observed/persisted；以 UTC 毫秒呈现，单进程可用 monotonic 时计算 duration；禁止拿跨进程入库时钟倒推关键路径。内容 digest 基于同一版本脱敏、编码规则下的 UTF-8 字节，不能用脱敏后相同声称原始请求完全相同。</p>
+<p><strong>存储方案：</strong> v1 内容保持原样。优先在现有 Run 内容表使用独立、兼容的版本化诊断记录（例如 content_kind='observer_v2'，具体允许值由 W0 验证）；复用分块、校验、IPC、owner 与查询。引用现有 input/RunEvent，只对缺失字段写新增证据。若旧 reader 不能跳过新 kind，选择最小兼容迁移（新版本 reader 先上线，随后 writer；必要时按仓库规范增列/单一小表），禁止破坏旧读取或为此新建通用平台。逻辑记录必须在所有 chunks 提交后才能可见，原生事件重复投递按稳定记录身份幂等；无法去重的源不能拿重复条数当调用次数。初版不跨 Run 去重；同一 Run 的相同内容可复用已有 payloadRef，但不得形成悬空引用。</p>
+<p><strong>读取接口：</strong> 保留 v1。优先复用已有有界读取；如果它只能读取整个 Session，新增 owner 校验后的按 Run 读取（目标接口 GET /api/chat/sessions/:sessionId/runs/:runId/observer?cursor=&amp;limit=100；路由风格可等价适配）。响应 {runRef,coverage,recordingStatus,items,nextCursor}，items 仅摘要、证据引用与必要元数据，默认 100 条/页且返回体上限 64 KiB；游标作用域绑定 session/run，按单调持久序号排，不跨 Run 复用。长正文通过同一授权范围的 evidenceId 内容读取，默认 16 KiB/页，UTF-8 边界分页，响应带 truncation、nextCursor；不提供任意文件读取。无权限按既有 404/拒绝语义；不存在、已清理、暂未写入由已授权的 metadata 明确区分。当前 Run 基础事件复用 Chat 已有订阅，不另开连接；历史仅选中 Run 分页读取。计算在插件内纯函数进行，无需新分析服务或 LLM 调用。</p>
+<h2 id="section-5">05 · 四项诊断规则（直接实现，不重新设计）</h2>
+<div aria-label="表格 5，可横向滚动" class="table-wrap scroll" role="region" style="--table-min-width: 640px" tabindex="0"><table class="report-table">
+<thead>
+<tr>
+<th>ID / 规则</th>
+<th>输入与确定性计算</th>
+<th>输出与人工动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>E1 失败点</td>
+<td>按真实 callId 匹配 start/end；错误码/终态/结果，保留重试事件；无 start 仍显示 orphan end，状态 unknown 而非补造</td>
+<td>失败工具、参数摘要、错误、对应证据；定位 Tool/配置</td>
+</tr>
+<tr>
+<td>E2 恢复路径</td>
+<td>仅有原生 retryOf/同调用重试身份则称重试；同 Run 后续成功调用显示“后续成功尝试”；无显式因果不称恢复。Run 成功独立于工具失败</td>
+<td>列出错误与后续路径，人工确认替代工具是否达成任务</td>
+</tr>
+<tr>
+<td>E3 重复调用</td>
+<td>相同 scope、tool identity、完整可比较参数的稳定 JSON（key 排序、数组顺序保留）hash 相同且至少两次不同调用；缺失/脱敏冲突不得确定重复；结果与耗时分别显示</td>
+<td>重复调用候选、次数与时间，人工检查是否必要；不可自动认定浪费</td>
+</tr>
+<tr>
+<td>C1 Composition</td>
+<td>按 snapshot 的有序非重叠 blocks 分类，来源缺失归 unknown；byte 总和只对捕获范围，Token 只采用可加且口径相同的实际分项/标注估计；无一致口径显示字节，不把 header 与全文重复算</td>
+<td>分类占用、Unknown/未覆盖，点击来源；Prompt/上下文预算</td>
+</tr>
+<tr>
+<td>C2 Diff</td>
+<td>同一边界与同一序列化/脱敏版本，按已知 sourceKey+role+category+occurrence 匹配；有序记录保留重复，匹配键不唯一则用顺序 diff 并标不确定；hash 相同 unchanged，不同 modified；新增/删除仅双方完整且可比才确定，否则 unknown</td>
+<td>变化行、前后字节/估算差、证据；单独标记 compaction、恢复/重建，不从删除推断压缩</td>
+</tr>
+<tr>
+<td>C3 重复/作用域</td>
+<td>同一快照不同 block 的完整可比较文本 hash 相同，列出重复与来源；用已捕获 scope/cwd 与明确规则判断不匹配；语义无关、指令冲突需人工判定（可列为候选）</td>
+<td>具体文件、作用域、内容版本；删除/调整指令前先核对任务，不自动编辑</td>
+</tr>
+<tr>
+<td>S1 发现差异</td>
+<td>比较同 Runtime/cwd/时点、完整的原生 catalog 与明确安装预期；name 不唯一或目录权限不明标 unknown；disabled 与 missing 分开</td>
+<td>未发现/禁用/候选冲突；定位原生安装目录或配置；不得自行修复安装</td>
+</tr>
+<tr>
+<td>S2 调用及正文</td>
+<td>request→selected→load-evidence→related-action 各自单独证据；明确 Skill tool 成功/展开后的文本可证加载边界，普通 Read 成功只证明文件读到，需证实结果返回模型才称“已提供正文”；shell 命令字符串不是加载证据</td>
+<td>显示请求、原生列表、正文证据、实际相关调用；未观测不等于未加载；漏触发只能结合人工期望形成候选</td>
+</tr>
+<tr>
+<td>S3 内容变化</td>
+<td>比较同 identity 的捕获正文/Description digest 与 scope；只有实际快照才展示变化，当前磁盘文件不替代历史；按 compaction 事件和下一快照判断仍可见/未知</td>
+<td>定位版本差、截断与压缩后缺失候选；人工修改 Description 或正文</td>
+</tr>
+<tr>
+<td>P1 时间与次数</td>
+<td>Run duration=end-start；同时间基准的已确认区间按类别求并集；累计=各 duration 求和；unattributed=Run interval 减全部可靠区间并集；跨时钟不拼接。仅有 duration 显示累计，不伪造 busy</td>
+<td>耗时排序、并发重叠、未归因，不能把累计当等待；关键路径只有已证依赖 DAG 时显示</td>
+</tr>
+<tr>
+<td>P2 Token/Cache</td>
+<td>单次已识别 model request 用量唯一键去重；累计快照取同 scope 单调差值（重置/缺口分段、不跨 segment 减）；缓存分母按 provider 文档及同一 request 口径；无分母不算。窗口用量不是 Run 累计 Token</td>
+<td>显示 provider 原始指标口径、覆盖次数；未知不补零；先按 Run/Session 现有范围，不做跨用户聚合</td>
+</tr>
+</tbody>
+</table></div>
+<p>固定手算 fixture（毫秒）：Run [0,1000]；模型 [0,200]、[600,900]；工具 A [200,400]，B [300,600]。工具累计 500、busy 400、模型 busy 500、已知并集 900、未归因 100。删除 B 起止仅保留 duration 时，B 仍计入累计但不得计入完整 busy；显示已知 busy 的覆盖和未知区间。Context fixture：上一完整快照 [A:alpha,B:beta]，下一 [A:alpha,B:beta2,C:gamma] → A unchanged、B modified、C added；第二份 partial 时不能断言缺失块被删除。Skill fixture：完整 catalog=[x]、期望 x/y → y missing；partial catalog 不能判 y missing；request(x) 无加载证据 → requested/load unknown。上述使用真实投影函数运行自动断言，不单独建设规则引擎。</p>
+<h2 id="section-6">06 · UI 操作契约</h2>
+<p>沿用“执行过程 → 开发者工具”与 Run 切换。默认打开 Overview：Run 状态、覆盖、耗时、失败/候选诊断数；四个诊断维度是筛选和导航，不要求四套页面。保留 Trace Inspector 和 Run Analytics；可以在一个模块内实现，不引入路由系统。</p>
+<pre><code class="language-text">Chat / Run selector                    Observer   [关闭]
+Run 状态 | 采集状态 | 观测覆盖 | 总耗时
+[全部] [Execution] [Context] [Skills] [Performance]
+--------------------------------------------------------
+诊断发现 / 执行时间线         选中证据 · Inspector
+E1 搜索返回 401              概述：失败、HTTP 401
+C3 项目指令相关性待核验        内容：参数/结果摘要
+S2 请求 Skill，加载未知       来源：Runtime/事件/快照
+P1 工具耗时突出              原始记录（按需读取）
+--------------------------------------------------------
+Context: 构成 / 相邻快照 Diff / 来源
+Skill: 期望 / 原生 Catalog / 请求 / 加载证据
+Performance: 已知耗时、并行、未知 / 用量覆盖
+</code></pre>
+<p>交互 A：点击 E1 → 对应工具行高亮 → 查看错误与后续调用 → 手动修复 Tool 配置。交互 B：点击 C3 → Context 构成 → 选择前后快照 → 变化及来源 → 修改文件/拼装配置（在既有工作流中，不在 Observer 写文件）。交互 C：输入 Skill 名称筛选 → 检查 Catalog 与加载证据 → 定位安装路径/Description（来源已知时）→ 手动修改/复跑。交互 D：耗时排序 → 选中长工具 → 查看开始/结束、累计与 busy、模型和未知部分。每条 Finding 显示 fact/computed/candidate 与证据缺失；历史缺失展示原因而不是“无异常”。页面关闭/Run 切换时 abort 或 generation guard 防止旧结果覆盖；后台页暂停非必要请求；移动端 390/402px 纵向堆叠，表格局部滚动。采用已有主题和组件；原型为布局契约，不声称已经实现。初版无自动 LLM 诊断、无一键自动修改、无对照评估平台。人工复跑通过普通 Chat；可以在两个现有 Run 间切换核对证据，不做实验管理。</p>
+<h2 id="section-7">07 · 采集生命周期与性能约束</h2>
+<p><strong>开关：</strong> 复用 developer-tools（入口）与 developer-tools-recording（详细采集）两个独立功能开放配置；默认详细记录仅管理员，普通 Chat 无额外采集；在 Run admission 使用持久用户身份固定本次 recording policy，不从请求级 actor WeakSet 判断，避免已修复的多轮故障。关闭开关停止新 Run 详细记录，已授权的历史按保留期可查；不绕过 Session owner。插件懒加载、未打开零新增浏览器请求，普通 Chat 主包不引入 Observer 模块。</p>
+<p><strong>写入与终态：</strong> 基础 RunEvent 的终态契约维持现状；输入/Observer 是独立流，不能沿用一次空页即结束。记录序号、批次身份与结束 marker 在同一持久域；producer end 发出最后序号和已知丢弃计数，writer 确认连续且所有 chunks 已持久才标 complete；有丢弃/截断/缺口/异常退出标 partial（附原因）；未获得 marker 的旧 Run 为 legacy_unknown。Run terminal → draining（最多 30 秒，非 Chat 等待）；seal/finalize 后不再接收新记录，迟到的重复记录幂等忽略；若发现 seal 之后出现未声明的新序号，拒绝写入并将完整性降为 partial（或持久记录等价的协议异常标识），不得保持错误的 complete。用现有执行租约/Run 行锁等价契约来保护终态，若现有无可靠 fencing，按 run/segment writer identity 和持久条件更新实现；不得仅依赖进程内 Map。进程失联在已确认失去所有权/终止且超过 drain window 后由现有恢复/维护流程标 partial，不能猜 complete。状态可随刷新恢复；终态后插件按 1/2/4/8 秒退避至 10 秒、30 秒内补读，仍未 sealed 显示“记录未确认”，用户可手动重读。跨实例持久状态优先，旧 worker 不会产生新记录，显示 coverage=legacy。无额外 Runtime 启动。</p>
+<p><strong>容量和清理：</strong> 新增诊断记录建议初值 512 KiB/Run（包含实际序列化字节）、128 KiB/单正文、每 Run 队列 32 帧且最多 256 KiB、进程总队列 8 MiB；超限丢详细正文保留有界摘要/原因，不能影响模型请求；只读复制必要字段，不做同步文件读取、网络请求或大对象深拷贝。上述为工程保护预算，不是现状测量。T0 根据真实对象大小与峰值做压力对照；增加预算须有存储/CPU 证据。物理数据保留 7 天，清理仅诊断内容（v1 input 及新增 kind），普通 Chat/RunEvent 不受影响。优先复用现有存储清理能力；若业务账号无 DELETE，由已有维护/DB 运维路径执行有索引的按日期批删除，每批最多 100 Run，删除完整记录 chunks，幂等重试；只在测试库验证过期、未过期、删除失败和孤儿处理。保留的轻量状态与原有 Run retention 对齐，正文读取超期拒绝且显示 expired；不要把逻辑隐藏当物理删除。若没有合法可执行的清理/有界容量机制，停止在共享环境扩大详细写入，只允许可销毁隔离测试数据；必须关闭缺口后才能放量。不另建后台平台。</p>
+<p><strong>资源与脱敏：</strong> 入队前限长和去除敏感请求字段，持久化前复用现有 Run 凭据脱敏再检验；请求参数白名单，不录认证 header、token、环境变量、隐藏推理、二进制大对象。原始内容是经过授权/脱敏的捕获证据，不称未脱敏原文。开关关闭不新建 collector；失败隔离，写入不在 Chat success、首字、stream 完成的等待路径上。读取每浏览器最多一个额外运行中 Run 的诊断轮询；只在打开插件时读取当前选择，分页/取消。发现持续过载则停止详细采集并标降级，原有 Chat 正常。</p>
+<p><strong>性能通过判据（设计预算，非实测）：</strong> W0 在固定 Runtime/版本/模型配置、同 fixture、同节点负载下采集 off/on 基线；至少每 Runtime 100 组受控 provider/harness 对照（随机交替 off/on，记录原始分布），真实 Runtime 每个至少五次代表任务验证行为。关闭时：新增插件网络请求 0、主包无插件模块、模型请求内容与开关关闭前等价；开启时受控 P95 首可见内容增量 ≤ max(50ms, 基线5%)，P95 E2E 增量 ≤ max(100ms, 基线3%)，无新增 Observer 导致的 Run 失败、正常流输出不丢事件；P50/P95、CPU、RSS、IPC/DB 写入字节与次数、读取负载同时报告。记录截断/丢弃数、每 Run 物理存储字节（含 chunk/索引估算）、实际每日新增 × 保留天数；以物理存储预算除以单 Run 上限及保留天数求出每日保守准入上限（如已有全局配额则复用）。只有共享持久计数或现有统一配额能够准确约束多实例时才允许据此放量；不能使用进程内计数冒充全局上限，无法落实时继续限于可销毁隔离测试环境。验证超限降级。测试边界无法达到时不得降低通过阈值来凑通过；提交测量差异和具体优化对象。真实模型波动不作为严格性能归因，受控对照负责测量额外开销，真实调用负责证明功能。</p>
+<h2 id="section-8">08 · 可直接执行的 Taskbook</h2>
+<p>接手者先读 Rook canonical AGENTS.md 及其指定文件；当前工作树和项目规则优先。W0 只允许有限事实核对，不重新制定产品。找到等价代码就复用，找不到才新增最小实现；每个任务提交证据及测试结果，完成后持续执行后续可做任务。建议把本规格与 W0 产物记录到项目既有方案/Taskbook 路径，HTML 不是 canonical repo 文档。</p>
+<div aria-label="表格 6，可横向滚动" class="table-wrap scroll" role="region" style="--table-min-width: 640px" tabindex="0"><table class="report-table">
+<thead>
+<tr>
+<th>任务（依赖）</th>
+<th>执行内容 / 改造位置</th>
+<th>完成证据与失败分支</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>W0a 代码定位（无）</td>
+<td>git status --short; git rev-parse HEAD; rg -n 'developer-tools-recording</td>
+<td>runtimeUserParts</td>
+</tr>
+<tr>
+<td>W0b 三 Runtime 探针（W0a）</td>
+<td>按 §03 运行 fixture，开启现有录制开关，捕获脱敏原生消息与现有读取结果；核实每个 Runtime 的 skill catalog/调用、上下文、时间/用量；记录五种场景与两个连续 Run</td>
+<td>12 个 Runtime×能力最小项逐一 verified/partial/unsupported/untested；字段映射有样本；缺失进入 W2/W3/W4 的非侵入补采分支，不能把未测标不支持</td>
+</tr>
+<tr>
+<td>W0c 生命周期/预算（W0a）</td>
+<td>核对实际表字段、索引、旧 reader、新旧 worker、写入关闭、owner 检查；测试现有物理清理可行性；收集 off/on baseline</td>
+<td>选定兼容写入路径、清理 owner/执行入口、基线与容量预算；无权限/清理不阻塞只读诊断开发，阻塞 W6/W7 详细记录放量</td>
+</tr>
+<tr>
+<td>W1 共用证据投影（W0a）</td>
+<td>RunEvent/input v1 decoder、类型与 source/identity/coverage；在 web/developer-tools 下纯投影，旧记录 fixture；按 Run 有界 reader（现有能满足则复用）</td>
+<td>v1/缺失/重复/乱序/旧 worker 通过；事件或输入关联不猜测；跨 owner 拒绝；入口和关闭行为不变</td>
+</tr>
+<tr>
+<td>W2 Execution（W1，W0b 对应证据）</td>
+<td>实现 E1–E3、时间线/Inspector、重试与证据跳转，复用现有事件</td>
+<td>401/替代路径、重复调用/不同参数、无 ID/孤儿事件；三 Runtime 实际案例能查失败点；未证因果明确</td>
+</tr>
+<tr>
+<td>W3 Context（W1，W0b 对应证据）</td>
+<td>复用 input records 四类；最小新增 snapshot boundary/source/identity，Pi RPC 只读采集；Claude/Codex 补 Rook 来源并用已支持原生事件；实现 C1–C3、构成/Diff/Source</td>
+<td>固定 Diff/重复/partial fixture；三个 Runtime 两轮实际输入来源与变化可追溯；Pi 适配边界对照；缺证不输出全量/provider 断言</td>
+</tr>
+<tr>
+<td>W4 Skill（W1，W0b 对应证据）</td>
+<td>原生 catalog/实际调用或加载证据适配，预期来自已有安装结果/明确测试输入；实现 S1–S3 及证据链</td>
+<td>三 Runtime 各有实际 catalog 与 Skill 调用/加载证据，正常、未发现、未知、同名和正文变化测试；不足按 §01 阻塞对应完成，不引入动态扫描</td>
+</tr>
+<tr>
+<td>W5 Performance（W1/W2，W0b 对应证据）</td>
+<td>实现 P1/P2、统计字典、耗时/用量覆盖；已存在原生 usage 先接通、累计不冒充 per-call</td>
+<td>§05 手算全部一致；各 Runtime 真实耗时/工具异常可定位；无法获得的 model/token 字段显示缺失和口径</td>
+</tr>
+<tr>
+<td>W6 持久化与生命周期（W0c/W1；W3/W4 新增 writer 发布前）</td>
+<td>兼容记录、限长/幂等、独立 seal/partial、迟到处理、清理、授权；以现有 IPC 和 store 为主；旧 reader/worker 兼容</td>
+<td>两实例、终态先到、重复帧、worker 终止、容量满、DB 写失败、过期删除均通过；正常 Chat 完成；不能清理不放量</td>
+</tr>
+<tr>
+<td>W7 联合验收（W2–W6）</td>
+<td>实际运行四项×三 Runtime；UI Playwright、真实人工优化、受控性能对照、滚动升级；按项目测试脚本执行</td>
+<td>§09 全部硬门槛达标，预发证据可审查；否则定位任务修复后重跑受影响用例，不扩大 scope</td>
+</tr>
+</tbody>
+</table></div>
+<p>依赖：W0a→W0b/W0c/W1；W1→W2/W3/W4/W5；W6 在 W3/W4 新详细 writer 放量前完成；W7 汇合。W2/W3/W4/W5 可在同一 Agent 顺序推进或在独立无共享冲突时并行，但契约统一；不得为实现这些工作包先搭建通用平台。优先完成只读投影与可确认诊断，然后补必须的采集；T0 不是无限期等待。按现有 package scripts 执行针对性测试，最终 npm run check、npm test、npm run build（若当前 scripts 改名，使用等价的实际脚本）。已有明确不变式优先测试，勿为纯文案改动写测试。</p>
+<h2 id="section-9">09 · 最终验收矩阵（不是已运行结果）</h2>
+<div aria-label="表格 7，可横向滚动" class="table-wrap scroll" role="region" style="--table-min-width: 640px" tabindex="0"><table class="report-table">
+<thead>
+<tr>
+<th>测试 ID</th>
+<th>输入与操作</th>
+<th>硬通过判据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A1 Execution（每 Runtime）</td>
+<td>受控工具返回 401；再调用替代工具，最后 Run 成功；另执行失败/取消</td>
+<td>错误、callId、结果与 Run 终态匹配；区分尝试和已证恢复；不把成功 Run 改为失败</td>
+</tr>
+<tr>
+<td>A2 Context（每 Runtime）</td>
+<td>两轮明确分段；修改测试指令或 Rook 配置中的 marker；保留旧快照</td>
+<td>可找到实际 Rook 输入与来源、Diff 准确；历史不随磁盘变化；Pi 额外记录的 Runtime/provider 边界有真实比对，另外两者完整性如实展示</td>
+</tr>
+<tr>
+<td>A3 Skill（每 Runtime）</td>
+<td>原生发现专用 Skill，明确调用并返回 marker；另用不存在/禁用 Skill 和普通任务</td>
+<td>有正向 catalog 和加载/调用证据；不把只发现、请求或未观察当实际加载；scope/path 不可证时不猜；至少一项有明确修改路径</td>
+</tr>
+<tr>
+<td>A4 Performance（每 Runtime）</td>
+<td>并行工具/慢工具、受控等待、真实执行；测试 usage 重复/缺失</td>
+<td>手算 fixture 通过；至少 Run、工具次数/耗时、慢调用及缺失覆盖可查；不能虚构 TTFT、关键路径或累计 Token</td>
+</tr>
+<tr>
+<td>B1 记录完整性</td>
+<td>新 worker 终态先于输入；刷新跨实例；旧 worker/断线/重复帧/丢弃</td>
+<td>Run final 不等待；新流最终 complete 或 partial 且理由可查；未 sealed 不判 complete；旧流 legacy；重复不增加计数</td>
+</tr>
+<tr>
+<td>B2 资源/权限</td>
+<td>另一个 owner 直接访问、关闭/打开开关、两个连续 Turn、32 帧/容量满、写入失败、过期清理</td>
+<td>owner 隔离、基于持久角色每轮正确；正文分页/限长，零额外普通 Chat 请求；故障不影响回答；物理清理有前后计数</td>
+</tr>
+<tr>
+<td>B3 UI</td>
+<td>1440 桌面、390/402 移动；Light/Dark；切换 Run、慢读、过期/失败、证据链接</td>
+<td>四条用户路径可完成；切换无旧数据串入；截断/缺失有文字；移动无整页横向滚动；真实应用截图和操作记录绑定受测版本</td>
+</tr>
+<tr>
+<td>B4 性能</td>
+<td>§07 受控 100 组/Runtime 与真实运行至少五次</td>
+<td>阈值全部满足、记录覆盖与丢弃可解释，容量上限与清理验证通过；任何 observer-caused failure 为失败</td>
+</tr>
+<tr>
+<td>C1 人工优化</td>
+<td>四项各至少一例真实可复现问题（可来自预发），执行修改并通过普通 Chat 复跑</td>
+<td>每例提供前 Run、Finding、证据、修改对象及实际变更、后 Run 和客观改善证据；只演示 UI、合成截图或无改进目标不能算通过</td>
+</tr>
+</tbody>
+</table></div>
+<p>验收交付物：真实版本标识、Runtime 能力矩阵与 12 个组合结果、实际代码映射、脱敏 fixture/测试输出、前后 Run 证据与四项人工改进、双实例/滚动升级及清理记录、性能分布与真实 UI 截图。每个组合状态 PASS/FAIL/BLOCKED/NOT_RUN；不允许把不可观测或未运行改写为 PASS。四项最低目标、B1–B4、C1 全部通过才可宣告一期完成。初始预发仅管理员；通过非管理员白名单的 owner/多轮验收后才放开；回退先关闭 recording（停新写入）、再关入口，旧读取兼容和清理继续；回滚不删除历史或改变 Chat 状态。</p>
+<h2 id="section-10">10 · 最终方案审核及接手指令</h2>
+<table>
+<thead>
+<tr>
+<th>设计审核项</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>用户确认范围、依赖、非目标</td>
+<td>PASS：四项 L1+L2 及人工优化，不提前建设 Evaluation/自动优化</td>
+</tr>
+<tr>
+<td>事实与现状复用</td>
+<td>PASS：基于报告明确落点；W0 对当前 main 及 Runtime 能力做实证，未知不伪装成事实</td>
+</tr>
+<tr>
+<td>数据、算法与诊断语义</td>
+<td>PASS：定义身份、证据/完整性、十余条规则与手算判据</td>
+</tr>
+<tr>
+<td>UI / 运行生命周期 / 性能</td>
+<td>PASS：明确入口、四条交互、迟到记录、限额、清理、兼容与量化验收门槛</td>
+</tr>
+<tr>
+<td>Taskbook 可启动性</td>
+<td>PASS：任务依赖、输入、改造锚点、产物、失败分支、上线硬门槛明确；可直接执行 W0a，并持续完成其后不阻塞任务</td>
+</tr>
+<tr>
+<td>工程运行与上线验证</td>
+<td>NOT RUN：本次无 Rook main 直接访问与真实 Runtime/预发权限；需要实际开发者执行 W0–W7，不宣称已验收</td>
+</tr>
+</tbody>
+</table>
+<p><strong>执行指令：</strong> 在真实 Rook 工作区读取 canonical AGENTS.md 和现有项目契约；以本规格为一期实施任务，先执行 W0a/b/c 并记录证据，然后推进 W1–W7。不要再次设计产品范围、不要为不支持的字段伪造证据、不要构建 Evaluation/自动优化。若与 main 已有契约等价则复用；局部差异按 §03/04/07 的决策分支解决。仅在最低目标不可达、无法兼容或清理/性能硬门槛不成立时提交具体阻塞与决策，继续完成独立工作。最终以 §09 的真实结果和代码变更作为验收交付，而非另写空泛报告。</p>
+<p>本版明确作出的设计选择（用户未逐项指定）：按 Run 有界读、兼容版本化诊断记录、证据规则由插件纯函数计算、30 秒独立收尾窗口、7 天保留、初始容量及性能预算、受限预发和分工作包实施。它们是执行规格的默认值；W0 核对等价契约和实际容量，任何改变硬目标或放量门槛的调整需要给出证据并记录。未核实项不是“另做设计”的占位符，而是任务中已有确定分支的工程证据检查。若 repo 当前已有更强保证，复用而不降低。</p>
+<h3>依据与参考</h3>
+<ul>
+<li><a href="https://pages.lemonyhn.top/reports/rook-developer-tools-trace-analytics-v7/">V7 Trace &amp; Analytics 方案</a>、<a href="https://pages.lemonyhn.top/reports/rook-developer-tools-trace-analytics-v8/">V8 Observer</a>、<a href="https://pages.lemonyhn.top/reports/rook-developer-tools-input-record-dev-v3/">已合入输入记录开发报告 V3</a>：项目历史事实与限制，当前 main 尚未核实。</li>
+<li><a href="https://docs.pi.dev/latest/extensions">Pi Extensions</a>：原生 hook 边界、provider 序列化、消息及工具事件；必须验证实际安装版本。</li>
+<li><a href="https://code.claude.com/docs/en/agent-sdk/typescript">Claude Code SDK reference</a>、<a href="https://code.claude.com/docs/en/hooks">Hooks</a>、<a href="https://code.claude.com/docs/en/skills">Skills</a>：init、上下文估算、指令加载及 Skill 生命周期；实际 CLI/SDK 接入版本待核实。</li>
+<li><a href="https://developers.openai.com/codex/app-server">Codex App Server</a>：thread/turn/item、token usage、原生 skill catalog；实际版本与字段可用性待核实。</li>
+<li><a href="https://github.com/deepseek-ai/deepseek-harness">DSH</a>、<a href="https://github.com/liaohch3/claude-tap">claude-tap</a>：轨迹、来源和请求差异的机制参考，不复制其实现。</li>
+</ul>
+</main><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body></html>
