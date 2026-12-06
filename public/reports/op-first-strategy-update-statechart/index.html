@@ -289,7 +289,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
     <thead><tr><th scope="col">对象</th><th scope="col">职责</th><th scope="col">不持有</th></tr></thead>
     <tbody>
       <tr><th scope="row"><code>HermesStatisticsRuntime</code></th><td>启动时加载 bootstrap / 持久 effective；运行期合并成本 round；提供稳定 <code>Optimizer()</code> 句柄。</td><td>不持有计划消费者。</td></tr>
-      <tr><th scope="row"><code>OpFirstStrategyUpdate</code></th><td>注册已加载 manager；按 interval 对账；汇总日志和指标。</td><td>不读 statistics、不编译计划。</td></tr>
+      <tr><th scope="row"><code>OpFirstStrategyUpdate</code></th><td>注册已加载 manager；按 interval 对账；汇总日志和指标。</td><td>不直接读 statistics、不编译计划。</td></tr>
       <tr><th scope="row"><code>HermesRunnerManager</code></th><td>冻结 <code>parsed_</code>、成本签名和 deadline；执行 <code>RefreshStrategyIfStale</code>。</td><td>不借用请求池 runner。</td></tr>
       <tr><th scope="row"><code>OpFirstStrategySlot</code></th><td>pool 内共享的 atomic snapshot；一次 store 对所有 runner 可见。</td><td>不感知请求和租约。</td></tr>
     </tbody>
