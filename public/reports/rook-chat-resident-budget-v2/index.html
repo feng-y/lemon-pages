@@ -1,0 +1,881 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Chat Runtime 驻留管理与冷启动优化 V2</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1>Rook Chat Runtime 驻留管理与冷启动优化 V2</h1>
+<p>2026-12-06（北京时间） · 技术方案 · 待实施评审</p>
+<p><strong>结论：保持 Session 级 Runtime 驻留，先解决生命周期与容量正确性，再通过测量优化 Turn 0。</strong> 不把空闲回收阈值误作实例硬容量，不引入跨 Session 复用、全局驻留计数、独立分布式资源服务或第二套队列。</p>
+<p>本报告是 V2 方案的交付视图，不是开发报告。原报告引用的 Multica 测量数据和代码入口尚未独立复核当前 main 与生产配置。T0 是实施前置工作；新增机制、配置及性能目标均为设计建议，不代表已实现或验证。</p>
+<h2>1. 背景与范围</h2>
+<table>
+<thead>
+<tr>
+<th scope="col">原报告基线</th>
+<th scope="col" style="text-align:right">数值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Turn 0 首事件</td>
+<td style="text-align:right">3.07–3.38 s</td>
+</tr>
+<tr>
+<td>Turn 1 首事件</td>
+<td style="text-align:right">0.42–0.63 s</td>
+</tr>
+<tr>
+<td>热 Session RSS</td>
+<td style="text-align:right">310–360 MB</td>
+</tr>
+<tr>
+<td>空闲冻结时间</td>
+<td style="text-align:right">30 min</td>
+</tr>
+</tbody>
+</table>
+<p>据原报告，第一期已实现同 Session Pi 常驻进程复用。问题在于仅在 Turn 结束检查预算，不能限制并发启动峰值。假设已有 24 个驻留 Worker、20 个新并发 Run 均需启动，可达 44 个 Worker。按 360 MB 空闲 RSS 简单相加为 15.84 GB，原 24 个为 8.64 GB；这不是实测容器峰值，也不等同于 cgroup 内存消耗。</p>
+<p>目标：明确实例容量边界；优先释放空闲资源，不因普通预算回收中断执行；保持 Session 隔离、持久化恢复和热路径收益；获得真实冷启动归因、定向优化及生产诊断证据。</p>
+<p>非目标：跨 Session 或跨用户进程池、全局用户预算、新分布式资源管理服务、新数据库、修改 Session/Turn/checkpoint 数据模型及 Workspace/用户权限机制、通用调度平台、强制所有 Runtime 采用 Pi 驻留语义。</p>
+<h2>2. 目标架构与责任边界</h2>
+<svg class="engineering" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 436" role="img" aria-labelledby="rook-v2-title rook-v2-desc" style="display:block;width:100%;height:auto;max-width:420px;margin:0 auto">
+<title id="rook-v2-title">Runtime 驻留管理目标架构</title>
+<desc id="rook-v2-desc">复用 Dispatcher 和执行控制面，实例内统一 Worker 生命周期和容量管理，使用 Runtime Adapter 及持久化状态，诊断证据供 Observer 消费。</desc>
+<defs><marker id="rook-v2-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="var(--muted)"/></marker><marker id="rook-v2-planned" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="var(--planned)"/></marker></defs>
+<path d="M170 58 V82" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#rook-v2-arrow)"/>
+<path d="M170 132 V156" fill="none" stroke="var(--planned)" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#rook-v2-planned)"/>
+<path d="M82 274 V302" fill="none" stroke="var(--planned)" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#rook-v2-planned)"/>
+<path d="M258 274 V302" fill="none" stroke="var(--planned)" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#rook-v2-planned)"/>
+<path d="M170 274 V376" fill="none" stroke="var(--planned)" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#rook-v2-planned)"/>
+<g data-role="node"><rect x="36" y="8" width="268" height="50" rx="6" fill="var(--muted)" fill-opacity=".08" stroke="var(--muted)" stroke-width="1.3"/><text x="170" y="29" fill="currentColor" font-size="15" text-anchor="middle" font-weight="600">Chat Turn Dispatcher</text><text x="170" y="47" fill="currentColor" font-size="14" text-anchor="middle">沿用现有派发与等待</text></g>
+<g data-role="node"><rect x="36" y="82" width="268" height="50" rx="6" fill="var(--muted)" fill-opacity=".08" stroke="var(--muted)" stroke-width="1.3"/><text x="170" y="103" fill="currentColor" font-size="15" text-anchor="middle" font-weight="600">Session Lease / Run Admission</text><text x="170" y="121" fill="currentColor" font-size="14" text-anchor="middle">复用现有执行控制面</text></g>
+<g data-role="node"><rect x="8" y="156" width="324" height="118" rx="6" fill="var(--accent)" fill-opacity=".08" stroke="var(--accent)" stroke-width="1.3"/><text x="170" y="179" fill="currentColor" font-size="16" text-anchor="middle" font-weight="600">Pod-local Worker Lifecycle</text><text x="170" y="199" fill="currentColor" font-size="14" text-anchor="middle">Acquire · Reuse · Reserve · Evict</text><text x="170" y="219" fill="currentColor" font-size="14" text-anchor="middle">User Idle Budget / Worker Capacity</text><text x="170" y="239" fill="currentColor" font-size="14" text-anchor="middle">Memory Headroom / Registry</text><text x="170" y="259" fill="currentColor" font-size="14" text-anchor="middle">Generation / Process Cleanup</text></g>
+<g data-role="node"><rect x="8" y="302" width="148" height="50" rx="6" fill="var(--muted)" fill-opacity=".08" stroke="var(--muted)" stroke-width="1.3"/><text x="82" y="323" fill="currentColor" font-size="14" text-anchor="middle" font-weight="600">Runtime Adapter</text><text x="82" y="341" fill="currentColor" font-size="14" text-anchor="middle">Pi / Claude / Codex</text></g>
+<g data-role="node"><rect x="184" y="302" width="148" height="50" rx="6" fill="var(--muted)" fill-opacity=".08" stroke="var(--muted)" stroke-width="1.3"/><text x="258" y="323" fill="currentColor" font-size="14" text-anchor="middle" font-weight="600">Durable State</text><text x="258" y="341" fill="currentColor" font-size="14" text-anchor="middle">现有 checkpoint</text></g>
+<g data-role="node"><rect x="36" y="376" width="268" height="52" rx="6" fill="var(--muted)" fill-opacity=".08" stroke="var(--muted)" stroke-width="1.3"/><text x="170" y="397" fill="currentColor" font-size="15" text-anchor="middle" font-weight="600">Rook Observer</text><text x="170" y="417" fill="currentColor" font-size="14" text-anchor="middle">消费生命周期与性能证据</text></g>
+</svg>
+<p>目标逻辑视图。虚线为拟建设或待确认接入；不代表新增同名模块。具体归属以 T0 核实为准。</p>
+<p>执行路径：Chat Turn → Dispatcher → Session 执行权与 Run 准入 → Worker 获取与容量检查 → Runtime 执行 → checkpoint 持久化 → Worker 释放或驻留。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">责任</th>
+<th scope="col">目标边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dispatcher</td>
+<td>派发、等待、现有 Run 并发</td>
+</tr>
+<tr>
+<td>Session Ownership</td>
+<td>有效 Session 执行权唯一</td>
+</tr>
+<tr>
+<td>Worker Lifecycle</td>
+<td>创建、复用、冻结、停止、清理</td>
+</tr>
+<tr>
+<td>Capacity Policy</td>
+<td>用户预算、实例容量及内存余量</td>
+</tr>
+<tr>
+<td>Runtime Adapter</td>
+<td>Runtime 专属启动、复用、恢复</td>
+</tr>
+<tr>
+<td>Durable Session State</td>
+<td>现有持久化契约</td>
+</tr>
+<tr>
+<td>Observer</td>
+<td>生命周期及性能证据</td>
+</tr>
+</tbody>
+</table>
+<p>常驻进程是性能资源，不是 Session 状态唯一持有者。安全完成持久化的空闲 Worker 可释放，下一 Turn 可恢复。</p>
+<h2>3. 资源容量模型</h2>
+<table>
+<thead>
+<tr>
+<th scope="col">控制项</th>
+<th scope="col">性质</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Run Concurrency</td>
+<td>现有执行并发限制</td>
+</tr>
+<tr>
+<td>User Idle Budget</td>
+<td>User × Execution Pod 空闲驻留软预算</td>
+</tr>
+<tr>
+<td>Pod Worker Capacity</td>
+<td>实例级硬数量约束，含启动预留及尚未退出 Worker</td>
+</tr>
+<tr>
+<td>Memory Headroom</td>
+<td>内存使用、启动预留和安全余量检查</td>
+</tr>
+</tbody>
+</table>
+<h3>用户预算与实例上限</h3>
+<p>建议 <code>ROOK_CHAT_MAX_USER_IDLE_WORKERS=2</code>，仅统计安全可释放的 IDLE。配置 0 不保留空闲 Worker。超限回收收敛，不承诺全局每用户只有两个进程；不为此改变路由或建设全局计数。</p>
+<p>建议 <code>ROOK_CHAT_MAX_RESIDENT_WORKERS</code> 表达实例硬容量。统计预留未启动、STARTING、BUSY、IDLE、STOPPING；原 24 仅为候选。启动前原子预留，所有受管理子进程完成退出才释放且只释放一次。</p>
+<p>Worker 可用内存 = Pod Memory Limit − 服务基础内存 − 非 Worker 负载预留 − 安全余量。安全容量 = floor(可用内存 / 单 Worker 保守峰值内存)。使用混合负载及 cgroup 内存测量校准；不能直接用空闲 RSS 作为运行峰值。如果安全容量低于 Run 并发，降低实际执行容量而非突破硬上限。</p>
+<p>Memory Headroom 优先使用适用的 cgroup 内存使用、限制及压力事件；考虑尚未完成的启动预留、新 Worker 需求和安全余量，检查与容量预留形成同一本地原子操作。高压力下先回收空闲，再重新判断。不能保证执行中 Runtime 或工具没有内存峰值；不建设动态内存预测。</p>
+<h3>容量不足时</h3>
+<table>
+<thead>
+<tr>
+<th scope="col">场景</th>
+<th scope="col">行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>可复用 Worker</td>
+<td>满足执行及内存准入后复用</td>
+</tr>
+<tr>
+<td>新 Worker、容量充足</td>
+<td>预留并启动</td>
+</tr>
+<tr>
+<td>容量不足、有空闲</td>
+<td>淘汰，等待实际退出后重新获取容量</td>
+</tr>
+<tr>
+<td>全部忙碌、容量未释放</td>
+<td>沿用现有调度等待，不误杀</td>
+</tr>
+<tr>
+<td>内存压力</td>
+<td>回收空闲，暂停新冷启动</td>
+</tr>
+<tr>
+<td>用户取消等待</td>
+<td>取消并释放预留</td>
+</tr>
+</tbody>
+</table>
+<p>资源等待不能长期占住运行并发槽位。T0 核查 Dispatcher 领取、Lease、唤醒及容量释放协议，确定接入点；沿用排队、取消、超时、重试语义，不建第二队列或无间隔轮询。</p>
+<h2>4. Worker 生命周期</h2>
+<table>
+<thead>
+<tr>
+<th scope="col">状态</th>
+<th scope="col">定义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ABSENT</td>
+<td>无有效 Worker</td>
+</tr>
+<tr>
+<td>STARTING</td>
+<td>已预留、初始化中</td>
+</tr>
+<tr>
+<td>BUSY</td>
+<td>获得执行权、执行 Turn</td>
+</tr>
+<tr>
+<td>IDLE</td>
+<td>完成执行及持久化，可复用或回收</td>
+</tr>
+<tr>
+<td>STOPPING</td>
+<td>复用资格撤销、清理未完成</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th scope="col">状态转换</th>
+<th scope="col">触发条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ABSENT → STARTING</td>
+<td>执行权、容量、启动条件满足</td>
+</tr>
+<tr>
+<td>STARTING → BUSY</td>
+<td>初始化成功</td>
+</tr>
+<tr>
+<td>STARTING → STOPPING</td>
+<td>启动失败、取消、执行权失效</td>
+</tr>
+<tr>
+<td>BUSY → IDLE</td>
+<td>正常完成且 checkpoint 成功</td>
+</tr>
+<tr>
+<td>BUSY → STOPPING</td>
+<td>执行失败、取消、租约失效等现有条件</td>
+</tr>
+<tr>
+<td>IDLE → BUSY</td>
+<td>新 Turn 取得复用权</td>
+</tr>
+<tr>
+<td>IDLE → STOPPING</td>
+<td>超时、预算、配置失效、实例排空</td>
+</tr>
+<tr>
+<td>STOPPING → ABSENT</td>
+<td>全部受管理进程清理完成</td>
+</tr>
+</tbody>
+</table>
+<p>上表为设计契约，尚未做模型检查或真实代码竞态验证。</p>
+<h3>并发不变量</h3>
+<ul>
+<li>本地 Registry 统一持有状态，同 Session 单 Pod 不得同时创建两个有效 Worker。</li>
+<li>IDLE → BUSY 与 IDLE → STOPPING 原子互斥；STOPPING 不可复用。</li>
+<li>每次创建有独立 generation；旧退出事件、定时器和异步清理不能影响新 generation。</li>
+<li>所有退出路径最终且只释放一次预留；未退出不得提前释放。</li>
+<li>checkpoint 失败不得标记为可复用。</li>
+<li>启动、预热及重试不得绕过上述约束。</li>
+</ul>
+<h3>淘汰和清理</h3>
+<p>保留 30 min 空闲冻结；新增用户预算超限、Pod 容量不足及内存压力触发。普通淘汰采用 LRU，仅选择安全可释放的 IDLE。</p>
+<p>如果已有可靠任务类型标识，普通用户预算淘汰优先保留最近使用的一个交互式 Chat Worker，其余按 LRU；最佳努力，不为其永久保留资源。到期或实例压力允许回收。无法可靠区分任务来源时先维持 LRU，不承诺后台 Task 永远不影响 Chat。</p>
+<p>复用现有 Worker、Pi、supervisor、辅助进程清理路径；启动失败无孤儿进程，停止超时走既有强制清理，实例排空不接受新建，异常退出不泄漏容量。常规预算治理不终止 BUSY。</p>
+<h2>5. 多 Pod 与持久化恢复</h2>
+<table>
+<thead>
+<tr>
+<th scope="col">状态</th>
+<th scope="col">归属</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Session 持久化数据</td>
+<td>现有持久化存储</td>
+</tr>
+<tr>
+<td>Session 执行权</td>
+<td>现有 Lease（待验证）</td>
+</tr>
+<tr>
+<td>Worker、Registry、容量预留</td>
+<td>当前 Execution Pod</td>
+</tr>
+<tr>
+<td>User Idle Budget</td>
+<td>当前 Execution Pod</td>
+</tr>
+</tbody>
+</table>
+<p>不跨 Pod 同步 Registry，不持久化 Worker 进程状态。</p>
+<p>跨 Pod 派发：新 Pod 取得有效执行权、检查容量、创建/复用 Worker、恢复持久化状态并执行。旧 Pod 失去执行权进入清理；允许短暂存在旧进程，不允许其提交有效结果或覆盖新 checkpoint。T0 必须验证 Lease 失效检测及写入保护；不满足则在现有控制面补齐。</p>
+<p>实例重启后 Registry 为空，沿用现有 Run/checkpoint 协议。无新增自动重放，不承诺外部工具副作用 exactly-once。验收已提交状态不丢失、不被旧执行者覆盖，后续 Turn 正确恢复，无额外有效重复执行。</p>
+<h2>6. 用户与 Runtime 隔离</h2>
+<p>Worker 绑定现有 owner 与 Session。复用需满足上下文兼容，不能只检查进程存活。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">变化</th>
+<th scope="col">处理原则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SSO、Workspace、cwd、Session 目录</td>
+<td>目标身份兼容，不串用</td>
+</tr>
+<tr>
+<td>Skill、Guard、执行权限</td>
+<td>安全更新或失效重建</td>
+</tr>
+<tr>
+<td>LLM Provider、用户凭据</td>
+<td>按 Runtime 能力更新；不沿用其他用户或已失效配置</td>
+</tr>
+<tr>
+<td>checkpoint/resume context</td>
+<td>满足现有恢复契约</td>
+</tr>
+</tbody>
+</table>
+<p>无需所有字段进入新复用 Key；能安全逐 Turn 更新则继续动态更新，否则重建。不记录 Token 明文。区分资源归属与 Session/Bot/Task 的执行身份。</p>
+<p>公共生命周期与容量管理可被 Pi、Claude Code、Codex 复用，实际驻留语义由各 Adapter 决定。本期重点验证 Pi；其他 Runtime 不强制启用驻留，也不能引入回归。</p>
+<h2>7. Turn 0：先归因，再优化</h2>
+<h3>关键路径与测量</h3>
+<table>
+<thead>
+<tr>
+<th scope="col">阶段</th>
+<th scope="col">观测对象</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Acceptance</td>
+<td>受理、必要持久化</td>
+</tr>
+<tr>
+<td>Queue / Dispatch</td>
+<td>排队、领取、执行权</td>
+</tr>
+<tr>
+<td>Identity Resolution</td>
+<td>用户、Workspace、权限、Provider</td>
+</tr>
+<tr>
+<td>Skill Resolution</td>
+<td>发现、绑定、快照</td>
+</tr>
+<tr>
+<td>Worker Bootstrap</td>
+<td>拉起、模块加载</td>
+</tr>
+<tr>
+<td>Runtime Bootstrap</td>
+<td>Pi 等 Runtime 初始化</td>
+</tr>
+<tr>
+<td>Context Restore</td>
+<td>checkpoint / Session context</td>
+</tr>
+<tr>
+<td>Provider Request</td>
+<td>模型请求实际发出</td>
+</tr>
+<tr>
+<td>Provider First Token</td>
+<td>首有效 Token</td>
+</tr>
+<tr>
+<td>Event Delivery</td>
+<td>服务端事件传输</td>
+</tr>
+<tr>
+<td>UI First Text</td>
+<td>用户首次看到有效回答文本</td>
+</tr>
+</tbody>
+</table>
+<p>只记录真实存在阶段；并行阶段按关键路径分析，不直接相加；跨进程关联标识和可靠持续时间，不直接相减未经校准的时钟。</p>
+<p>分别测量 First Runtime Event、Provider TTFT、User-visible TTFT、Rook Critical-path Overhead。空事件或进度事件不算有效回答文本。</p>
+<h3>优化候选与准入</h3>
+<table>
+<thead>
+<tr>
+<th scope="col">候选</th>
+<th scope="col">实测选择条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Worker 模块加载</td>
+<td>关键路径主要开销</td>
+</tr>
+<tr>
+<td>Skill 解析绑定</td>
+<td>重复解析成本显著</td>
+</tr>
+<tr>
+<td>执行身份解析</td>
+<td>重复查询或可消除串行等待</td>
+</tr>
+<tr>
+<td>派发机制</td>
+<td>派发等待影响端到端时延</td>
+</tr>
+<tr>
+<td>Runtime 初始化</td>
+<td>Pi 初始化占主要耗时</td>
+</tr>
+<tr>
+<td>受控预热</td>
+<td>有可并行窗口、可证实净收益</td>
+</tr>
+</tbody>
+</table>
+<p>原报告派发轮询最多约 250 ms、预热预计节省 0.8–1.5 s；预计收益尚无充分依据。提前执行不等于节省时间。</p>
+<p>预热非必做：仅在证据支持时实施；不得在浏览 Session 时启动，不绕过用户、Workspace、权限、执行权、容量和内存，不与正式派发产生重复 Worker；支持取消、超时、失败清理、正常冷启动回退。没有有效执行权不得执行 Turn 或工具调用。</p>
+<h2>8. 可观测性</h2>
+<p>复用现有日志、指标与 Observer 接入，不新增独立平台。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">指标</th>
+<th scope="col">目的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Worker Count by State / Capacity / Reserved</td>
+<td>数量、状态、启动预留</td>
+</tr>
+<tr>
+<td>Idle Worker Count / Reuse Hit Rate</td>
+<td>驻留成本及收益</td>
+</tr>
+<tr>
+<td>Eviction Count by Reason / Reload Rate</td>
+<td>回收抖动</td>
+</tr>
+<tr>
+<td>Worker Startup Duration / Capacity Wait Duration</td>
+<td>初始化及资源等待</td>
+</tr>
+<tr>
+<td>Pod Memory Current / Peak</td>
+<td>内存压力</td>
+</tr>
+<tr>
+<td>OOM / Memory Pressure / Orphan Process Count</td>
+<td>过载及泄漏</td>
+</tr>
+<tr>
+<td>Provider TTFT / User-visible TTFT</td>
+<td>模型与用户感知</td>
+</tr>
+</tbody>
+</table>
+<p>事件覆盖创建/初始化、复用/失效、淘汰/冻结、等待/恢复、异常退出、跨实例恢复、关键路径阶段。run_id、session_id、generation 关联证据；用户/Session 高基数维度进入日志或 Trace，不作常规 Prometheus 标签。供 Observer Execution Diagnostics、Performance Analysis 消费；Observer UI 不阻塞 MR1。</p>
+<h2>9. 实施计划</h2>
+<h3>T0 · 代码事实与容量基线</h3>
+<p>核实当前 main Worker 创建、复用、退出及 checkpoint，Dispatcher/Lease 与容量释放协议，Pod Memory Limit、基础内存、Run 并发、空闲/启动/运行内存。</p>
+<p>原报告候选入口：<code>src/chat/capacity.ts</code>、<code>src/chat/isolated.ts</code>、<code>src/chat/native-worker.ts</code>、<code>src/chat/pi-rpc.ts</code>、<code>src/chat/manager.ts</code>、<code>src/chat/store.ts</code>、<code>CONTEXT.md</code>。不代表最终归属，现有满足约束的实现直接复用。</p>
+<p>交付实际调用/所有权图、安全容量依据、接入点和契约修正；确认 Lease 写入保护是否需要补齐。</p>
+<h3>MR1 · 生命周期与容量正确性</h3>
+<p>状态收口、generation、异步清理保护、用户空闲预算、Pod 硬容量、启动预留和回收、内存准入、现有调度等待、资源指标、冻结契约。完成资源压力、竞态、恢复、隔离验收。</p>
+<h3>MR2 · Turn 0 性能诊断</h3>
+<p>冷热阶段计时、Runtime 与 Provider 分离、UI 首文本、Multica 对照。交付真实归因与 MR3 具体优化项和收益预测，不是仅统计总耗时。</p>
+<h3>MR3 · 定向性能优化</h3>
+<p>根据 MR2 选择最高价值机制，交付实现、前后对照、容量和多轮回归、用户感知证据。达到目标即停止，不强制预热。</p>
+<h2>10. 验收与证据</h2>
+<h3>正确性及故障</h3>
+<table>
+<thead>
+<tr>
+<th scope="col">场景</th>
+<th scope="col">通过条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>同用户多 Session</td>
+<td>IDLE 数量最终收敛</td>
+</tr>
+<tr>
+<td>达到硬容量</td>
+<td>全状态及预留计数不突破</td>
+</tr>
+<tr>
+<td>全部 BUSY</td>
+<td>冷启动等待、不误杀</td>
+</tr>
+<tr>
+<td>满容量热 Session</td>
+<td>满足准入则复用</td>
+</tr>
+<tr>
+<td>并发启动</td>
+<td>原子预留无超卖</td>
+</tr>
+<tr>
+<td>淘汰与新 Turn 同时发生</td>
+<td>无重复 Worker 或误停</td>
+</tr>
+<tr>
+<td>旧 generation 延迟退出</td>
+<td>不影响新 Worker</td>
+</tr>
+<tr>
+<td>启动失败、等待取消</td>
+<td>无容量及进程泄漏</td>
+</tr>
+<tr>
+<td>checkpoint 失败</td>
+<td>不进入错误可复用状态</td>
+</tr>
+<tr>
+<td>淘汰后续接</td>
+<td>Session 正确恢复</td>
+</tr>
+<tr>
+<td>Pod 重启及滚动升级</td>
+<td>符合现有恢复契约</td>
+</tr>
+<tr>
+<td>跨 Pod 迁移</td>
+<td>过期执行者不能覆盖新状态</td>
+</tr>
+<tr>
+<td>多用户、Workspace 并发</td>
+<td>无上下文或凭据串用</td>
+</tr>
+<tr>
+<td>Runtime 配置变化</td>
+<td>正确更新或重建</td>
+</tr>
+</tbody>
+</table>
+<h3>资源压力</h3>
+<p>大量新 Session、空闲后并发突发、集中启动失败、长期混合冷热、内存压力、Chat/后台 Task 混合、连续冻结淘汰恢复循环。</p>
+<p>证据：数量硬边界不突破；目标生产负载范围无 OOM；无资源记账与受管理进程泄漏；负载降低后 Worker 数量和内存趋稳；等待可取消、遵守超时。以实际容器内存和生命周期证据为准。</p>
+<h3>性能验收</h3>
+<p>同 Runtime、Provider、模型、Workspace、Skill、负载下前后对照。建议冷热各至少 100 个样本，测 P50/P95，P99 用高样本量压力场景。受控 Provider/mock 隔离模型波动，真实 Provider 验证用户感知。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">指标</th>
+<th scope="col">建议验收目标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>热 Session 首事件</td>
+<td>保持第一期收益</td>
+</tr>
+<tr>
+<td>热 Session 可见文本</td>
+<td>无显著回归</td>
+</tr>
+<tr>
+<td>热路径 P95</td>
+<td>相对重测基线，波动 ≤ max(10%, 50 ms)</td>
+</tr>
+<tr>
+<td>冷 Session 首事件</td>
+<td>目标 2 s 以内</td>
+</tr>
+<tr>
+<td>Rook 冷启动关键路径</td>
+<td>目标 1 s 以内</td>
+</tr>
+<tr>
+<td>冷 Session 可见文本</td>
+<td>明确可重复下降</td>
+</tr>
+<tr>
+<td>复用命中率</td>
+<td>同负载符合预算预期</td>
+</tr>
+<tr>
+<td>容量等待</td>
+<td>区分正常与资源压力</td>
+</tr>
+</tbody>
+</table>
+<p>绝对目标沿用原方案，统计口径与负载适用范围由 MR2 明确；均未实测验收。未达目标须报告真实收益及瓶颈，不能以首事件提前等同体验改善。</p>
+<h2>11. 灰度与回退</h2>
+<p>Multica 完整验证 → 实测确定安全容量 → 小范围生产观察正常负载/并发等待/内存 → 扩大覆盖 → 独立上线冷启动优化。</p>
+<p>冷启动优化独立回退；驻留异常降低空闲预算，必要时设 0。不取消实例硬容量边界缓解排队，不常规强杀 BUSY。无需数据库迁移，保持持久化数据兼容。</p>
+<h2>12. 风险与关闭条件</h2>
+<table>
+<thead>
+<tr>
+<th scope="col">风险</th>
+<th scope="col">优先级</th>
+<th scope="col">关闭条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>并发启动超容量</td>
+<td>P0</td>
+<td>原子预留及压力验证</td>
+</tr>
+<tr>
+<td>淘汰误停执行</td>
+<td>P0</td>
+<td>状态互斥及竞态测试</td>
+</tr>
+<tr>
+<td>跨 Pod 旧执行者覆盖</td>
+<td>P0</td>
+<td>Lease 及写入保护验证</td>
+</tr>
+<tr>
+<td>用户/Workspace 串用</td>
+<td>P0</td>
+<td>真实 Runtime 隔离测试</td>
+</tr>
+<tr>
+<td>内存估算过于乐观</td>
+<td>P1</td>
+<td>混合负载峰值实测</td>
+</tr>
+<tr>
+<td>容量等待占槽位</td>
+<td>P1</td>
+<td>排队、取消及释放验证</td>
+</tr>
+<tr>
+<td>LRU 频繁冷启动</td>
+<td>P1</td>
+<td>命中率、淘汰及恢复时延</td>
+</tr>
+<tr>
+<td>后台 Task 影响 Chat</td>
+<td>P1</td>
+<td>混合负载及必要保护</td>
+</tr>
+<tr>
+<td>只有首事件收益</td>
+<td>P1</td>
+<td>UI 首文本前后对照</td>
+</tr>
+<tr>
+<td>观测开销</td>
+<td>P2</td>
+<td>指标基数及 Trace 成本</td>
+</tr>
+</tbody>
+</table>
+<h2>13. 契约修改与最终交付</h2>
+<p>建议替换仅按时间冻结的原契约：</p>
+<blockquote>
+<p>Rook 按 Session 管理可驻留的 Runtime Worker。空闲 Worker 可以因空闲时长、用户驻留预算、实例容量及资源压力而冻结或回收。常规容量治理不终止正在执行的 Turn。新 Worker 必须满足实例容量和执行准入条件；暂时不具备容量时，使用现有调度机制等待。Worker 驻留不改变 Session 的持久化恢复契约。</p>
+</blockquote>
+<p>最终交付：明确容量边界、可验证生命周期正确性、独立于常驻进程的恢复、压力下的稳定等待、冷启动归因与实际优化、资源/恢复/隔离/性能证据。</p>
+<p><strong>实施前必须完成 T0。</strong> 当前 main、生产内存、Lease 写入保护和 Dispatcher 接入未独立验证；用户空闲预算 2、实例容量候选 24、前台最佳努力保护、三阶段实施和性能阈值均为本次设计建议。只有驻留成本或淘汰性能损失仍显著，并独立验证 Runtime 切换语义后，才重新评估跨 Session Pi 复用。</p>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
