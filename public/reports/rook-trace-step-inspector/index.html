@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Trace Step 结构化渲染与执行检查器方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1>Rook Trace Step 结构化渲染与执行检查器方案</h1>
+<p>2026-12-06（北京时间） · 技术方案 · 设计评审版 · Rook / Chat Activity Presentation</p>
+<p><strong>目标：把 Trace 从平铺事件查看器升级为可定位、可追溯、可诊断的 Step Execution Inspector，同时保持现有 Chat、Statistics、Diagnosis 和三种 Runtime 的执行语义。</strong> 先修复三个已复现缺陷；再在有原生归属证据时展示 Step；最后建设当前 Run 的详细时间轴。没有证据时保留平铺活动，不制造模型请求边界。</p>
+<p>本方案基于当前 main <code>7916d7da19027494803d28e55c80b1cb550c2841</code> 的只读检查、36/36 专项测试和前端浏览器复现（1440/402px，合成 API）。原型均为合成数据视觉稿，不是实际实现或生产截图。新增采集机制、协议、UI 行为及性能门槛是本次提出的设计决定。代码尚未实施，原生异常序列和生产效果待验证。</p>
+<h2>1. 现状和真实问题</h2>
+<table>
+<thead>
+<tr>
+<th scope="col">优先级</th>
+<th scope="col">现象与证据</th>
+<th scope="col">源码定位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P0</td>
+<td>220 条记录的 Session 选择第 1 轮，选择器变化但仍只渲染第 2 轮；1440/402 均复现</td>
+<td>web/developer-tools/index.tsx:325–357，尾部窗口与定位分离</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>同一 Run 同时出现「已记录用户输入」与用户原文；两个视口复现</td>
+<td>trace.ts:406–443，两个 user row</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>搜索已加载 Context 的正文返回零条，并错误显示 Session 没有记录；两个视口复现</td>
+<td>trace.ts:519–527；index.tsx:303–310、408</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>当前 Run 内是 assistant/thinking/tool/retry/compaction 平铺，而不是业务 Step</td>
+<td>web/run-events.ts:197–202；trace.ts:330–343</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>三泳道重叠工具难区分，过滤记录会重新计算坐标；缺少当前 Run 的详图</td>
+<td>trace.ts:475–517；index.tsx:51–146、303–324</td>
+</tr>
+<tr>
+<td>P2</td>
+<td>Schema 查找使用最后一个包含同名工具的请求定义，关联未确认；选中详情时仍有无关信息</td>
+<td>index.tsx:182–254</td>
+</tr>
+</tbody>
+</table>
+<p>已验证基础能力：现有 RunEvent 增量投影、缓存、Canvas 概览、按轮次分组、统一标签色、检查器、事件重连/恢复、输入记录分页、Statistics 与 Diagnosis。不重写这些能力，不改变 Chat 主回答呈现。</p>
+<p>证据目录：仓库相对路径 <code>.scratch/trace-render-review-20261206/</code>（short.log、long.log、12 张合成夹具浏览器截图）。当前方案使用其中复现事实，不把合成数据当生产运行证据。</p>
+<h2>2. 范围和关键决策</h2>
+<table>
+<thead>
+<tr>
+<th scope="col">决策</th>
+<th scope="col">选择与依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>产品范围</td>
+<td>仅 Developer Tools 的 Trace 步骤、检索、导航、检查器、时间轴；与 L1 Observation / L2 Diagnosis 对齐</td>
+</tr>
+<tr>
+<td>视觉策略</td>
+<td>继续使用 Rook UI_DESIGN.md 的紧凑行、共享 token、ViewTabs、四类标签、低干扰布局，不复制 DSH 整个页面</td>
+</tr>
+<tr>
+<td>默认范围</td>
+<td>Session 概览 + 当前 Run 主列表；其他 Run 在选择器/概览中导航，不让全 Session 最后 200 条决定焦点</td>
+</tr>
+<tr>
+<td>结构来源</td>
+<td>Runtime 原生可证实的边界与归属；缺失则明确显示未关联 Activity</td>
+</tr>
+<tr>
+<td>兼容性</td>
+<td>保持现有 RunEvent/SSE、seq、正文及工具计数不变；新增结构证据独立于核心事件</td>
+</tr>
+<tr>
+<td>Runtime</td>
+<td>Pi 首先支持经验证的 Step；Claude Code/Codex 保留原生 Activity，不把 native Turn/Item 当 Model Step</td>
+</tr>
+<tr>
+<td>数据治理</td>
+<td>新结构证据第一期沿用 developer-tools-recording 的范围、owner 和 7 日保留；不扩大采集权限</td>
+</tr>
+<tr>
+<td>非目标</td>
+<td>不改 Agent Loop、不新增数据库/表、不记录隐藏推理/完整工具参数或消息历史、不引入通用 Trace 平台或自动评估</td>
+</tr>
+</tbody>
+</table>
+<p>若希望未开启输入记录的用户也拥有完整 Step 分组，需要单独确认结构元数据采集策略；本期默认不扩大既有授权范围。这不是禁止用户查看 Trace：普通 RunEvent 仍可查看，旧记录与未开启采集的 Run 继续显示 Activity。</p>
+<h2>3. UI 总体交互和信息架构</h2>
+<p>Session 一级页签仍为「对话 / 轨迹 / 统计 / 诊断」。Trace 由四个区域组成：</p>
+<ul>
+<li>工具栏：当前轮次选择、搜索、范围、显示内部记录、展开/折叠；低频控制进入同级筛选入口。明确「当前轮次 / 已加载 Session」搜索范围。</li>
+<li>Session 概览：保留三泳道 Canvas；点选/拖选用于定位，选中 Run 和记录有独立文字与焦点状态。默认不占用更多垂直空间。</li>
+<li>Run 执行列表：固定当前轮次摘要，用户输入、Run 级输入配置、Model Step/Activity、未关联记录按真实来源分层；Run 标题及状态不受子行分页裁切。</li>
+<li>Inspector：默认关闭，不占空间。点击 Step 或记录后展开，桌面占内容区约 36%，窄屏上下分区，短视口优先详情单区，关闭恢复原位置。</li>
+</ul>
+<h3>3.1 渲染视觉稿与具体交互约束</h3>
+<p>以下稿件使用合成输入、时延与工具名称，描述必须实现的状态；布局复用实际 Rook token 而非报告的排版体系。静态稿中的控件为展示状态，不是可操作的实际 Rook；后续 MR 以相同数据与视口的真实页面验收，不以截图或稿件代替业务验收。</p>
+<figure style="margin:16px auto;max-width:100%;min-width:0"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:8px;overflow:hidden;background:light-dark(#ffffff,#1e222b);color:light-dark(#202532,#e6eaf0);font:13px/1.4 var(--sans);min-width:0"><div style="padding:10px 10px 6px;font-weight:600;border-bottom:1px solid light-dark(#e8ebf0,#363c48)">资源分析 · Session</div><div style="display:flex;flex-wrap:wrap;align-items:stretch;gap:0 15px;min-height:40px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)"><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">对话</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid light-dark(#1c56bd,#a9c8ff);font-size:13px;color:light-dark(#1c56bd,#a9c8ff);font-weight:500">轨迹</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">统计</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">诊断</span></div><div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px"><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#1c56bd,#a9c8ff);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">第 2 轮 ▾</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">当前轮次</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">搜索</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">筛选</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">展开</span></div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:6px 10px"><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">输入</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:0%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span><span style="position:absolute;left:22%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span><span style="position:absolute;left:54%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span></span></div><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">模型</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:4%;width:13%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:25%;width:14%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:58%;width:13%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:88%;width:9%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span></span></div><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">工具</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:39%;width:12%;top:3px;height:6px;border-radius:1px;background:#c78940"></span><span style="position:absolute;left:71%;width:14%;top:3px;height:6px;border-radius:1px;background:#c78940"></span></span></div></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▾ 第 2 轮 · Pi</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">已结束 · 2 Step · 3 工具</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#365fae,#a9c8ff);background:light-dark(#eaf1fe,#29394f);white-space:nowrap;font-weight:500">用户</span><span style="min-width:0;padding-left:0px;font-size:13px;overflow-wrap:anywhere">分析资源使用率<small style="display:block;font-size:11px;color:light-dark(#4e5969,#bac2cf)">原文 / 实际输入证据</small></span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums"></span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▸ 本轮输入与配置</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">4 条证据</span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▸ Step 1 · 查询资源</strong><small style="display:block;margin-left:12px;color:light-dark(#4e5969,#bac2cf);font-size:11px">模型已结束 · 已关联</small></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">2 个工具 · 4.2s</span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▾ Step 2 · 读取配置并回答</strong><small style="display:block;margin-left:12px;color:light-dark(#4e5969,#bac2cf);font-size:11px">模型与工具已关联</small></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">1 个工具 · 2.1s</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#7655a7,#d6c1f5);background:light-dark(#f0eafa,#41354e);white-space:nowrap;font-weight:500">模型</span><span style="min-width:0;padding-left:10px;font-size:13px;overflow-wrap:anywhere">请求与输出</span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums">1.1s</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);white-space:nowrap;font-weight:500">工具</span><span style="min-width:0;padding-left:10px;font-size:13px;overflow-wrap:anywhere">读取配置<small style="display:block;font-size:11px;color:light-dark(#4e5969,#bac2cf)">read_config</small></span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums">0.8s</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#5d687a,#c6ceda);background:light-dark(#edf0f3,#343a45);white-space:nowrap;font-weight:500">系统</span><span style="min-width:0;padding-left:10px;font-size:13px;overflow-wrap:anywhere">Step 边界已确认</span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums">已结束</span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▸ 未关联活动</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">0 条</span></div></div><figcaption>V1｜合成视觉稿：默认折叠已结束 Step；此处人为展开 Step 2。固定 Run 标题、用户输入、配置入口；左侧类型列稳定。</figcaption></figure>
+<p><strong>V1 · 默认与展开</strong>：选中 Run 后固定用户输入和 Run 摘要。Step 行以 35px 为通常最小高度，显示编号、模型状态、已观察工具数、耗时（口径见第 7 节）；已完成 Step 默认折叠，活跃 Step 默认展开并保持用户手动选择。失败 Step 标题显示异常数；用户可展开，不能将异常隐入无提示的折叠。展开后保留 48px 类别列、13px 文本、11px 标签和右对齐状态/耗时；子行使用轻量缩进但不破坏类别列稳定。输入配置作为 Run 级折叠项，只有具有可靠关联的证据才在 Step 内显示引用，不重复复制长正文。</p>
+<figure style="margin:16px auto;max-width:100%;min-width:0"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:8px;overflow:hidden;background:light-dark(#ffffff,#1e222b);color:light-dark(#202532,#e6eaf0);font:13px/1.4 var(--sans);min-width:0"><div style="padding:10px 10px 6px;font-weight:600;border-bottom:1px solid light-dark(#e8ebf0,#363c48)">资源分析 · 选中 Step</div><div style="display:flex;flex-wrap:wrap;align-items:stretch;gap:0 15px;min-height:40px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)"><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">对话</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid light-dark(#1c56bd,#a9c8ff);font-size:13px;color:light-dark(#1c56bd,#a9c8ff);font-weight:500">轨迹</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">统计</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">诊断</span></div><div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px"><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#1c56bd,#a9c8ff);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">第 2 轮 ▾</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">当前轮次</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">搜索</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">筛选</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">展开</span></div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:6px 10px"><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">输入</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:0%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span><span style="position:absolute;left:22%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span><span style="position:absolute;left:54%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span></span></div><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">模型</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:4%;width:13%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:25%;width:14%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:58%;width:13%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:88%;width:9%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span></span></div><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">工具</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:39%;width:12%;top:3px;height:6px;border-radius:1px;background:#c78940"></span><span style="position:absolute;left:71%;width:14%;top:3px;height:6px;border-radius:1px;background:#c78940"></span></span></div></div><div style="display:flex;flex-wrap:wrap;align-items:stretch;min-width:0"><div style="flex:1 1 390px;min-width:0"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▾ 第 2 轮 · Pi</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">已结束 · 2 Step · 3 工具</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#365fae,#a9c8ff);background:light-dark(#eaf1fe,#29394f);white-space:nowrap;font-weight:500">用户</span><span style="min-width:0;padding-left:0px;font-size:13px;overflow-wrap:anywhere">分析资源使用率<small style="display:block;font-size:11px;color:light-dark(#4e5969,#bac2cf)">原文 / 实际输入证据</small></span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums"></span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▸ 本轮输入与配置</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">4 条证据</span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#eef3fe,#27374f);box-shadow:inset 2px 0 light-dark(#1c56bd,#a9c8ff);"><span style="min-width:0"><strong>▾ Step 1 · 查询资源</strong><small style="display:block;margin-left:12px;color:light-dark(#4e5969,#bac2cf);font-size:11px">原生边界已确认</small></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">2 个工具 · 4.2s</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#7655a7,#d6c1f5);background:light-dark(#f0eafa,#41354e);white-space:nowrap;font-weight:500">模型</span><span style="min-width:0;padding-left:8px;font-size:13px;overflow-wrap:anywhere">模型请求</span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums">1.7s</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#7655a7,#d6c1f5);background:light-dark(#f0eafa,#41354e);white-space:nowrap;font-weight:500">思考</span><span style="min-width:0;padding-left:8px;font-size:13px;overflow-wrap:anywhere">Runtime 未提供正文</span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums">1.2s</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);white-space:nowrap;font-weight:500">工具</span><span style="min-width:0;padding-left:8px;font-size:13px;overflow-wrap:anywhere">查询 CPU</span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums">2.0s</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);white-space:nowrap;font-weight:500">工具</span><span style="min-width:0;padding-left:8px;font-size:13px;overflow-wrap:anywhere">查询 GPU</span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums">2.5s</span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▸ Step 2 · 输出结果</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">2.1s</span></div></div><div style="min-width:0;flex:1 1 225px;border-left:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#ffffff,#1e222b);padding:8px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:6px"><strong>Step 1 · 概述</strong><span aria-label="关闭详情" style="font-size:15px;color:light-dark(#4e5969,#bac2cf)">×</span></div><div style="display:flex;flex-wrap:wrap;align-items:stretch;gap:0 15px;min-height:40px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)"><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid light-dark(#1c56bd,#a9c8ff);font-size:13px;color:light-dark(#1c56bd,#a9c8ff);font-weight:500">概述</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">输入证据</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">活动</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">原始记录</span></div><div style="padding:8px 2px"><div style="display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px"><span style="color:light-dark(#4e5969,#bac2cf)">状态</span><span>已结束；工具 2/2 有结果</span></div><div style="display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px"><span style="color:light-dark(#4e5969,#bac2cf)">模型</span><span>Pi · 示例模型</span></div><div style="display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px"><span style="color:light-dark(#4e5969,#bac2cf)">模型耗时</span><span>1.7 s（已报告）</span></div><div style="display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px"><span style="color:light-dark(#4e5969,#bac2cf)">工具累计</span><span>4.5 s</span></div><div style="display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px"><span style="color:light-dark(#4e5969,#bac2cf)">工具占用</span><span>约 2.5 s（估算）</span></div><div style="display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px"><span style="color:light-dark(#4e5969,#bac2cf)">输入</span><span>Run 级证据；关联未确认</span></div><div style="display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px"><span style="color:light-dark(#4e5969,#bac2cf)">边界</span><span>原生 turn_start / turn_end</span></div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px;color:light-dark(#4e5969,#bac2cf);font-size:12px">所有指标为合成展示数据。</div></div></div></div></div><figcaption>V2｜合成视觉稿：桌面右侧 Inspector 约 36%；窄屏按现有响应式规则转上下区。选中 Step 可读模型、工具及证据，明确未确认输入关联。</figcaption></figure>
+<p><strong>V2 · 检查器</strong>：选中 Step 时先显示概述（模型/状态/工具/耗时、usage 与 coverage），再提供输入证据、活动、原始记录；选中 Tool 时继续沿用现有概述、参数、结果、Schema、计时、原始 RunEvent。无证据的选项显示明确缺失，不伪造正文或零。选中行保持左侧 2px 选中线、低强调背景、独立键盘焦点；关闭详情后恢复触发按钮焦点或回到当前 Run 标题。</p>
+<figure style="margin:16px auto;max-width:100%;min-width:0"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:8px;overflow:hidden;background:light-dark(#ffffff,#1e222b);color:light-dark(#202532,#e6eaf0);font:13px/1.4 var(--sans);min-width:0"><div style="padding:10px 10px 6px;font-weight:600;border-bottom:1px solid light-dark(#e8ebf0,#363c48)">资源分析 · 执行中</div><div style="display:flex;flex-wrap:wrap;align-items:stretch;gap:0 15px;min-height:40px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)"><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">对话</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid light-dark(#1c56bd,#a9c8ff);font-size:13px;color:light-dark(#1c56bd,#a9c8ff);font-weight:500">轨迹</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">统计</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">诊断</span></div><div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px"><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#1c56bd,#a9c8ff);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">第 2 轮 ▾</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">当前轮次</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">搜索</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">筛选</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">展开</span></div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:6px 10px"><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">输入</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:0%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span><span style="position:absolute;left:22%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span><span style="position:absolute;left:54%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span></span></div><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">模型</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:4%;width:13%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:25%;width:14%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:58%;width:13%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:88%;width:9%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span></span></div><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">工具</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:39%;width:12%;top:3px;height:6px;border-radius:1px;background:#c78940"></span><span style="position:absolute;left:71%;width:14%;top:3px;height:6px;border-radius:1px;background:#c78940"></span></span></div></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▾ 第 2 轮 · Pi</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">运行中 · 3 Step</span></div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px;color:light-dark(#b54708,#f3c38e);font-size:12px">执行记录正在重连；已加载 38 条，正在补齐</div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#365fae,#a9c8ff);background:light-dark(#eaf1fe,#29394f);white-space:nowrap;font-weight:500">用户</span><span style="min-width:0;padding-left:0px;font-size:13px;overflow-wrap:anywhere">分析资源使用率<small style="display:block;font-size:11px;color:light-dark(#4e5969,#bac2cf)">原文 / 实际输入证据</small></span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums"></span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▸ 本轮输入与配置</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">4 条证据</span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▸ Step 1 · 查询 CPU</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">已结束 · 3.4s</span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▸ Step 2 · 查询 GPU</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#b42318,#ff9992);max-width:42%">已结束 · 1 个失败</span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▾ Step 3 · 检查配置</strong><small style="display:block;margin-left:12px;color:light-dark(#4e5969,#bac2cf);font-size:11px">最近已观察状态；连接中断</small></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">工具执行中</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#7655a7,#d6c1f5);background:light-dark(#f0eafa,#41354e);white-space:nowrap;font-weight:500">模型</span><span style="min-width:0;padding-left:10px;font-size:13px;overflow-wrap:anywhere">模型请求已结束</span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums">1.2s</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);white-space:nowrap;font-weight:500">工具</span><span style="min-width:0;padding-left:10px;font-size:13px;overflow-wrap:anywhere">读取配置</span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums">运行中</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);white-space:nowrap;font-weight:500">工具</span><span style="min-width:0;padding-left:10px;font-size:13px;overflow-wrap:anywhere">查询实例<small style="display:block;font-size:11px;color:light-dark(#4e5969,#bac2cf)">等待后续记录</small></span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums">未确认</span></div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px;color:light-dark(#4e5969,#bac2cf);font-size:12px">终态场景：若 Run 已停止且未观察工具结束，显示未确认 / 已停止，不自动补成功。</div></div><figcaption>V3｜合成视觉稿：失败折叠标题有异常提示；活跃 Step 展开，重连期间保留最近证据与不确定性。</figcaption></figure>
+<p><strong>V3 · 运行中、异常及部分数据</strong>：区分「正在执行」「连接中断，记录补齐中」「Run 已终止，部分记录未确认」。不会因收到终态而把缺失工具补标成功。未知时延用「未报告」或点标记，活动状态不参与确认耗时合计。失败、已停止、未完成、未知各自有文字；失败的工具可在折叠标题或异常筛选中直接定位。Step 已结束不代表所有工具成功。</p>
+<figure style="margin:16px auto;max-width:100%;min-width:0"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:8px;overflow:hidden;background:light-dark(#ffffff,#1e222b);color:light-dark(#202532,#e6eaf0);font:13px/1.4 var(--sans);min-width:0"><div style="padding:10px 10px 6px;font-weight:600;border-bottom:1px solid light-dark(#e8ebf0,#363c48)">资源分析 · 历史与搜索</div><div style="display:flex;flex-wrap:wrap;align-items:stretch;gap:0 15px;min-height:40px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)"><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">对话</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid light-dark(#1c56bd,#a9c8ff);font-size:13px;color:light-dark(#1c56bd,#a9c8ff);font-weight:500">轨迹</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">统计</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">诊断</span></div><div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px"><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#1c56bd,#a9c8ff);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">第 1 轮 ▾</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">已加载 Session</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">搜索：project</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">清除</span></div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:6px 10px"><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">输入</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:0%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span><span style="position:absolute;left:22%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span><span style="position:absolute;left:54%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span></span></div><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">模型</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:4%;width:13%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:25%;width:14%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:58%;width:13%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:88%;width:9%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span></span></div><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">工具</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:39%;width:12%;top:3px;height:6px;border-radius:1px;background:#c78940"></span><span style="position:absolute;left:71%;width:14%;top:3px;height:6px;border-radius:1px;background:#c78940"></span></span></div></div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px;color:light-dark(#4e5969,#bac2cf);font-size:12px">已加载 2/2 轮 · 输入记录部分覆盖 · 1 条匹配</div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▾ 第 1 轮 · Claude Code</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">成功 · 记录未关联 Step</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#365fae,#a9c8ff);background:light-dark(#eaf1fe,#29394f);white-space:nowrap;font-weight:500">用户</span><span style="min-width:0;padding-left:0px;font-size:13px;overflow-wrap:anywhere">读取上一轮资源记录<small style="display:block;font-size:11px;color:light-dark(#4e5969,#bac2cf)">用户原文</small></span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums"></span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#eef3fe,#27374f);box-shadow:inset 2px 0 light-dark(#1c56bd,#a9c8ff);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#5d687a,#c6ceda);background:light-dark(#edf0f3,#343a45);white-space:nowrap;font-weight:500">配置</span><span style="min-width:0;padding-left:0px;font-size:13px;overflow-wrap:anywhere">project_context<small style="display:block;font-size:11px;color:light-dark(#4e5969,#bac2cf)">命中已加载 Context 正文</small></span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums"></span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▾ Activity · 原生事件</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">未记录 Step 归属</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);white-space:nowrap;font-weight:500">工具</span><span style="min-width:0;padding-left:0px;font-size:13px;overflow-wrap:anywhere">读取文件</span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums">0.8s</span></div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px;color:light-dark(#4e5969,#bac2cf);font-size:12px">没有匹配时：已加载记录中没有匹配项。输入未加载时另显示读取入口。</div></div><figcaption>V4｜合成视觉稿：选择历史轮次即切换列表；搜索命中 Context 证据；无 Step 归属的历史或其他 Runtime 使用平铺 Activity。</figcaption></figure>
+<p><strong>V4 · 长轨迹导航、搜索和兼容降级</strong>：RunPicker 切换只展示对应 Run 的窗口（初始尾部 200 条或等价分页），保留 Run 级摘要和已选 Step 所在路径。Session 范围搜索结果按 Run 分组；点击旧 Run 结果明确切换目标并加载相应记录。当前 Run 中无命中显示「已加载记录中没有匹配项」；未加载、部分记录、过期、无权限或读取失败各有不同提示及可执行入口。未关联/旧 Run 保持平铺并标明「未记录 Step 归属」。</p>
+<figure style="margin:16px auto;max-width:100%;min-width:0"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:8px;overflow:hidden;background:light-dark(#ffffff,#1e222b);color:light-dark(#202532,#e6eaf0);font:13px/1.4 var(--sans);min-width:0"><div style="padding:10px 10px 6px;font-weight:600;border-bottom:1px solid light-dark(#e8ebf0,#363c48)">资源分析 · 本轮详细时间轴</div><div style="display:flex;flex-wrap:wrap;align-items:stretch;gap:0 15px;min-height:40px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)"><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">对话</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid light-dark(#1c56bd,#a9c8ff);font-size:13px;color:light-dark(#1c56bd,#a9c8ff);font-weight:500">轨迹</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">统计</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">诊断</span></div><div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px"><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#1c56bd,#a9c8ff);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">第 2 轮 ▾</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">当前轮次</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">搜索</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">筛选</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">展开</span></div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:6px 10px"><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">输入</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:0%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span><span style="position:absolute;left:22%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span><span style="position:absolute;left:54%;width:3%;top:3px;height:6px;border-radius:1px;background:#648dd2"></span></span></div><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">模型</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:4%;width:13%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:25%;width:14%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:58%;width:13%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span><span style="position:absolute;left:88%;width:9%;top:3px;height:6px;border-radius:1px;background:#8b78bd"></span></span></div><div style="display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:6px;height:13px"><span style="font-size:10px;color:light-dark(#4e5969,#bac2cf)">工具</span><span style="position:relative;display:block;height:12px;background:light-dark(#f7f8fa,#262b35)"><span style="position:absolute;left:39%;width:12%;top:3px;height:6px;border-radius:1px;background:#c78940"></span><span style="position:absolute;left:71%;width:14%;top:3px;height:6px;border-radius:1px;background:#c78940"></span></span></div></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▾ 本轮时间轴</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">相对时间 · 估算</span></div><div style="padding:10px;min-width:0"><div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:6px;align-items:center"><span></span><span style="display:flex;justify-content:space-between;font-size:11px;color:light-dark(#4e5969,#bac2cf)"><span>0s</span><span>2s</span><span>4s</span><span>6s</span></span></div><div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:6px;align-items:center;min-height:29px"><span style="font-size:12px">模型 1</span><div style="position:relative;min-width:0;height:24px;background:light-dark(#f7f8fa,#262b35)"><div style="position:absolute;left:0.0%;width:25.0%;height:20px;top:2px;background:color-mix(in srgb,#8b78bd 32%,light-dark(#ffffff,#1e222b));border:1px solid #8b78bd;border-radius:3px;display:grid;place-items:center;font-size:11px;white-space:nowrap">1.5s</div></div></div><div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:6px;align-items:center;min-height:29px"><span style="font-size:12px">Tool A</span><div style="position:relative;min-width:0;height:24px;background:light-dark(#f7f8fa,#262b35)"><div style="position:absolute;left:25.0%;width:33.33333333333333%;height:20px;top:2px;background:color-mix(in srgb,#c78940 32%,light-dark(#ffffff,#1e222b));border:1px solid #c78940;border-radius:3px;display:grid;place-items:center;font-size:11px;white-space:nowrap">2.0s</div></div></div><div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:6px;align-items:center;min-height:29px"><span style="font-size:12px">Tool B</span><div style="position:relative;min-width:0;height:24px;background:light-dark(#f7f8fa,#262b35)"><div style="position:absolute;left:25.0%;width:41.66666666666667%;height:20px;top:2px;background:color-mix(in srgb,#c78940 32%,light-dark(#ffffff,#1e222b));border:1px solid #c78940;border-radius:3px;display:grid;place-items:center;font-size:11px;white-space:nowrap">2.5s</div></div></div><div style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:6px;align-items:center;min-height:29px"><span style="font-size:12px">模型 2</span><div style="position:relative;min-width:0;height:24px;background:light-dark(#f7f8fa,#262b35)"><div style="position:absolute;left:66.66666666666666%;width:33.33333333333333%;height:20px;top:2px;background:color-mix(in srgb,#8b78bd 32%,light-dark(#ffffff,#1e222b));border:1px solid #8b78bd;border-radius:3px;display:grid;place-items:center;font-size:11px;white-space:nowrap">2.0s</div></div></div></div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px;color:light-dark(#4e5969,#bac2cf);font-size:12px">已知工具累计 4.5s · 估算占用 2.5s · 2/2 个有耗时</div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▾ Step 1 · 查询资源</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">2 个工具</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(44px,max-content);align-items:center;gap:8px;min-height:35px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:5px 10px;background:light-dark(#eef3fe,#27374f);box-shadow:inset 2px 0 light-dark(#1c56bd,#a9c8ff);"><span style="font-size:11px;line-height:16px;display:inline-block;width:fit-content;max-width:48px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);white-space:nowrap;font-weight:500">工具</span><span style="min-width:0;padding-left:0px;font-size:13px;overflow-wrap:anywhere">Tool B</span><span style="text-align:right;font-size:12px;color:light-dark(#4e5969,#bac2cf);font-variant-numeric:tabular-nums">2.5s</span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);"><span style="min-width:0"><strong>▸ Step 2 · 输出结果</strong></span><span style="font-size:12px;text-align:right;color:light-dark(#4e5969,#bac2cf);max-width:42%">已结束</span></div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px;color:light-dark(#4e5969,#bac2cf);font-size:12px">筛选只改变显隐；缺失耗时显示点标记，不计入已知区间。</div></div><figcaption>V5｜合成视觉稿：0–6s 相对坐标，Tool A/B 的区间分行；可与 Step/工具列表联动。示例数值仅用于验收设计。</figcaption></figure>
+<p><strong>V5 · 当前 Run 详细时间轴</strong>：默认只显示全 Session 概览，按需展开「本轮时间轴」；有真实计时和关联时分行展示模型、并行工具及 Step 区间。横轴为相对 Run 时间，搜索与内部记录筛选仅影响显隐/高亮，不改变既定时间坐标。没有记录的耗时不是零；不提供伪造关键路径。</p>
+<figure style="margin:16px auto;max-width:360px;min-width:0"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:8px;overflow:hidden;background:light-dark(#ffffff,#1e222b);color:light-dark(#202532,#e6eaf0);font:13px/1.4 var(--sans);min-width:0"><div style="padding:10px 10px 6px;font-weight:600;border-bottom:1px solid light-dark(#e8ebf0,#363c48)">资源分析 · 窄屏短视口</div><div style="display:flex;flex-wrap:wrap;align-items:stretch;gap:0 15px;min-height:40px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)"><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">对话</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid light-dark(#1c56bd,#a9c8ff);font-size:13px;color:light-dark(#1c56bd,#a9c8ff);font-weight:500">轨迹</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">统计</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">诊断</span></div><div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px"><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#1c56bd,#a9c8ff);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">第 2 轮 ▾</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">搜索</span><span style="display:inline-block;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;line-height:18px">筛选</span></div><div style="min-width:0;flex:1 1 225px;border-left:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#ffffff,#1e222b);padding:8px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:6px"><strong>Step 2 · 检查器</strong><span aria-label="关闭详情" style="font-size:15px;color:light-dark(#4e5969,#bac2cf)">×</span></div><div style="display:flex;flex-wrap:wrap;align-items:stretch;gap:0 15px;min-height:40px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)"><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid light-dark(#1c56bd,#a9c8ff);font-size:13px;color:light-dark(#1c56bd,#a9c8ff);font-weight:500">概述</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">输入证据</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">活动</span><span style="display:inline-flex;align-items:center;min-height:40px;padding:0 2px;border-bottom:2px solid transparent;font-size:13px;color:light-dark(#4e5969,#bac2cf);font-weight:400">原始记录</span></div><div style="padding:8px 2px"><div style="display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px"><span style="color:light-dark(#4e5969,#bac2cf)">状态</span><span>未完成</span></div><div style="display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px"><span style="color:light-dark(#4e5969,#bac2cf)">原因</span><span>Run 已停止</span></div><div style="display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px"><span style="color:light-dark(#4e5969,#bac2cf)">模型</span><span>未报告</span></div><div style="display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px"><span style="color:light-dark(#4e5969,#bac2cf)">输入</span><span>部分覆盖</span></div><div style="display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:4px 0;font-size:12px"><span style="color:light-dark(#4e5969,#bac2cf)">下一步</span><span>关闭详情回到所选 Step</span></div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px;color:light-dark(#4e5969,#bac2cf);font-size:12px">原始记录可局部滚动；关闭入口保持可见。</div></div></div></div><figcaption>V6｜合成视觉稿：短视口只显示详情，关闭后回到原选择；正常窄屏为上下分区。</figcaption></figure><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;margin:12px 0"><figure style="margin:16px auto;max-width:100%;min-width:0"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:8px;overflow:hidden;background:light-dark(#ffffff,#1e222b);color:light-dark(#202532,#e6eaf0);font:13px/1.4 var(--sans);min-width:0"><div style="padding:10px 10px 6px;font-weight:600;border-bottom:1px solid light-dark(#e8ebf0,#363c48)">读取中</div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px;color:light-dark(#4e5969,#bac2cf);font-size:12px">正在读取本轮执行记录…</div></div><figcaption>加载状态</figcaption></figure><figure style="margin:16px auto;max-width:100%;min-width:0"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:8px;overflow:hidden;background:light-dark(#ffffff,#1e222b);color:light-dark(#202532,#e6eaf0);font:13px/1.4 var(--sans);min-width:0"><div style="padding:10px 10px 6px;font-weight:600;border-bottom:1px solid light-dark(#e8ebf0,#363c48)">无匹配</div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px;color:light-dark(#4e5969,#bac2cf);font-size:12px">已加载记录中没有匹配项。</div></div><figcaption>搜索空态</figcaption></figure><figure style="margin:16px auto;max-width:100%;min-width:0"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:8px;overflow:hidden;background:light-dark(#ffffff,#1e222b);color:light-dark(#202532,#e6eaf0);font:13px/1.4 var(--sans);min-width:0"><div style="padding:10px 10px 6px;font-weight:600;border-bottom:1px solid light-dark(#e8ebf0,#363c48)">部分覆盖</div><div style="border-bottom:1px solid light-dark(#e8ebf0,#363c48);padding:7px 10px;color:light-dark(#4e5969,#bac2cf);font-size:12px">输入记录已过期；仍可查看 RunEvent。</div></div><figcaption>降级状态</figcaption></figure></div>
+<p><strong>V6 · 窄屏和短视口</strong>：≤720px 沿用上下分区，内容区过短时只保留 Inspector 和关闭入口。顶部页签仍可横向滚动；工具栏可换行、独立滚动，不把正文挤出视口。详情正文和原始记录允许局部滚动/换行。触屏不依赖 hover，关闭/筛选/展开可触达，键盘可完整使用。</p>
+<h3>3.2 交互契约</h3>
+<table>
+<thead>
+<tr>
+<th scope="col">动作</th>
+<th scope="col">预期行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>打开 Trace</td>
+<td>默认最新 Run；展示真实加载状态；不阻塞 Chat</td>
+</tr>
+<tr>
+<td>RunPicker 切换</td>
+<td>先变更目标 Run、定位窗口并加载；不显示与选择器不一致的列表</td>
+</tr>
+<tr>
+<td>点击 Session Canvas</td>
+<td>定位所属 Run 和 recordKey；保证目标已进入窗口、展开祖先并滚动到目标</td>
+</tr>
+<tr>
+<td>展开/折叠</td>
+<td>Run 内按 Step 独立控制；明确全部展开/收起；流式更新不覆盖手动操作</td>
+</tr>
+<tr>
+<td>搜索</td>
+<td>默认当前 Run，显式切换已加载 Session；高亮命中、区分无结果/部分覆盖；清空恢复原视图锚点</td>
+</tr>
+<tr>
+<td>选择记录</td>
+<td>详情与选中 Run 一致；由稳定 ID 绑定；刷新/重连尽量恢复仍存在的选择</td>
+</tr>
+<tr>
+<td>跳往诊断</td>
+<td>复用现有 Diagnosis 入口，切换相同 runId；证据有明确 ID 时可定位原记录</td>
+</tr>
+<tr>
+<td>用户主动滚动</td>
+<td>停止自动跟随；显示「回到最新」；用户恢复后才跟随</td>
+</tr>
+<tr>
+<td>切换 Session/账号</td>
+<td>清理上一 Session 的选择、缓存和进行中读取；不能串用证据</td>
+</tr>
+</tbody>
+</table>
+<h2>4. 目标数据模型与可靠归属</h2>
+<p>仓库 CONTEXT.md:33–34：Turn 对应 Run；Step 定义为一次模型请求及其触发的工具调用，Pi 原生 turn_end 为 Step 结束。当前 ProcessStep 是活动投影，不应为实现本方案重命名整个 Chat 代码或修改其业务含义。新增仅 Trace 使用的分组视图：</p>
+<table>
+<thead>
+<tr>
+<th scope="col">对象</th>
+<th scope="col">标识与内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RunView</td>
+<td>sessionId/runId、Run 状态、覆盖、消息/Run 级证据、StepGroup、未关联 Activity</td>
+</tr>
+<tr>
+<td>StepGroup</td>
+<td>runId + stepId；原生边界证据、模型输出引用、工具引用、Step 状态、计时及覆盖</td>
+</tr>
+<tr>
+<td>ActivityRef</td>
+<td>现有 recordKey / outputId / callId（含现有 attemptId 语义）；不复制正文</td>
+</tr>
+<tr>
+<td>InputRef</td>
+<td>现有输入 index、来源、内容 hash；只有明确归属才关联 Step</td>
+</tr>
+<tr>
+<td>Unassigned</td>
+<td>缺失或冲突证据的真实活动；按原 seq 排序，不丢弃、不猜测</td>
+</tr>
+</tbody>
+</table>
+<p>UI 的每一条 Activity 只有一个归属位置，原始 RunEvent 仍然可通过检查器完整访问。Run 级输入可被多个 Step 引用，但正文只在检查器按需展示；Statistics 不通过 Step 分组重新统计 Token/工具，继续使用既有原生用量和 toolTime。Diagnosis 使用同一来源引用，避免两套事实。</p>
+<h3>4.1 三种 Runtime 的真实能力</h3>
+<table>
+<thead>
+<tr>
+<th scope="col">Runtime</th>
+<th scope="col">已核实源码</th>
+<th scope="col">本轮策略</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pi</td>
+<td>安装的 @earendil-works/pi-agent-core 1.7.0，dist/agent-loop.js:118–185 原生 turn_start → assistant message → toolCalls/toolResults → turn_end；352–364/648–659 工具 ID</td>
+<td>用原生边界及同一 toolCallId 建立归属；验证 retry、终止、补发、驻留续接后启用</td>
+</tr>
+<tr>
+<td>Claude Code</td>
+<td>src/runtime/claude-code.ts:201–219 工具 Hook 使用 tool_use_id；310–328 主线程文本按 message.id/block index，上层过滤子 Agent 文本</td>
+<td>Tool/Assistant 原生 Activity；不把文本块或 SDK result 当一次 Provider 请求；未来独立证据再分组</td>
+</tr>
+<tr>
+<td>Codex</td>
+<td>src/runtime/codex-app-server.ts:329–418 原生 Turn、Item、子线程及工具报告；agentMessage 是输出 Item，不是模型请求</td>
+<td>保留 Turn/Item 活动；不按 Item 数推断 Model Step，子线程不强行归入主线程模型请求</td>
+</tr>
+</tbody>
+</table>
+<p>Pi 的 Rook 适配器 src/chat/pi-events.ts:47、107–108、134–176：turn_start 目前用于创建 assistant 输出，message_end 之后 current 清空；原生工具 ID 转换为 Rook callId 时没有保存模型请求归属。src/chat/pi-rpc.ts:512 已消费 turn_end 用于 checkpoint，说明边界存在。正常 Agent Loop 顺序有静态证据，不代表真实 Provider retry/compaction/异常序列已验证。</p>
+<h3>4.2 Pi Step 关联算法及异常边界</h3>
+<ol>
+<li>识别原生 turn_start，建立 Run 内新 stepId（与 Runtime 进程驻留无关）；未确认模型启动时只标准备，不计作已观测模型请求。关联原生 assistant_started/outputId、thinking.outputId；模型调用和工具执行状态分别维护。</li>
+<li>从 assistant message_end 的 toolCall block 收集原生 ID（只在进程内保留原始 ID，不保存完整参数）。tool_execution_start 到达时使用同一 native toolCallId 与活动 callId 建立显式关系。工具进度和完成沿用同一调用标识。</li>
+<li>原生 turn_end 与正确 Step 对应并记录结束；不能用 assistant_completed 结束含工具的 Step。空、错误、未执行工具、截断参数等原生分支保留真实状态，不把 tool report 当已证实的外部副作用。</li>
+<li>重试、压缩、discard 先保留 Activity；若原生证据能证明 attempt 属于同一 Step 则显示其 attempt 记录，否则标未关联。不同已确认模型请求不合并为一个成功请求；native turn 内重试语义、turn_start 重入等由 T0 契约探针确定。</li>
+<li>缺少起始、结束或 ID 重复/冲突，禁止按事件相邻、名称或时间猜归属。保留未关联项和部分覆盖标记；迟到证据只在确认同 Run/attempt 时补关系。</li>
+<li>新 Run/执行实例重建时独立绑定 generation；不得跨 Run 或旧执行权重用局部 ID。核实 Rook 实际 outputId/callId 的 attempt 封装后，结构引用必须与持久化 key 完全一致。</li>
+</ol>
+<h3>4.3 输入关联：不做虚假完整链路</h3>
+<p>src/chat/pi-rpc-extension.ts:34–43 对相同记录类型与签名去重，192–215 在 context/before_provider_request hook 上报；RPC stdout 与 extension IPC 输入是不同链路。当前输入记录含 at/index，但没有可证明的 requestId。现有「本轮输入」并不等于某个模型请求的完整上下文。</p>
+<p>本期 Step 一级首先精确关联模型输出/思考状态/工具。Run 级 System Prompt、Context、Skill Catalog、请求配置仍作为真实采集证据展示；Step 内允许显示「本轮有输入记录，未确认与此 Step 的关联」。不以最近 timestamp 或相同内容自动建立关系。只有 T0 证明可在同一请求生命周期传递稳定标识并保持 dedup/index/省略语义时，MR2B 才增加 input_ref；配置沿用关系也需明确证明（例如同一签名的引用），不可将去重后缺少记录解释成没有上下文。</p>
+<p>真实 Skill 使用沿用 Observer 的证据规则；原生发现不等于使用，思考正文未采集。</p>
+<h2>5. 协议、持久化与滚动升级</h2>
+<h3>5.1 选择独立轻量诊断结构记录</h3>
+<p>现有 src/chat/events.ts:48–71 严格检查 type 与字段；web/run-events.ts:36–45 要求连续 seq；store.ts:748–765 在事件持久化及 Lease 边界校验。直接加 Step 字段/事件会破坏旧 Backend、旧 Web 和 SSE 重放。因此本期不修改公开 RunEvent wire contract，不使用保留 text_delta ID 伪装诊断，不将诊断失败走必需事件写失败路径。</p>
+<p>建议复用既有 Run content 表的独立 kind（候选 <code>trace_step_v1</code>，schema.sql:88–97 的 VARCHAR(16) 可容纳），沿用诊断 owner 权限、异步队列、预算与 7 天清理。没有新表或 DDL 需求的预期，T0 核查部署规范、所有读写/复制/清理路径与 schema 真实状态。该新增 kind、API 与采集范围为设计决策，不代表已存在。</p>
+<p>结构记录建议为小型 append-only JSON，仅含版本、recordIndex/幂等键、run-local stepId、必要的状态和已脱敏公开 ActivityRef，不含正文、原生凭据或完整参数。由已有 Run owner 验证后写入；保留每条证据来源及观测时间；同批写入按 index 可续读。使用独立序号，不修改公共 RunEvent.seq。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">记录</th>
+<th scope="col">语义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>step_open</td>
+<td>原生边界开始，局部稳定标识、准备状态</td>
+</tr>
+<tr>
+<td>model_ref</td>
+<td>明确的 outputId/attemptId 及模型活动证据</td>
+</tr>
+<tr>
+<td>tool_ref</td>
+<td>明确的 callId/attemptId 与 stepId 关联；状态仍由 RunEvent 持有</td>
+</tr>
+<tr>
+<td>step_close</td>
+<td>原生边界结束及已报告结果/耗时（未知不填）</td>
+</tr>
+<tr>
+<td>input_ref（条件项）</td>
+<td>稳定 index/签名与已证实的请求归属</td>
+</tr>
+<tr>
+<td>structure_seal / omission</td>
+<td>采集完成/失败/省略、覆盖或终止状态</td>
+</tr>
+</tbody>
+</table>
+<p>不得复制 RunEvent 正文或将每个 text_delta/tool_progress 写成结构记录。设计预算建议：沿用现有诊断 worker 队列 32 帧/256 KiB 和总 Run 512 KiB 保护，结构与正文预算的分配、保底容量及批处理必须由 T0 计量后确定，不改变现有业务数据容量。超预算保留部分覆盖/省略原因；新诊断不阻止工具或模型、不能影响 checkpoint、Run 成功或取消。收尾标记应在已有诊断收尾边界尽力完成，异常时以缺失证据降级，不能新增无限等待。</p>
+<h3>5.2 读取、合并与兼容</h3>
+<p>建议为每 Run 增加只读 <code>GET /api/chat/sessions/:id/runs/:runId/trace-structure?after=...&amp;limit=...</code>，响应携带 runId、records、nextCursor、capture 状态及原因。按已有 runInputs 的 owner/session/runId 权限校验；不因入口在 UI 隐藏而省略服务端授权，沿用 developer-tools 与 recording 的独立语义，不扩大已有用户权限。错误、未记录/旧版、过期、部分/正在记录分别可识别。建议每页 100、约 64 KiB，真实尺寸/游标契约在 T0 确认。只有打开 Trace 且选中 Run 才加载；不为后台所有 Run 全量获取结构和输入正文。</p>
+<p>SSE 仍读取公开 RunEvent；结构读取使用选中 Run 的独立 cursor（初次、运行中低频增量、Run 终态后一次补齐；失败退避、切换/卸载取消）。结构引用先到或后到均允许，客户端只 join 已有同 Run 的公开事件；未匹配项待证实，不强制阻塞 UI；过期或终态仍缺失则未关联/部分。使用稳定幂等键去重、处理重连与迟到，不重放历史工具；重放后投影应一致。历史 Run 无结构记录时仅展示 Activity。</p>
+<p>滚动升级：先部署新增读取/清理和兼容降级，再灰度结构写入；旧版仅查询原 content_kind，验证旧 API、Chat、SSE、统计和 fork/分享不读取新 kind。新 Web 遇到旧 Backend 的路由不存在/不支持时显示未记录而非无限错误；与真正 401/403 或网络错误区分。关闭 writer 回退，保留兼容 reader/cleanup 直至历史数据过期；不在回退时删除用户普通 RunEvent。实际生产 schema 或旧代码存在不兼容扫描则阻塞 MR2，不强推。MR1 可以独立发布。</p>
+<h3>5.3 状态契约（用于后续实现与状态验证）</h3>
+<table>
+<thead>
+<tr>
+<th scope="col">当前证据</th>
+<th scope="col">UI Step 状态</th>
+<th scope="col">转换要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>无结构/无有效起始</td>
+<td>未关联 Activity / 准备</td>
+<td>不虚构 Step；原始记录仍显示</td>
+</tr>
+<tr>
+<td>原生边界开始，模型尚未确认</td>
+<td>准备</td>
+<td>可在模型引用到达后变为模型执行中</td>
+</tr>
+<tr>
+<td>模型运行</td>
+<td>模型执行中</td>
+<td>assistant 状态或原生阶段证据，不推断结果</td>
+</tr>
+<tr>
+<td>模型已结束、工具尚未结束</td>
+<td>工具执行中</td>
+<td>不因 assistant_completed 提前关闭 Step</td>
+</tr>
+<tr>
+<td>原生结束且覆盖可确认</td>
+<td>已结束（可含失败工具）</td>
+<td>Step 结束和工具成功分别计量</td>
+</tr>
+<tr>
+<td>终止/停止/断线，边界未确认</td>
+<td>未完成 / 状态未确认 / 已停止</td>
+<td>依据 Run 终态和已观察记录；不把断线当停止</td>
+</tr>
+<tr>
+<td>已关闭后收到迟到证据</td>
+<td>已结束/部分覆盖更新</td>
+<td>幂等补证据；不能重开已结束 Step 或改 Run 结果</td>
+</tr>
+</tbody>
+</table>
+<p>这是目标状态表，不是已完成的形式化状态机检查。MR2 在编码前按 STATE_DESIGN.md 更新受影响状态图，并验证重复、缺失、终态先到、旧 generation、暂停/重试等；有必要时使用 pstack statechart/TLC。未进行实际模型检查不得宣称通过。</p>
+<h2>6. MR1：先修复可独立交付的三个缺陷</h2>
+<h3>6.1 长 Trace 导航</h3>
+<p>改造 Trajectory 的 RunPicker、选中 key、窗口、过滤/展开与滚动锚点。抽取统一 locator 逻辑（不引入框架）：输入 session/run/recordKey，输出目标 Run、目标窗口及待展开路径；React commit 后执行滚动。默认当前 Run，历史 Run 选择不依赖 Session 尾部；分页只裁剪记录，不裁掉 Run 头/输入/Step 父节点；超过窗口的记录可先定位到包含它的页。Session 概览与搜索结果共享定位，不改变真实数据加载及 seq。现有消息历史尚未加载的更早 Run 用现有加载更多入口，不宣称已覆盖全部历史。</p>
+<p>验收：复用原 220 条夹具，选择第 1 轮在桌面/移动端立即显示第 1 轮；3000 条时首屏仍有界；从 Canvas/搜索定位被折叠或不在窗口内的记录；流式 append、过滤切换、回到最新、关闭 Inspector 后位置与焦点稳定。</p>
+<h3>6.2 用户输入合并</h3>
+<p>src/chat/native.ts:457–460 初始 user_message input record 来源明确。主消息行使用 Run 初始输入身份，合并采集分段到同一检查器；保留所有 input index/来源与原文，不以文本相同去重。独立的后续插话使用现有 steer_text / steer_ outputId 及消息身份；核实关联后单列，若无足够身份则展示「未关联输入证据」而非吞掉。输入记录先到、正式消息后到时保持同一初始行 key；缺失采集则显示用户原文和未记录实际输入。</p>
+<p>验收：初始 user_message + Chat 原文只有一条用户入口，实际输入分段可读；同文案两次独立插话仍可辨识；缺失、重连、分页及后到消息不丢证据、不重复。</p>
+<h3>6.3 搜索与覆盖</h3>
+<p>统一可检索字段：用户原文、输入分段、Context parts、System Prompt、已记录请求配置/工具名及 Schema、Skill Catalog 名称/描述、工具参数结果摘要、助手正文、原生名称/标识、异常状态。按当前选定范围的已加载数据检索；不自动全量抓取历史。输入记录在读取中、分页未完成、采集 partial、expired 或 unsupported 时清晰区分；搜索只影响显隐、命中高亮和命中列表，不改变时间坐标。长内容尽量复用索引或按已变记录增量处理，避免逐 Token 全量 lowerCase/扫描。</p>
+<p>验收：Fixture project context 命中且能开详情；搜不到时不再显示没有执行记录；已加载和未加载范围准确，搜索结果选择后能定位，隐藏/内部记录匹配有明确入口。</p>
+<h2>7. 时间轴与计时口径</h2>
+<p>保留现有三泳道 Canvas、历史 raster 缓存、增量投影。当前 trace.ts:55–69 通过开始写入时间和完成写入时间减去 Runtime duration 的较早界限估算工具开始；这不是精确真实起点。MR3 不借此宣称实际关键路径或确认并发，必须显示「估算」及误差来源。</p>
+<ul>
+<li>Session 概览继续以各 Run 已记录时间跨度串接，不画轮间空闲，保持原模式/顺序模式；总跨度由未过滤的底层记录确定。</li>
+<li>详细时间轴使用当前 Run 相对起点，已知模型/工具 duration 画区间；未知为点或未报告，不把未确认 duration 补成零。原生相对时钟可用时优先采用同一 Run 内可比较的计时，否则使用已有估算并标注。不得直接相减不同进程未经校准的时钟。</li>
+<li>工具区间根据实际重叠分行，不按事件顺序推断并发；估算重叠标注「估算重叠」。未报告耗时或开始时间的调用保留在列表与覆盖提示。</li>
+<li>Tool Total = 已知 duration 之和；Tool Busy = 同一时间基准上区间并集估算；明确 timed/total coverage。Step wall time 用可靠边界或标估算；模型耗时可能包括等待/思考，不能将嵌套 thinking 与模型时间相加。</li>
+<li>选中 Step/Tool 可定位对应条；失败标记保留类别色与状态文字；范围筛选使用同一固定 domain，流式新增仅在真实总时长变化时调整；正在拖选保存绝对区间或 Run-relative 值，不能因比例改变选择到不同记录。</li>
+<li>不构建全 Session 细粒度 Gantt DOM 或新图形库。按需打开当前 Run 详图；复用 Canvas，必要时可访问的列表作为同等导航入口。真实关键路径需要更完整计时证据，超出本期。</li>
+</ul>
+<h2>8. 性能、可观测性与实现边界</h2>
+<p>现有增量缓存位于 trace.ts:139–238、359–404，index.tsx:51–124、303–325。保留已稳定 Run 的投影引用，只增量更新变化 Run；不能因 Step 分组导致每次 text_delta 重建所有 Run、Schema JSON、Canvas 几何或全量搜索。大数据列表采取有界当前 Run 窗口，必要时测量后才决定是否引入虚拟化。</p>
+<p>记录页面打开到可操作、Run 切换到目标可见、搜索输入到命中稳定、流式更新 frame/long task、渲染行数、请求数、结构额外字节及数据库写入；同一 commit 的现状与候选实现对照。合成工作负载建议 2 Run/220 条、20 Run/3000 条、长文本/多并行工具、重连重复/乱序、历史与实时混合。数据量是测试条件，不是生产事实。</p>
+<p>建议性能门槛（实施前锁定，非实测结果）：当前 Run 活动行窗口通常 200（可分页/定位），历史导航不会因窗口隐藏目标；受控相同环境下 3000 条夹具 Run 切换/搜索 P95 ≤ 200 ms（已加载本地数据，不含网络），流式更新相对现有基线 P95 无超过 max(10%, 16 ms) 回归；无明显滚动卡顿。诊断开启与关闭比较 Run 执行、首有效文本、事件写入，新增采集不能引入稳定可重复的用户感知回归或执行失败；T0 确认测量工具、样本与实际资源上界，不达标时保留证据和修正，不靠提前空事件达标。</p>
+<h2>9. 实施计划与可核查交付</h2>
+<table>
+<thead>
+<tr>
+<th scope="col">切片</th>
+<th scope="col">实施范围</th>
+<th scope="col">完成判据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T0</td>
+<td>核对当前调用链、Pi 1.7.0 原生探针、事件/输入序列、旧版本兼容、资源预算、现状性能基线</td>
+<td>实际 raw hook/event 的脱敏摘要、关联矩阵、未决项关闭；不使用生产凭据/原文作公开夹具</td>
+</tr>
+<tr>
+<td>MR1</td>
+<td>web/developer-tools/index.tsx、trace.ts、必要的 main 消息身份/历史入口；修复定位、重复输入、搜索</td>
+<td>三个已复现缺陷在同夹具消失；新增长记录、插话、输入覆盖用例；36 项既有测试继续通过</td>
+</tr>
+<tr>
+<td>MR2A</td>
+<td>Pi 结构证据、worker/manager 诊断管道、store/API/cleanup、Trace 投影、Step 视觉与 Inspector；部署兼容 reader 后写入</td>
+<td>原生归属探针及状态验证、历史/三 Runtime 降级、混合版本、隔离、故障/预算验收；与视觉稿比对</td>
+</tr>
+<tr>
+<td>MR2B（条件）</td>
+<td>确有稳定跨通道请求标识时关联 input_ref、精确 Schema/Context 引用；否则保留 Run 级证据</td>
+<td>每条关联可追溯且 dedup/省略正确；无可靠证据则不实施、不阻塞 MR2A</td>
+</tr>
+<tr>
+<td>MR3</td>
+<td>当前 Run 详细时间轴、固定 domain、估算与覆盖、并行工具和列表联动</td>
+<td>同已知区间的数值对照，未知/重叠/失败/筛选正确，性能不回退</td>
+</tr>
+</tbody>
+</table>
+<p>涉及新增状态或业务契约的 MR2 需按 AGENTS.md/STATE_DESIGN.md 先完成状态图及异常路径审查。所有阶段沿用 main→release_fix→MR、项目规则及现有 RDS/Multica 验收；不绕过写权限、不直接 push main。本报告阶段不创建代码分支或变更数据库。</p>
+<h2>10. 验收矩阵</h2>
+<table>
+<thead>
+<tr>
+<th scope="col">场景</th>
+<th scope="col">验收证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P0 历史轮次、长窗口</td>
+<td>220/3000 条夹具下目标 Run/记录实际 DOM 可见；跳转、折叠、搜索后选中一致</td>
+</tr>
+<tr>
+<td>用户输入</td>
+<td>初始合并、同文案插话独立、缺失/迟到/重连身份稳定</td>
+</tr>
+<tr>
+<td>证据搜索</td>
+<td>Context 正文命中；未加载/partial/expired/无匹配分别正确</td>
+</tr>
+<tr>
+<td>Pi 正常多 Step</td>
+<td>真实受控 Runtime 事件：一次请求/多并行工具/下一请求；归属与原生 ID 一致</td>
+</tr>
+<tr>
+<td>Pi 异常</td>
+<td>retry、compaction、工具失败/未执行、取消、断线、终态先到；不猜归属或成功</td>
+</tr>
+<tr>
+<td>Claude/Codex</td>
+<td>至少真实受控各一轮工具/文本；原生 Activity 无误分组、现有 Chat 无回归</td>
+</tr>
+<tr>
+<td>数据恢复</td>
+<td>SSE duplicate/reconnect、结构前后到达、刷新、跨实例读、旧 Run、无采集和过期</td>
+</tr>
+<tr>
+<td>兼容与隐私</td>
+<td>新旧 Backend/Web 混用、禁用 writer、权限拒绝、多用户、清理只触诊断 kind、无敏感值</td>
+</tr>
+<tr>
+<td>诊断故障</td>
+<td>预算满、诊断写失败、结构读取失败：Run、checkpoint、工具计数和普通事件正常；部分覆盖可见</td>
+</tr>
+<tr>
+<td>时间轴</td>
+<td>并行/顺序/缺失 duration 的合成数值核对，筛选坐标稳定，失败点击准确；明确估算</td>
+</tr>
+<tr>
+<td>UI</td>
+<td>对照 V1–V6 真实构建截图，1440/402/390/320、浅深主题、键盘、触屏、短视口及长内容</td>
+</tr>
+<tr>
+<td>性能</td>
+<td>前后同条件测量、样本和分位数、CPU/内存/DOM/请求/写入开销；未通过时保留原因</td>
+</tr>
+</tbody>
+</table>
+<p>现有入口：node --import tsx --test tests/developer-tools.test.ts tests/developer-tools-invariants.test.ts tests/observer.test.ts；构建后 node --import tsx scripts/check-session-ui.ts；npm run lint:chat；scripts/check-web-scroll.ts；按改动扩展 runtime、store、隔离与恢复用例。合成浏览器回放不能代替真实 Runtime/SSO/生产验收。MR1 不扩大到全链路测试；MR2/3 按实际影响补测。</p>
+<h2>11. 最终设计审核与风险关闭</h2>
+<table>
+<thead>
+<tr>
+<th scope="col">审核项</th>
+<th scope="col">结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>产品范围及现有 UI 契约</td>
+<td>通过；复用现有样式与视图，不另建 Trace 产品</td>
+</tr>
+<tr>
+<td>已复现缺陷与实施边界</td>
+<td>通过；MR1 可独立开始</td>
+</tr>
+<tr>
+<td>Step 关联证据</td>
+<td>有条件通过；正常 Pi Loop 静态证据明确，异常与重试的实际关联需 T0</td>
+</tr>
+<tr>
+<td>多 Runtime 语义</td>
+<td>通过；不把 Claude/Codex 的文本/Item 伪装成 Model Step</td>
+</tr>
+<tr>
+<td>旧客户端与多 Pod</td>
+<td>方案通过；严格旧事件协议不改，独立诊断 kind 的兼容和清理待验证</td>
+</tr>
+<tr>
+<td>数据安全及执行隔离</td>
+<td>方案通过；采集/读取沿用既有权限，结构失败不可阻塞 Run；实测待完成</td>
+</tr>
+<tr>
+<td>UI 描述</td>
+<td>已覆盖 V1–V6 默认、展开、选择、失败、部分/空、移动和短视口；非真实实现</td>
+</tr>
+<tr>
+<td>性能与完成条件</td>
+<td>有明确测量口径和建议阈值；待 T0 基线、MR 验收</td>
+</tr>
+</tbody>
+</table>
+<p>主要风险：原生边界误判（T0 受控探针）；输入 IPC 与模型请求不能严格对齐（MR2B 条件化）；旧客户端严格解析及旧 cleanup（MR2A 兼容验证）；结构采集增加锁/写放大（批量、预算、失败隔离及对照）；长列表锚点与选中状态漂移（MR1 定位回归）；计时估算被误解为精确关键路径（MR3 明确标识）；折叠隐藏异常（状态摘要及可定位验收）。</p>
+<p><strong>评审决定：MR1 可实施；MR2A 以 T0 通过为前置，MR2B 不强制，MR3 在结构及计时证据确定后实施。</strong> 不批准在缺少可靠原生关系时生成 Step，不批准扩大诊断采集范围，不批准直接修改旧 RunEvent 格式。没有业务代码提交、真实 Runtime 异常探针、形式化状态检查、生产验收或性能收益证据，本方案不宣称已通过这些验收。</p>
+<p>最终交付以实际缺陷关闭、可证实的 Step 归属、UI 对照截图、重连/跨版本/多用户正确性及性能实测为准。方案仅是实施契约和审查依据。</p>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
