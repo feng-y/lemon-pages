@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook SuperAgent Foundation：Always-on Agent 实施方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1>Rook SuperAgent Foundation：Always-on Agent 实施方案</h1>
+<p>日期：2026-12-06（北京时间）
+状态：方案评审通过，可按切片进入实施；不是已交付代码或生产验收结果。
+依据：<a href="https://claude.com/resources/articles/building-always-on-agents">Anthropic · Building always-on agents</a>（2026-11-13），本轮重新读取原文；原 Kanban SuperAgent 设计（v2 及后续版本）、SUPERAGENT_PLAN.md、实际实现和已有测试。
+源码基线：本地 main 与经远端核对的 main 存在 Trace 相关增量。目标业务模块无差异，ChatManager/server 差异为 Trace 结构采集。本轮已核对远端 main；未切换本地工作区，不能将源码 revision 当作线上实例版本。</p>
+<nav aria-label="目录"><h2>目录</h2><ol><li><a href="#sec-1">1. 目标与产品边界</a></li><li><a href="#sec-2">2. 原文契约、原方案与 Rook 差异</a></li><li><a href="#sec-3">3. 目标结构</a></li><li><a href="#sec-4">4. Work、Event 与执行恢复</a></li><li><a href="#sec-5">5. Timers</a></li><li><a href="#sec-6">6. Durable Memory</a></li><li><a href="#sec-7">7. Permissions 与 Deferred Execution</a></li><li><a href="#sec-8">8. Outbox 与 Delivery</a></li><li><a href="#sec-9">9. 存储、兼容与迁移</a></li><li><a href="#sec-10">10. 可观察性与最小 UI</a></li><li><a href="#sec-11">11. 实施切片与通过条件</a></li><li><a href="#sec-12">12. 验收矩阵与状态不变量</a></li><li><a href="#sec-13">13. 关键决策与排除项</a></li><li><a href="#sec-14">14. 本轮基线测试记录</a></li><li><a href="#sec-15">15. 方案评审记录与最终决定</a></li></ol></nav><h2 id="sec-1">1. 目标与产品边界</h2>
+<p>完成 Event Inbox、Timers、Memory、Permissions、Outbox 五个原语；Worker、恢复、诊断支撑所有原语。Bot 是独立的产品与执行通路，定义职责、指令、Runtime/模型、owner、授权；SuperAgent 管理工作何时唤醒、如何持续、如何收尾；Runtime Infrastructure 保留 Session/Queue/Run/Checkpoint 和三个原生 Loop；Kanban 拥有 Task、交付和验收。Bot 的业务交互面在一期仅为 Kanban Task，一个 Task 可参与多个独立 Bot。Bot 管理页可展示工作索引并链接原 Task，不产生另一套业务会话。现有 bot-chat API 和 alarm 历史保留兼容，不新增问答 UI。二期多 Bot/RD 协作不在本次。
+独立自动化任务保留现有定义、独立系统 Session、运行记录和调度语义；仅复用成熟的 recurrence 计算与基础设施契约，不强制迁移。禁止为 Always-on 长期保活模型进程；等待时无 Run、释放执行资源，空闲进程仍沿用既有冻结规则。禁止 fork Runtime、重做 Agent Loop、引入新消息中间件或无依据新增 DB 表。本方案选定一期支持只读调查、分析及按现有权限写回 Task；任意外部生产写入、开发/MR 提交、改变既有管理员授权不在实施授权内。
+完成标准不是模块数量：Review、反馈分析、Cloud Alarm 三个场景共用五个原语，至少一个真实 Runtime 跑通每个场景，三种 Runtime 分别通过契约及真实执行验收；在两个 Backend、共享 MySQL 下验证中断、重启、重复事件、撤权、迟到事件和交付不确定性。</p>
+<h2 id="sec-2">2. 原文契约、原方案与 Rook 差异</h2>
+<div class="table-wrap" style="overflow-x:auto"><table>
+<thead>
+<tr>
+<th>Anthropic 原语及原文机制</th>
+<th>原 Kanban SuperAgent 设计</th>
+<th>本次实施判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Inbox：事件先持久化；Worker 从 Inbox 读取；单消费、去重、批处理；续接旧工作或开启新 Session</td>
+<td>先 Queue 后 Durable Inbox，服务 Task 与事件响应</td>
+<td>保留 Inbox/Queue 分工；单消费粒度为参与关系；确立可恢复领取及来源路由；业务允许时合批</td>
+</tr>
+<tr>
+<td>Timers：独立存储 follow-up 和 recurrence，Scheduler 产生事件而非直接启动 Run</td>
+<td>规划复查、周期任务</td>
+<td>提取现有 Review timer 与对话 timer 的共同契约，保留 Automation 产品</td>
+</tr>
+<tr>
+<td>Memory：instructions、user notes、past messages、task progress；运行中写入、跨 Session 保留，详情按需读取</td>
+<td>规划跨运行记录</td>
+<td>当前 Review progress 只覆盖部分；建立持久化 Memory 读写能力，支持运行中检查点</td>
+</tr>
+<tr>
+<td>Permissions：外置 credential proxy；逐操作允许、拒绝或延迟；等待时释放 Worker；重要操作人工确认</td>
+<td>触发者/owner 授权、审查批准</td>
+<td>保持 owner 运行身份；真实执行边界策略；持久化请求与受控续接；风险分类与 native defer 的差异显式记录</td>
+</tr>
+<tr>
+<td>Outbox：后台交付；可以不发、发消息或请求输入；需要恢复和节奏控制时用持久 Outbox</td>
+<td>结果写回 Task 和通知</td>
+<td>复用现有 Outbox，补齐告警写回与外部通知崩溃窗口；静默、待输入、发送结果分开</td>
+</tr>
+</tbody>
+</table></div>
+<p>原文不要求 Rook 使用 Claude Managed Agents、相同数据库表结构或复制其 Runtime。Rook 的多用户、多 Runtime、无状态 Backend 和业务 Task 隔离决定上述适配方式。原文建议优先保持低打扰，再用真实评估调整通知节奏。本文使用 Rook 自己的实现契约，不将选定的工程取舍描述为 Anthropic 原话。</p>
+<h3>2.1 代码现状与迁移对象</h3>
+<div class="table-wrap" style="overflow-x:auto"><table>
+<thead>
+<tr>
+<th>原语</th>
+<th>现有实现</th>
+<th>必须修复或补齐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Event Inbox</td>
+<td>agent-event-inbox.ts 通用存储，agent-tasks.ts 与 bot-conversations.ts 各自执行</td>
+<td>普通 Task 领取后入队前崩溃可能结算 queue_removed，Review 有 returnUnstartedReview；统一领取/入队/结算/恢复契约</td>
+</tr>
+<tr>
+<td>Timers</td>
+<td>agent-timers.ts、Review 一次性/周期复查、Bot 对话 timer、automation/schedule.ts</td>
+<td>timer 绑定工作而非特定 Review 或私聊；事务内到期、生成唯一事件、推进下次</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>Review agent-review-memory 的 deliveryId/summary、Task timeline、原生 checkpoint</td>
+<td>通用跨 Run 工作进度、指令、显式用户修正、已送达记录与引用索引；不靠 transcript 恢复业务</td>
+</tr>
+<tr>
+<td>Permissions</td>
+<td>agents.ts owner/enable epoch/tools；ClawSec shim、运行身份验证、Queue 准入、Task 写回检查</td>
+<td>明确授权快照、资源范围、执行期撤权；共享 Bot * 不等于受限权限；通用等待/审批语义；三个 Runtime 的真实边界测试</td>
+</tr>
+<tr>
+<td>Outbox</td>
+<td>kanban-outbox.ts 的反馈移交通知，Task 事务内 timeline；alarm notifyAlarm 在结算后直接调用</td>
+<td>持久化 Bot 交付/外部通知及不确定回执，告警诊断直接回到 Task</td>
+</tr>
+<tr>
+<td>Observer</td>
+<td>Chat Run/RunEvent、Task 部分 Run 投影</td>
+<td>用关联 ID 诊断事件、等待、执行与交付；不打开普通用户后台 Session</td>
+</tr>
+</tbody>
+</table></div>
+<p>凭据 ADR 0001 描述较早状态；当前受限 Run 已有隔离 UID、socket broker 与操作 allowlist。不能把 ADR 的旧缺陷直接视为当前实现。反之，已存在 shim 不证明所有 Runtime、* 授权和资源参数均隔离。隔离验证是硬门槛。</p>
+<h2 id="sec-3">3. 目标结构</h2>
+<figure><a href="architecture.svg" aria-label="查看完整图：目标架构与五原语"><img src="architecture.svg" alt="目标架构与五原语" style="width:100%;height:auto"></a><figcaption>目标架构与五原语 · 点击查看完整图</figcaption></figure>
+<p>业务适配层负责读取当前 Task、交付版本、告警轮次、原始反馈授权，生成来源事件及固定结果目的地。公共底座不得出现 Rook Review、Cloud Alarm、反馈版本等业务分支；通过适配器提供 authorize/admit/context/commit/close 语义。不是新增插件框架：先用少量明确 TypeScript 接口与现有三类调用方证明复用。AgentTasks.submitEvent 继续作为兼容入口，内部委托统一控制面。</p>
+<h2 id="sec-4">4. Work、Event 与执行恢复</h2>
+<p>Work 是对现有 AgentParticipation、Review Binding 和已有来源绑定的逻辑引用，不新增独立 Work 产品、业务主表或第二套参与生命周期。WorkRef={workId, sourceKind, sourceKey, botId, participationEpoch, ownerId, agentEnabledAt}；workId 由稳定绑定标识派生或沿用，不因重启重建。Task 参与绑定使用 Task ID + Bot ID + 参与代次；告警轮次先映射到其 Task；Review 可附加特定交付目标。禁止仅凭 Task ID 或 Bot name 定位。owner 精确字符串比较，ID 碰撞时拒绝。已结束绑定不复活，重新邀请得到新 epoch；同一工作可重建 Session 而不改变 workId。Run/Session ID 是执行引用，不是业务状态主键。</p>
+<p>事件记录：eventId，sourceKind/sourceEventId/action，workRef，sourceRevision/targetRef，actorRef，payload/ref，acceptedAt，status，attempt，claimFence/leaseUntil，requestId，sessionId/runId，nextAttemptAt，terminalReason。业务来源负责校验，事件内容仅作数据。唯一键为来源稳定事件 ID + 目标 Work + 动作；首次受理时持久化来源到目标绑定的路由结果；同一来源事件重放返回原回执，不按当前参与关系重新路由。重复 webhook 在新代次创建后也不得重放成新工作。确属再次交办必须有新来源事件 ID。
+同一 Work 只允许一个活跃派发；不同 Work 可并行。初次交办打开对应 Session，明确回复、后续事件或 timer 续接同一有效绑定；换参与代次则新 Session。优先保留现有业务顺序；同一绑定的待处理事件允许按确定性规则合批（如同一告警轮次的重复状态、现有 Review 合并规则），批中保存完整 eventId 列表并逐一结算；不同交办意图、权限、版本和显式独立提及不合批。运行中新事件默认排到下一轮，不盲目注入正在执行的 Runtime 或抢占。等待中的独立复查可执行，不替代或隐式批准原待处理请求。真正的撤权/停止/关闭通过持久化绑定状态优先阻断执行与写回，不能等待普通事件排队。</p>
+<figure><a href="event-lifecycle.svg" aria-label="查看完整图：事件生命周期：领取与恢复"><img src="event-lifecycle.svg" alt="事件生命周期：领取与恢复" style="width:100%;height:auto"></a><figcaption>事件生命周期：领取与恢复 · 点击查看完整图</figcaption></figure>
+<p>这里的状态是逻辑契约，实施应尽可能复用当前 Queue/Run 事实而不是写重复状态。Unknown 是可见的需核对结果，不表示自动重试。Event 终态与 Outbox 送达终态相互独立。Run 成功不代表交付成功。
+事务 A：来源业务变更 + event record + pending 索引同事务，成功才 ACK；数据库失败返回可重试的错误。
+事务 B：锁定 Work/事件，检查 epoch/授权，领取并保存稳定 requestId 与 fence；禁止跨模型调用持有 DB 锁。
+事务 C：把现有 Review chat.enqueue 的事务 callback 保护推广到普通 Bot 和来源事件：入队前锁定并复核 fence、epoch 和版本，Queue 写入与 enqueued 回执同事务。恢复在同一一致性边界核对 Queue / Run（现有出队和建 Run 同事务）；确认未受理时以原 requestId 继续，否则只接管观察。requestId 绑定 event/batch + attempt，已存在的 requestId 不再生成 Run；只有明确允许的零工具中断重排才生成新的 attempt/requestId，并保留原 ID。旧 Worker 失去 fence 后不得提交或结算。
+事务 D：Run 终态后锁定业务来源、Work/事件及交付键；核对授权、代次、交付版本。保存最终 Memory patch、timer/wait、事件终态与 timeline/Outbox 原子提交；已经成功的运行中 patch 保留，结算必须检查最新 revision。业务结果不可在结算前直接向外部发送。回执有记录即不再重复生成。
+可证明未开始工具的 Run 复用现有中断重排机制，一次重排、保留原 runId 和 attempt；能力未就绪或存在工具开始记录时不盲目重试。结算失败重试同一个已保存结果而不是重新推理。未确认外部副作用进入 Unknown 并显式展示。暂时性 DB/依赖错误应记录下次重试、原因和告警；禁止无限忙轮询或长期静默 running。重试预算采用现有配置或按真实故障数据定，不新增 Runtime payload 限制。</p>
+<h2 id="sec-5">5. Timers</h2>
+<p>通用 Timer={timerId,workRef,kind:followup|schedule,dueAt,recurrence?,sourceRevision,createdBy,triggerRef,state}。一次性由 Bot 在受权的结构化结果中申请；周期计划由授权用户设置。以 timerId+计划时点生成 occurrenceId。同一事务复核 binding/epoch/目标版本，插入 event，然后把一次性标记 fired 或推进周期下一次。无论多少 Scheduler 实例，同时到期只产生一次事件。默认周期按最新到期时点合并错过的周期，记录 missedCount；一次性未取消且仍有效时重启补发一次。复用 automation/schedule.ts 的时区/recurrence 计算，不更改 Automation 业务逻辑。
+停止参与/关闭 Task/换 epoch 时取消旧 timer；交付版本改变由来源适配器判定跟随新版本或失效。等待人工审批不自动取得批准；若复查可独立进行，应保留原等待请求及其精确操作绑定。过期、取消、已触发均可查。使用现有 timer tick/wake，不引入常驻模型轮询。</p>
+<h2 id="sec-6">6. Durable Memory</h2>
+<p>按原文实现四类记忆：</p>
+<ul>
+<li>Instructions：Bot definition 的当前指令与授权，保存本次运行使用的 revision；每次加载，不复制凭据，不固定旧权限。</li>
+<li>User notes：仅 Bot/owner 或明确授权的业务范围内的用户修正、工作偏好；带来源、创建者、可见性和 revision；可查看、修改、撤回。允许 Bot 在本轮根据明确用户反馈记录学习到的偏好、纠正和任务协作习惯；标注来源、scope 和置信状态，推断只作候选，不能升级为已确认事实或权限。用户可纠正、删除，不做跨用户共享或通用用户画像。</li>
+<li>Past messages：复用 Task timeline 与 Outbox 回执，保存实际已交付的 eventId/deliveryId 和必要摘要，不因 Run 成功就认定已经告知。</li>
+<li>Task progress：每个 Work 的 current objective、completed、remaining、blocked/nextAction、evidenceRefs、lastEventId/lastRunId、revision；可重建资料保存引用；新的证据从原系统授权读取。计划、进度与工作结果不是 Task 正式状态。
+持久化由 Backend 控制：提供独立授权的 memory_read(index/key) 与 memory_patch(expectedRevision,workRef,sourceRunId,changes,evidenceRefs,mutationId) 逻辑工具；实际接口命名以现有 Runtime 工具通道为准。读取时检查 Work/owner 与当前资源权限；写入时检查有效 Run、binding epoch、fence 与 revision，mutationId 幂等。运行开始注入 Instructions、索引、必要已交付摘要；长运行在获得重要事实、用户修正或完成阶段时立即保存，而不是只能等最终结算。阶段 patch 独立原子提交，运行结束时结算只补齐剩余进度及已交付记录，不能回滚已确认的工作进度。先复用现有 Pi RPC 扩展和 Claude Code/Codex MCP 工具接入模式（schedule tools 已有机制，但不继承其授权和名字）；若真实受限 Runtime 无法承载动态工具，先解决接入或明确该 Runtime 未达成，不以最终文本解析替代运行中持久化的验收。模型不能直接写 DB。普通 Bot 与 Review 统一使用 patch/结算契约。Checkpoint 是 native context，不可替代 Memory。恢复时先读取当前授权和来源事实，再加载必要的 memory 索引/本工作进度，Runtime native context 可用则继续，不可用则重建并交接；不重放外部副作用。拒绝过期 patch。关闭后只读历史，归档/删除沿用 Task、owner、数据保留权限；不引入固定 token/字符截断，按实际模型容量和引用按需加载。Dreaming/全局记忆暂不建设。</li>
+</ul>
+<h2 id="sec-7">7. Permissions 与 Deferred Execution</h2>
+<p>触发者授权与执行者授权独立：actor 有权对当前 Task 交办；Bot owner 已准入、当前 SSO 与 Provider 可用；授予的 operation/resource 仍在范围；Runtime 只读取可共享 Task 内容；写回时重新验证来源、当前 binding、owner 与目标版本。AuthorityRef 记录 grant revision、operation/resource scopes、owner、trigger actor、binding epoch，不记录秘密。实际权限取当前授权与此次任务授权交集，不能因模型输出扩大。
+优先复用 ClawSec broker：受限 Bot 的 raw SSO 不进入 Runtime 环境，broker 按精确 connector/operation 和可验证资源参数校验，执行时检查 lease。外部 Git 等其他凭据不能绕过受限权限。Provider 仍使用 owner 的配置，和连接器授权区分。对 shared/group Bot 禁止新建无约束 * 授权；既有内置 Rook 的兼容处置单独记录，不未经用户确认变更已有业务。任何需要更宽的授权要有明确业务需求与真实运行边界证据。三 Runtime 的普通受限路径、直接 CLI、环境继承、跨 owner/Work、撤权/停止及已排队旧授权均纳入测试。现有 shim 不等于已完成所有这些验收。
+Auto mode 采用逐操作 allow/deny/defer，决策位于外置 broker/受控操作入口，不由 Agent 自我授权。第一批以确定性操作分类与资源规则覆盖已注册的只读和明确需人工确认操作：授权范围内只读自动允许，越权/未注册/无法判定资源范围拒绝，已注册的重大动作申请人工确认。原文的风险分类器不是简单 allowlist；此处明确适配差异。后续只有在开放更高风险操作、确定性规则不足且真实对照 eval 能证明增益时引入 classifier，分类器最多进一步收紧授权或触发 defer，永不扩大 grant。生产写入不因引入审批或 classifier 自动开放。
+DeferredRequest={requestId,workRef,sourceRunId,kind:input|approval,recipientRole,question,proposalRef/operationDigest,targetRevision,createdAt,state}。
+<img src="deferred-lifecycle.svg" alt="人工输入与审批等待" /></p>
+<p>Waiting 不是 running Run；释放 Worker 和 Run 容量。重复 answer 返回已有回执。输入回复作为新事件；审批仅批准该确切 proposal/operation + args digest + target revision，一次消费并重新授权。新事件不得隐式清除/批准现有请求。显式重新交办或来源版本更新可使旧请求失效。实现层将 broker 的 DEFER 决策返回结构化 deferred receipt，阻止原工具执行；必须能结束本轮并保留请求（不能无限等待模型主动结束）。受控操作的参数或不可变提案引用在服务端持久化，回答唤醒后经当前授权重新检查，消费唯一审批回执，再在新 Run/受控操作路径恢复；不得由模型根据一句“同意”自行生成不同参数后执行。原文的 mid-call checkpoint 是其实现示例：若 Runtime 具备原生支持可通过 adapter 复用，但 Rook 一期选择安全 Run 边界的语义等价 continuation，不宣称原生中途恢复；真实 native defer 不是本阶段必需。发布审批沿用既有 Review 暂存原文。任意非幂等外部操作若没有可核对回执，不允许自动重试。</p>
+<h2 id="sec-8">8. Outbox 与 Delivery</h2>
+<p>统一 Delivery={deliveryId,workRef,eventId,runId,destination,kind,contentRef,visibility,sourceRevision,state,attempt,nextAttemptAt,receipt,error}；每个逻辑事件+结果版本+目的地唯一。Run 结算允许 reply、silent、needs_input 三种输出；继续工作/定时复查是独立 continuation decision。Task timeline 写回在本地事务内一次提交并记录 receipt；WeCom 等外部通知先持久化 Outbox，再由 Dispatcher 领取。Cloud Alarm 的结果通过来源适配器写回同一轮故障 Task（不只链接 owner 私有 Bot 结果）；原始敏感材料按 Task 可见性投影，内部日志仅管理员/有权人员。业务用户不依赖通知看到结果。
+<img src="delivery-lifecycle.svg" alt="交付生命周期与未知回执" /></p>
+<p>派发前验证目的地和当前可见性，保留稳定 deliveryId；支持外部幂等键则允许同键重试，不支持则采用既有 KanbanOutbox 的 unconfirmed 语义，不盲发。内部 Task 写回与外部通知是独立 delivery；通知失败不删除 Task 结果。静默有结算回执不发消息。先只对需要人处理、重要终态、失败/未知发送，进度默认留在 Task。验收含无变化复查静默、关键故障恢复告知、重复告警合并与通知噪音样例，避免建设新 Eval 平台。</p>
+<h2 id="sec-9">9. 存储、兼容与迁移</h2>
+<p>沿用 ConfigurationStore 的加密分块、CAS 与同库事务。现有 participation/binding 是唯一业务生命周期权威；优先扩展已有文档和索引，仅在现有字段无法表达的地方增加子记录。按逻辑记录拆分：binding execution state、event 单条回执、pending work index、timer、memory、wait、delivery；scope 名和序列化以实施 contract 固定，禁止重新把无限历史写入每次解密的全量工作文档。索引只含需要处理的记录，不含原始内容，分区沿用来源/工作维度，保留终态去重回执及业务历史引用。第一批不做生产 DDL；先测锁竞争、pending 扫描、文档写放大、历史增长及恢复耗时。现有约束无法满足测得负载时再评估 indexed table 和迁移，遵循 RDS.md。
+兼容先于切换：共享 MySQL 的 Rook/Multica 同时支持旧读写与新协议，先发布兼容消费代码，检查所有 Backend 能力，再打开新 Work 的写入；每个 Work 持久化唯一 execution contract version，旧/新消费者不得同时领取。历史 Work 保留原路径直至可安全迁移；无活跃 Run/Queue、已锁定旧参与、等待/定时器和已送达回执可映射时按事务迁移，并禁止旧索引重新进入。保持 Session ID、原 eventId/requestId/runId/交付去重键，无法完整映射的历史只读，不强制重播。旧 API 与链接保持兼容。回滚优先到双协议兼容版本，已经迁移的 Work 不直接切给旧 Worker；若必须回旧版本，先停止新派发、逐项确认活跃/待交付记录并完成反向映射。无双写两个执行状态机。现有自动化及 Chat 回归不变。真实上线前根据 deployment.md/STATE_DESIGN.md 完成版本/状态审查。</p>
+<h2 id="sec-10">10. 可观察性与最小 UI</h2>
+<p>以 workId 为关联根，链路 eventId -&gt; requestId/attempt -&gt; sessionId/runId -&gt; deliveryId，timerId/waitId 可追踪下一次唤醒。诊断分类：未受理、排队、领取/入队失败、Runtime 执行、等待、授权阻塞、结算、投递未知/失败。指标包括 pending age、领取耗时、Run 耗时、重排/重复/拒绝、定时器迟到、等待时长、交付延迟/unknown、memory patch/重建恢复；按来源/Runtime/结果聚合，避免 taskId/runId 高基数指标，明细使用授权查询。只读投影，不引入第二个业务状态权威。
+Kanban Task 最小原型：
+参与 Bot             当前状态         本轮结论 / 下一步
+反馈分析             已完成           原因、更正、建议 [定位时间线]
+推理值班             等待复查         已确认影响，下一次复查时间
+Rook Review          等待答复         [补充证据] [停止跟进]
+事件时间线           业务结果、证据、人工请求、失败/不确定交付
+Bot 管理页可按当前授权查看工作列表、待输入/等待复查/失败与近期结果，点击原 Task；不新增独立聊天。管理员按现有权限打开运行详情和关联 Run。普通用户不看到 prompt、secret、内部 checkpoint。真正改 UI 前另按 UI_DESIGN.md 完成可交互原型和桌面/窄屏验收；本阶段不重做完整 Bot 页面。</p>
+<h2 id="sec-11">11. 实施切片与通过条件</h2>
+<p>T0 状态契约和基线：冻结源代码 revision，读取已有 STATE_DESIGN/SUPERAGENT_KANBAN_STATE_MACHINE，补充状态图、转换表、可执行不变量检查；基线测试真实运行、不以 skip 当通过。保存故障注入用例和现有行为差异。产物：contract、baseline evidence、迁移清单。未解决的状态语义不得直接进入实现。
+T1 Event &amp; Worker：先修复普通 Task/Review 的 claim/enqueue/settle 不对称，再以现有 Review 的 txn callback 为参考，提取共同的 claim、stable request、Queue reconciliation、settlement；最后按源迁入 BotConversations 的 alarm/feedback adapter。同步安排独立的告警 Outbox 崩溃窗口修复和授权防回归，不让 P0 问题等待所有抽象结束。产物：统一入口和 Worker 接口，旧路径迁移验证；同一 Work 同时最多一个活跃 Run，不同 Work 可并行；ACK 后任一崩溃点事件都有恢复或终态，不丢、不盲重。
+T2 Authorization &amp; Deferred：复用 shim、admission、owner SSO 和 source checks；精确 grant 版本与资源边界；统一等待/回复/审批契约，保留 Review 特化业务语义。产物：deny/allow/defer 接口、三 Runtime 隔离测试；等待时释放 Run；重放/越权/迟到回答不执行；确认只读约束生效。未经真实权限验收不扩大 Bot 放开。
+T3 Memory &amp; Timers：把 Review progress 和现有 timer 语义通用化；四类记忆、运行中受控 read/patch、一次性/周期定时、等待状态、context 重建；复用 Automation recurrence 但不迁移 Automation 产品。产物：状态存储、可读授权投影、重建/到期/撤销测试；定时事件唯一、重启可继续、无副作用重复。
+T4 Delivery：Task 事务结算、silent/ask/reply；复用 KanbanOutbox 安全发送逻辑，扩展固定目的地 Bot delivery，消除 alarm 结算后的裸 notifyAlarm。产物：同一 Task 的告警诊断/恢复、送达 receipt、unknown reconcile；双实例竞争/各崩溃窗口测试。
+T5 Observability &amp; 产品最小闭环：从 Work 读取可见状态及关联 Run，不复制 Chat Observer 全量采集；反馈分析、故障诊断、Review 三条真实业务路径各自验收。产物：用户可见结果、管理员可定位证据、记录三 Runtime 的真实验收；此后才进入 Bot 产品和 Automation 页面完善。
+T1-T4 在兼容协议下可分 MR，每个 MR 有独立可审查产物和回滚边界。不能以仅抽象接口或模板作为完成。权限防回归自 T1 起持续使用，不能等 T2 再保护旧路径。</p>
+<h2 id="sec-12">12. 验收矩阵与状态不变量</h2>
+<div class="table-wrap" style="overflow-x:auto"><table>
+<thead>
+<tr>
+<th>编号</th>
+<th>验证动作</th>
+<th>必须观察到</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>E01</td>
+<td>相同来源事件并发提交两次</td>
+<td>一条事件、一份业务回执</td>
+</tr>
+<tr>
+<td>E02</td>
+<td>DB commit 后 ACK 前重启/重放</td>
+<td>事件存在，重放返回原 ID</td>
+</tr>
+<tr>
+<td>E03</td>
+<td>两 Worker 领取同一 Work</td>
+<td>仅一个有效 fence；同 Task 不同 Bot 独立</td>
+</tr>
+<tr>
+<td>E04</td>
+<td>在领取后、入队前杀 Worker</td>
+<td>同 requestId 恢复，不直接丢普通 Bot 事件</td>
+</tr>
+<tr>
+<td>E05</td>
+<td>入队后、写领取回执前杀 Worker</td>
+<td>找到原 Queue 或 Run，不创建第二个 Run</td>
+</tr>
+<tr>
+<td>E06</td>
+<td>Run 中断，分别零工具/已有工具</td>
+<td>前者按现有安全重排一次；后者明确失败或 unknown，不自动重放</td>
+</tr>
+<tr>
+<td>E07</td>
+<td>Run 终态后、事务结算前杀 Worker</td>
+<td>重试原结果，不再次调用模型</td>
+</tr>
+<tr>
+<td>E08</td>
+<td>旧 Worker 恢复后迟到写回</td>
+<td>fence/epoch 检查阻止过期结果</td>
+</tr>
+<tr>
+<td>E09</td>
+<td>多事件到达运行中/等待中</td>
+<td>顺序及触发语义符合来源规则；无回复自触发</td>
+</tr>
+<tr>
+<td>T01</td>
+<td>双 Scheduler 并发、重启后到期</td>
+<td>occurrence 唯一，一次性完成/周期推进原子</td>
+</tr>
+<tr>
+<td>T02</td>
+<td>错过多次、时区/夏令时、关闭参与</td>
+<td>按规则补发/合并，取消后无新 Run</td>
+</tr>
+<tr>
+<td>M01</td>
+<td>删除可重建的本地 native context、换执行实例</td>
+<td>同 Work 恢复当前进度与证据引用；不重放外部动作</td>
+</tr>
+<tr>
+<td>M02</td>
+<td>stale patch、改指令、越权读取</td>
+<td>旧写入拒绝，当前指令/授权生效，私有内容隔离</td>
+</tr>
+<tr>
+<td>M03</td>
+<td>三 Runtime 中途写入进度后终止或重建 Session</td>
+<td>进度 mutationId 已落库，下一 Run 读到；重复 patch 不重复写</td>
+</tr>
+<tr>
+<td>P01</td>
+<td>owner SSO 失效、移除参与、修改 grant</td>
+<td>未派发或写回被拦；不会长期卡在暂停 Queue</td>
+</tr>
+<tr>
+<td>P02</td>
+<td>三 Runtime 从 shell/CLI/环境/其他 Work 访问越权资源</td>
+<td>拒绝并保留最小诊断；无 raw SSO 泄漏</td>
+</tr>
+<tr>
+<td>D01</td>
+<td>等待人工答复后重启，提交两次回答</td>
+<td>无占用 Run；一次有效答复唤醒对应 Work</td>
+</tr>
+<tr>
+<td>D02</td>
+<td>错误角色、旧交付、审批参数被改、撤权后答复</td>
+<td>不启动旧操作；请求失效可见</td>
+</tr>
+<tr>
+<td>D03</td>
+<td>受控测试操作被 defer，未批准/批准两种路径</td>
+<td>原工具未执行，Run 释放；精确授权一次恢复，不扩大参数范围</td>
+</tr>
+<tr>
+<td>O01</td>
+<td>事务前/后崩溃、重复结算</td>
+<td>一份 Task 结果、一份 delivery</td>
+</tr>
+<tr>
+<td>O02</td>
+<td>发送前失败、送达后回执前崩溃</td>
+<td>确认未送达可重试；未知不盲发；支持核对</td>
+</tr>
+<tr>
+<td>O03</td>
+<td>无变化复查、重要告警/恢复、通知失败</td>
+<td>静默有回执；重要事项可见；Task 结果不因通知失败丢失</td>
+</tr>
+<tr>
+<td>O04</td>
+<td>固定历史告警和复查用例回放，含重复/重要变更/无变化</td>
+<td>重复和无变化不产生额外通知，重要变更必须可见；记录漏报与多发，调整前后同组对照</td>
+</tr>
+<tr>
+<td>B01</td>
+<td>真实反馈 Task 邀请 Bot 并补充输入</td>
+<td>证据、归因、更正和建议写回原 Task</td>
+</tr>
+<tr>
+<td>B02</td>
+<td>真实告警触发、重复、恢复、新轮次</td>
+<td>同轮同 Task，正确续接；新轮新绑定；诊断写回</td>
+</tr>
+<tr>
+<td>B03</td>
+<td>Review 新交付、补充证据、复查、停止</td>
+<td>保持现有评审行为与人工验收权</td>
+</tr>
+<tr>
+<td>X01</td>
+<td>混部、切换、回滚</td>
+<td>任一 Work 唯一协议 owner；无旧/新重复执行</td>
+</tr>
+<tr>
+<td>X02</td>
+<td>多任务/长期历史负载</td>
+<td>无不合理索引全量增长、锁竞争及扫描延迟；依据实测决定是否改存储</td>
+</tr>
+</tbody>
+</table></div>
+<p>不变量：已受理非终态事件必须可枚举；有效 claim fence 单调；同 Work 不超过一个活跃派发；source event 与逻辑 delivery 唯一；终态不可被旧 attempt 覆盖；timer occurrence 只一次；approval 不可跨目标/版本复用；取消/撤权禁止未来执行和发布；Memory revision 只接受当前 binding/Run；Run terminal != Event terminal != Delivery terminal。有限模型检查仅能证明抽象转换，真实数据库、Queue 原子性、双进程故障注入和真实 Runtime 必须分别验证。活性前提：数据库/Worker 可用、SSO/Provider 就绪、无永久外部依赖阻塞；Unknown/人工等待不是自动完成保证。
+执行：使用本地 rook_test_ 独立库及现有 tests/agents.test.ts、tests/superagent-inbox.test.ts、tests/alarm-dispatch.test.ts、tests/kanban-outbox.test.ts、tests/feedback-analysis.test.ts、tests/feedback-problem.test.ts、tests/clawsec-shim.test.ts；新增针对已确认反例的回归，按 STATE_DESIGN.md 适用性加入 lint:state。每个切片执行聚焦回归，合入前 npm run check、相关完整测试、build 和 MR CI。真实线上只在用户要求发布并符合发布流程后，按 Runtime/owner/Task 分别记录实际证据。测试夹具不算真实模型或业务验收。</p>
+<h2 id="sec-13">13. 关键决策与排除项</h2>
+<p>本方案选择 Task/参与为业务工作粒度，允许同 Task 多 Bot；选择保持 owner identity、共享受限授权、Backend 安全边界 continuation；选择 ConfigurationStore 优先而非新中间件/新表；选择保留 Automation 独立语义；选择从安静的 Task 交付开始。上述均为拟实施决策，需在 T0 用实际调用方与状态审查确认，不表示用户已批准变更现有授权/生产数据/发布。暂不做 dreaming、通用长期记忆、独立 Bot 聊天、多 Bot 自主对话、自动生产写入、自动 MR、Eval 平台及全面 UI 重构。
+第一实施目标：T0 + T1 的普通 Bot claim/enqueue 恢复不对称。第二重点：T2 授权与等待、T4 的告警交付缺口。全部五原语通过 T5 才认为 Foundation 完成，不提前用 UI 完成度或接口数量宣称完成。</p>
+<h2 id="sec-14">14. 本轮基线测试记录</h2>
+<p>在本地独立 MySQL 测试库执行 agents、superagent-inbox、alarm-dispatch、kanban-outbox、clawsec-shim、feedback-analysis、feedback-problem 七组测试文件。共 28 项，26 PASS、0 FAIL、2 SKIP，退出码 0，约 109 秒。Pi 受限 ClawSec 授权的真实 Runtime 测试及隔离反馈分析测试通过；Claude Code、Codex 的真实受限授权测试跳过，不能计为通过。现有事件持久化、定时、告警恢复、反馈分析、反馈问题和通知 Outbox 回归通过。该结果是现有能力的基线，不是新 Foundation 或线上验收；新增 E01–X02 的完整覆盖仍需按实施切片完成。</p>
+<h2 id="sec-15">15. 方案评审记录与最终决定</h2>
+<p><strong>评审结论：PASS — 可进入分切片实现，不是工程验收通过。</strong> 本次评审以原文五个原语逐项核对、当前源码路径及真实基线测试、关键状态模型检查为依据；所有已发现的方案设计缺口已写入实施契约。下列工程未知仍由各切片的退出门槛控制，不得以方案 PASS 替代工程证据。</p>
+<div class="table-wrap" style="overflow-x:auto"><table>
+<thead>
+<tr>
+<th>评审议题</th>
+<th>上一版缺口</th>
+<th>本次调整及复核</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原文覆盖</td>
+<td>Memory 可能只在结算时保存；Auto mode 与 native defer 容易混淆</td>
+<td>增加运行中 memory 工具、逐操作决策与准确授权续接；明确分类器和原生中途恢复的适配差异</td>
+</tr>
+<tr>
+<td>业务边界</td>
+<td>Work 容易被误解为新实体</td>
+<td>复用参与/Review/来源绑定；不增加第二套 Task 生命周期</td>
+</tr>
+<tr>
+<td>幂等与恢复</td>
+<td>普通 Bot 缺少 Review 的 claimId/enqueued 保护；不同代次重放可能重新路由</td>
+<td>T1 明确持久路由、fence、入队与回执同事务、同 requestId 恢复</td>
+</tr>
+<tr>
+<td>权限</td>
+<td>仅 owner 或工具名不足以表达资源授权</td>
+<td>当前授权与本工作范围交集；真实受限运行是开放前门槛</td>
+</tr>
+<tr>
+<td>Outbox</td>
+<td>告警结算后直接 notifyAlarm</td>
+<td>先提交 Task 结果与待交付记录；未知回执单独处理</td>
+</tr>
+<tr>
+<td>渐进迁移</td>
+<td>大规模抽象和混部双消费风险</td>
+<td>先修实际缺口；按绑定唯一协议消费，保持 Session、事件回执与历史兼容</td>
+</tr>
+</tbody>
+</table></div>
+<h3>15.1 关键不变量的抽象模型</h3>
+<p>本轮使用 pstack statechart / TLC 运行两个有限模型，退出码均为 0。</p>
+<div class="table-wrap" style="overflow-x:auto"><table>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align:right">TLC 状态 / 转换</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dispatch：领取、入队前恢复、原子出队建 Run、结算、撤权</td>
+<td style="text-align:right">23 / 43</td>
+<td>6 条安全不变量及 NoDeadlock 通过</td>
+</tr>
+<tr>
+<td>Delivery：发送前失败、发送窗口中断、未知回执核对</td>
+<td style="text-align:right">14 / 25</td>
+<td>4 条安全不变量及 NoDeadlock 通过</td>
+</tr>
+</tbody>
+</table></div>
+<p>Dispatch 模型验证一个逻辑事件在同 attempt、至多三代 fence 的抽象边界内不会产生第二个 Run 或提交第二次结果，撤权后不会结算，Queue 与状态一致；合法结算需要 Run。Delivery 模型验证发送产生的副作用至多一次、可靠回执与发送事实一致、未知结果不盲目回到 pending。NoDeadlock 允许终态与外部等待停驻，不证明业务最终完成。两个模型以原子事务为假设，未覆盖实际 SQL 隔离级别、多个事件、零工具安全重排、Runtime 副作用、全部 timer/wait 转换或供应商幂等实现。真实故障注入、三 Runtime 权限、Memory 持久化和混部验收仍未完成。</p>
+<figure><a href="dispatch-model.svg" aria-label="查看完整图：事件领取与恢复抽象模型"><img src="dispatch-model.svg" alt="事件领取与恢复抽象模型" style="width:100%;height:auto"></a><figcaption>事件领取与恢复抽象模型 · 点击查看完整图</figcaption></figure>
+<figure><a href="delivery-model.svg" aria-label="查看完整图：外部交付抽象模型"><img src="delivery-model.svg" alt="外部交付抽象模型" style="width:100%;height:auto"></a><figcaption>外部交付抽象模型 · 点击查看完整图</figcaption></figure>
+<h3>15.2 进入实现的工作契约</h3>
+<p>第一批交付：T1 的现有普通 Bot 恢复修复 + 可重复故障注入。证据必须包含 E03/E04/E05/E07/E08 的真实 Queue/Run/事件记录，且既有 Review、Alarm、Feedback 和 Automation 回归不退化。告警 Outbox 和受限执行授权的 P0 修复同步按其独立依赖推进，不把 UI、全局 Memory 或大规模模块迁移当作前置。</p>
+<p>后续每个切片均提交代码、对应不变量检查、与实际接口/数据库的回归、剩余未知及下一步。最终 PASS 必须覆盖所有五个原语以及三条真实业务路径；Claude Code/Codex 跳过的权限用例和尚未运行的新契约测试不得记为通过。禁止在测试前扩大生产授权或发布状态。</p>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
