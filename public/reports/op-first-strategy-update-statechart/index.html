@@ -460,6 +460,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <section id="local">
   <h2>7. 本机生效步骤</h2>
   <p>要让本机进程里的模型用上更新后的策略数据，需要同时满足：新二进制、模型在本进程加载、数据 generation 变化、刷新开关打开、没有被排除。</p>
+  <div class="callout"><strong>生产模板已开启：</strong><code>fine_ads</code> 与 <code>fine_trade</code> 的 <code>template/gflags.tpl</code> 都写了 <code>--hermes_op_first_type=2</code>，并且没有覆盖任何 <code>hermes_op_first_strategy_update_*</code>。线上因此直接走 <code>OP_FIRST_LATENCY</code>，对账用默认值：30s 间隔、deadline 变化不触发重建、加载时冻结 30ms。</div>
   <ol>
     <li><strong>运行含改动的二进制。</strong>当前 fine 配置依赖 <code>sub_tid_v2</code> 注册，master 基线构建的二进制启动会失败；本机运行使用 release train 基线构建。</li>
     <li><strong>让模型经 <code>ModelCurator</code> 加载。</strong>注册是发布时的自动动作；旧进程里已加载的模型不会热升级，必须重启。replay 模式使用固定 optimizer，按设计跳过注册。</li>
@@ -475,7 +476,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 --hermes_cost_window_sec=120
 --hermes_cost_sample_pvs=300
 --hermes_cost_boss_target=0</code></pre>
-  <p class="muted"><code>hermes_cost_interval_sec</code> 在 <code>Open()</code> 时锁定，改 flag 只影响下一次 Open。round 需要 <code>completed_pvs &gt; target/2</code> 才会发布有效 generation。</p>
+  <p class="muted"><code>hermes_cost_interval_sec</code> 在 <code>Open()</code> 时锁定，改 flag 只影响下一次 Open。round 需要 <code>completed_pvs &gt; target/2</code> 才会发布有效 generation。上面的成本参数是本机验证用的加速值；生产模板不覆盖这些项，实际是 <code>hermes_op_first_strategy_update_interval_ms=30000</code>、<code>hermes_cost_interval_sec=10800</code>。</p>
 </section>
 
 <section id="risks">
@@ -491,7 +492,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
       <tr><th scope="row">master 基线不能启动 fine 配置</th><td>本机构建与 pod 验证需要 train 基线</td><td>实现分支与运行基线分开；合入目标仍按仓库流程</td></tr>
     </tbody>
   </table></div>
-  <p>回滚手段：<code>hermes_op_first_strategy_update_enabled=false</code> 停止对账；<code>hermes_op_first_type=0</code> 让调度回到 <code>ITEM_SPLIT</code>。</p>
+  <p>回滚手段：<code>hermes_op_first_strategy_update_enabled=false</code> 停止对账；<code>hermes_op_first_type=0</code> 让调度回到 <code>ITEM_SPLIT</code>（生产模板当前为 2，改成 0 后请求侧立即生效，slot 里的计划保留）。</p>
 </section>
 
 <section id="appendix">
