@@ -204,13 +204,14 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <main class="report">
 <header>
 <h1 id="top">Rook Chat 富回答与首轮时延 · 测试验证报告</h1>
-<p class="subtitle">受测版本 <code>7a3266a</code>（Multica 构建 3192794，发布单 3079243）· 2026-12-06</p>
+<p class="subtitle">受测版本 <code>7a3266a</code>（Multica 构建 3192794，发布单 3079243）与缺陷修复 <code>e14ed67</code>（构建 3192800，发布单 3079326）· 2026-12-06</p>
 </header>
 
 <section aria-labelledby="conclusion">
 <h2 id="conclusion">结论</h2>
 <div class="summary">
 <p><strong>本次受测的合并内容通过功能、性能与合入门禁。</strong>代码门禁全绿；Multica 上 6 个真实 Session 的 22 个 Turn 全部成功；Pi、Claude Code、Codex 三个 Runtime 的功能轮全部成功，<code>data_register</code> 数据接口在三个 Runtime 上都返回 300 行。</p>
+<p><strong>验收中发现的 Codex 首轮时延缺陷已修复并复验。</strong>功能轮里 Codex 首 Turn 首个事件为 9.9 s。归因到合并 <code>13079f2</code> 丢掉了 Codex 的 <code>PreToolUse</code> hook，Run 启动前仍在等待检出。修复 <code>e14ed67</code> 部署 Multica 后，同一功能轮首 Turn 首个事件降到 1786 ms，三个 Runtime 的 6 个 Turn 全部成功。MR !359 已按受测提交合入 <code>main</code>。</p>
 <p><strong>未验证的范围会限制结论。</strong>真实 Provider 的输出矩阵、citation 与知识库来源没有覆盖；本轮没有重看 UI 视觉呈现，但受测提交相对 <code>main</code> 不含 <code>web/</code> 文件，UI 代码来自 <code>main</code>。</p>
 </div>
 
@@ -221,6 +222,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <tbody>
 <tr><td>合并内容可通过项目门禁</td><td>已证实</td><td>本地检查与构建通过；MR 流水线在受测提交上 success；CI 全量 0 失败</td></tr>
 <tr><td>首轮时延相对上一版本下降</td><td>已证实（环境下限）</td><td>22 Turn 重放，首个事件中位 2695 ms，上一版本 3515 ms</td></tr>
+<tr><td>Codex 首轮时延缺陷</td><td>已修复并复验</td><td>首 Turn 首个事件 9918 ms → 1786 ms；修复提交 <code>e14ed67</code> 已部署 Multica 并合入</td></tr>
 <tr><td>延迟 skill 解析不破坏准入语义</td><td>已证实</td><td>显式 <code>/skill:</code> 仍在准入拒绝；新用例在 CI 实际执行</td></tr>
 <tr><td>三个 Runtime 仍产出富回答与数据引用</td><td>已证实</td><td>三个功能轮各 2 Turn；<code>data_register</code> 均返回 300 行</td></tr>
 <tr><td>UI 视觉呈现</td><td>未验证</td><td>本轮未重看；受测提交相对 <code>main</code> 无 <code>web/</code> 变更</td></tr>
@@ -255,6 +257,20 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
+
+<h3>缺陷修复版本</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr><th scope="col">项目</th><th scope="col">实际值</th></tr>
+</thead>
+<tbody>
+<tr><td>源码提交</td><td><code>e14ed67</code>，基于 <code>7a3266a</code></td></tr>
+<tr><td>镜像</td><td>Nyx 构建 <code>3192800</code>，tag <code>e14ed67…-nyx</code></td></tr>
+<tr><td>部署</td><td>Caster 发布单 <code>3079326</code>，滚动 580 秒完成；实例 <code>9wmdf</code>、<code>vkmb9</code> 均为本次发布新起</td></tr>
+<tr><td>健康检查</td><td><code>/healthz</code>、<code>/readyz</code> 200，<code>{"status":"ready","blockers":[]}</code></td></tr>
+</tbody>
+</table>
+</div>
 </section>
 
 <section aria-labelledby="plan">
@@ -266,6 +282,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li><strong>22 Turn 回测。</strong>从生产库近 7 天至少 3 个 Turn 的 Session 中选 6 个只读 Session，排除含摘流、重启、告警等外部写操作的对象。经公开 API 逐 Turn 重放，记录 admission、首个事件与终态。</li>
 <li><strong>三 Runtime 功能轮。</strong>每个 Runtime 两个 Turn。首 Turn 要求给出结论、趋势图和指标卡；次 Turn 用 python 生成 300 行 CSV，经 <code>data_register</code> 注册后画折线图。核对回答中的 V2 组件和数据接口实际返回。</li>
 <li><strong>合入审核。</strong>核对可合并状态、冲突、讨论、审批要求、基线是否漂移，并在受测提交上合并。</li>
+<li><strong>缺陷修复与复验。</strong>对功能轮中的异常做跨版本对照归因，在独立分支修复；修复提交重跑本地门禁与针对用例，部署 Multica 后用同一功能轮复验时延与数据接口，再按受测提交合入 <code>main</code>。</li>
 </ol>
 <p>回测样本量是 6 个 Session、22 个 Turn，用于验证路径可用性与相对时延，不是容量或负载测试。不同 Turn 的模型思考时间波动较大，结论只按中位与分位区间陈述。</p>
 </section>
@@ -337,7 +354,39 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </table>
 </div>
 <p>三个 Runtime 的 <code>bash</code> → <code>data_register</code> 都返回 <code>rowCount: 300</code>，数据接口实际返回 300 行。Claude Code 与 Codex 的数据接口此前未逐项验收，本轮补齐。</p>
-<p>Codex 首 Turn 的首个事件为 9.9 s。该 Pod 上首次 Codex Run 的历史值在 3.0–11.7 s 之间波动，本轮没有进一步归因；次 Turn 为 1.49 s。</p>
+<p>Codex 首 Turn 的首个事件为 9.9 s，次 Turn 为 1.49 s。该异常在下一节归因并修复。</p>
+
+<h3 id="fix">Codex 首轮时延缺陷与修复</h3>
+<p>功能轮里 Codex 首 Turn 首个事件为 9918 ms，Pi 为 3211 ms，Claude Code 为 1548 ms。对照带 hook 的 <code>28a98ee</code>（首 Turn 3.0 s）和更早的 <code>cffa3a9</code>（8.2 s → 1.7 s）后，定位到合并 <code>13079f2</code>：该合并采用了 <code>main</code> 的 <code>await using checkout</code> 设计，同时把 <code>src/runtime/codex-repo-hook.ts</code> 当作死代码删掉，<code>executeNative</code> 于是在启动 Codex 前 <code>await prepareUserRepos</code>，首个事件被检出阻塞。</p>
+<p>修复 <code>e14ed67</code> 恢复 hook。Codex 先启动，模型请求与检出并行；第一个工具在 <code>PreToolUse</code> hook 里等待检出写出的 <code>repos.ready</code> marker。检出成功或失败都会写入 marker；hook 安装失败时回退为等待检出。Pi 与 Claude Code 的门禁路径不变。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr><th scope="col">检查</th><th scope="col">环境</th><th scope="col">结果</th></tr>
+</thead>
+<tbody>
+<tr><td><code>npm run check</code></td><td>本地</td><td>通过</td></tr>
+<tr><td><code>npm run build</code></td><td>本地</td><td>通过</td></tr>
+<tr><td><code>npm test</code></td><td>本地，无共享 MySQL</td><td>910 个用例，619 通过、0 失败、291 跳过</td></tr>
+<tr><td><code>tests/repo-checkout-gate.test.ts</code></td><td>本地，codex-cli 0.169.0</td><td>2/2 通过；Codex 用例 2.36 s，marker 写入前不发首个工具</td></tr>
+<tr><td>MR !359 流水线 <code>12073194</code></td><td>CI，作业内 MySQL</td><td>success，<code>rook-tests</code> 156.0 s</td></tr>
+<tr><td>合并后 main 流水线 <code>12073610</code></td><td>CI</td><td>success；<code>rook-tests</code> 156.8 s，<code>rook-mysql-regression</code> 57.2 s</td></tr>
+</tbody>
+</table>
+</div>
+<div class="table-wrap"><table>
+<caption>同一功能轮的首个事件（首 Turn / 次 Turn，ms）</caption>
+<thead>
+<tr><th scope="col">Runtime</th><th scope="col">受测版本 <code>7a3266a</code></th><th scope="col">修复版本 <code>e14ed67</code></th></tr>
+</thead>
+<tbody>
+<tr><td>Codex</td><td>9918 / 1494</td><td>1786 / 590</td></tr>
+<tr><td>Pi</td><td>3261 / 1774</td><td>3211 / 1823</td></tr>
+<tr><td>Claude Code</td><td>1548 / 1449</td><td>3072 / 594</td></tr>
+</tbody>
+</table>
+</div>
+<p>修复版本上三个 Runtime 各 2 Turn 全部 <code>succeeded</code>，admission 239–288 ms。三个 Runtime 的 <code>bash</code> → <code>data_register</code> 都返回 <code>rowCount: 300</code>，<code>/api/chat/data/&lt;ref&gt;</code> 返回 300 行，回答均含 chart + metric。会话为 Codex <code>bef892d5</code>、Pi <code>76e1ec80</code>、Claude Code <code>06847b4d</code>。Pi 与 Claude Code 的差异属于环境与模型调度波动，本次提交只改变 Codex 的检出门禁。</p>
+<p>MR !359 在 <code>e14ed67</code> 上 <code>mergeable</code>、无冲突、无讨论，head 流水线 <code>12073194</code> success；以 <code>--sha e14ed67</code> 合入，<code>main</code> 的 merge commit 为 <code>82ffd08</code>（<code>12:22:20</code>），远端源分支已删除。</p>
 
 <h3 id="merge">合入审核</h3>
 <div class="table-wrap"><table>
@@ -360,7 +409,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <h2 id="gaps">缺陷、异常与遗留项</h2>
 <ul>
 <li><strong>合并前 main 流水线超时。</strong>合并前的 <code>main</code> 流水线 <code>12072500</code> 在 <code>rook-tests</code> 上超过 3 分钟作业上限失败，其中 <code>Pi recovers on another Backend…</code> 单用例耗时 40.3 s。这是合并前已存在的时长问题，与本次内容无关；受测提交的 MR 流水线为 156.9 s，合并后的 <code>12073057</code> 为 159.4 s，均通过。</li>
-<li><strong>Codex 首 Turn 波动未归因。</strong>9.9 s 落在该环境历史区间内，没有进一步定位启动、检出或信任校验的占比。</li>
+<li><strong>Codex 首 Turn 时延已归因并修复。</strong>9.9 s 由合并 <code>13079f2</code> 丢掉 Codex <code>PreToolUse</code> hook 导致。修复 <code>e14ed67</code> 在 Multica 复验为 1786 ms。hook 安装失败时代码回退为等待检出，行为回到旧路径。</li>
 <li><strong>未验证范围。</strong>真实 Provider 输出矩阵、citation 与知识库来源没有覆盖。UI 视觉本轮没有重看；受测提交相对 <code>main</code> 不含 <code>web/</code> 文件，视觉结论不能从本报告推导。</li>
 <li><strong>行为取舍。</strong>普通消息的 skill 解析失败从 POST 报错变为 Run 失败。这是设计本身，已随受测版本验证；显式 <code>/skill:</code>、Task、Review 的准入错误语义不变。</li>
 <li><strong>证据限制。</strong>回测在共享集群的小流量环境执行，不是隔离测试环境；样本为 6 个 Session、22 个 Turn，不做容量结论。</li>
@@ -372,14 +421,15 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <ul>
 <li>回测原始记录：<code>post-7a3266a-all.jsonl</code>（22 条，含每 Turn 的 admission、首个事件、事件计数与终态）。</li>
 <li>功能轮原始记录：<code>post-7a3266a-func.jsonl</code>（6 条）；回答与数据接口核验结果单独记录。</li>
-<li>CI 证据：MR 作业 trace（<code>ok 370</code>、<code>ok 396</code>、总计 1007/974/33/0）保存在本地。</li>
-<li>发布记录：Multica 发布单、实例版本、<code>/readyz</code> 与 Paladin 检查结果记入本地发布记录。</li>
+<li>修复复验原始记录：<code>post-e14ed67-func.jsonl</code>（6 条）；功能轮回答、数据接口与发布单核对结果记入修复版本发布记录。</li>
+<li>CI 证据：MR 作业 trace（<code>ok 370</code>、<code>ok 396</code>、总计 1007/974/33/0）与修复提交的 MR / main 流水线结果保存在本地。</li>
+<li>发布记录：Multica 发布单 <code>3079243</code>、<code>3079326</code>，实例版本、<code>/readyz</code> 与 Paladin 检查结果记入本地发布记录。</li>
 <li>口径：admission 为 POST 返回到客户端收到 202 的耗时；首个事件为 POST 到首个 SSE <code>run</code> 事件的耗时，含网络与客户端读流；服务端耗时以 terminal 帧的 <code>createdAt</code> 到 <code>finishedAt</code> 计。原始记录不随本报告发布。</li>
 </ul>
 </section>
 
 <footer>
-<p>测试对象为提交 <code>7a3266a</code> 及其在 Multica 的部署。之后 <code>main</code> 的其他变更不继承本报告结论。</p>
+<p>测试对象为提交 <code>7a3266a</code>、缺陷修复 <code>e14ed67</code> 及它们在 Multica 的部署。之后 <code>main</code> 的其他变更不继承本报告结论。</p>
 </footer>
 
 </main>
