@@ -209,7 +209,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </header>
 
 <div class="summary">
-  <p><strong>结论：</strong>新模型加入没有独立的“补更新”路径。模型在发布时注册一次，之后与存量模型走同一个 <code>RefreshStrategyIfStale</code> 对账入口；差别只在初始 snapshot 是空，还是已经带着当前 generation。</p>
+  <p><strong>结论：</strong>新模型加入没有独立的“补更新”路径。模型在发布时注册一次，之后与存量模型走同一个 <code>RefreshStrategyIfStale</code> 对账入口。统计按 Op class 聚合、没有按模型的数据；新模型带进来的新 Op class 用 <code>default_user_cost</code> / <code>default_item_cost</code> 兜底，所以加载时也能算出计划。更新逻辑不看模型新旧，也不看这份计划是不是默认成本算出来的，只比较 <code>(generation, deadline)</code> 键。</p>
   <p>一次刷新只做两件事：比较输入键 <code>(statistics generation, worker deadline)</code>；键变化时 <code>Optimize</code> + <code>Compile</code> 并原子替换 pool 共享 slot。没有失败状态：未应用时旧计划保持不变，下一轮再看。</p>
   <p>第 3.6 节给出覆盖模型加载、策略刷新与请求执行的状态图；它由 TLA+ 模型生成，TLC 穷举 22 个模型状态、48 条转移，不变量与无死锁检查全部成立。</p>
 </div>
@@ -317,7 +317,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
     <thead><tr><th scope="col">状态</th><th scope="col">进入条件</th><th scope="col">结果</th></tr></thead>
     <tbody>
       <tr><th scope="row">Absent</th><td>模型未加载</td><td>对账线程不可见。</td></tr>
-      <tr><th scope="row">Building</th><td><code>ModelCurator</code> 解析配置，建 runner pool</td><td>用当时的 <code>current()</code> 编译初始 snapshot；冷启动时为空 snapshot，但 slot 非空、<code>is_init_=true</code>。</td></tr>
+      <tr><th scope="row">Building</th><td><code>ModelCurator</code> 解析配置，建 runner pool</td><td>用当时 <code>current()</code> 的 generation 编译初始 snapshot；没有成本数据的新 Op class 用默认成本兜底；冷启动 <code>current()</code> 为空时是空 snapshot，但 slot 非空、<code>is_init_=true</code>。</td></tr>
       <tr><th scope="row">Registered</th><td>generation 发布成功，调用 <code>EnableOpFirstStrategyUpdate</code></td><td>按 <code>base</code> / <code>slot_replace</code> 登记 manager；replay 和未就绪的 provider 跳过。</td></tr>
       <tr><th scope="row">Expired</th><td>manager 析构（reload 或模型下线）</td><td><code>weak_ptr</code> 过期；下一轮清理 entry，四个指标写 0。</td></tr>
       <tr><th scope="row">Registered (new)</th><td>reload 建出新 manager</td><td>新 entry 加入；与旧 entry 按 manager 指针去重，不按 model 名建 map。</td></tr>
@@ -360,7 +360,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
     <thead><tr><th scope="col">环节</th><th scope="col">新模型加入</th><th scope="col">存量模型遇到新 generation</th></tr></thead>
     <tbody>
       <tr><th scope="row">进入注册表</th><td><code>ModelCurator</code> 发布时注册一次</td><td>已在注册表中</td></tr>
-      <tr><th scope="row">初始 snapshot</th><td>建池时用当时的 <code>current()</code> 编译；冷启动为空</td><td>保持上一次成功应用的 snapshot</td></tr>
+      <tr><th scope="row">初始 snapshot</th><td>建池时用当时 <code>current()</code> 的 generation 编译；没有 Op 成本的新 Op class 用默认成本兜底；冷启动 <code>current()</code> 为空时没有计划</td><td>保持上一次成功应用的 snapshot</td></tr>
       <tr><th scope="row">第一次对账</th><td>snapshot 输入键等于当前键则 <code>unchanged</code>；不等或为空则 <code>applied</code></td><td>键不等则 <code>applied</code></td></tr>
       <tr><th scope="row">后续每轮</th><td>同一个 <code>RefreshStrategyIfStale</code>、同一个 slot</td><td>同一个 <code>RefreshStrategyIfStale</code>、同一个 slot</td></tr>
       <tr><th scope="row">未应用</th><td>保留初始 snapshot，下一轮重新比较</td><td>保留旧 snapshot，下一轮重新比较</td></tr>
@@ -389,10 +389,10 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
   <p>读图要点：</p>
   <ul>
     <li><strong>模型区域</strong>：新模型从“未加载”进入“加载中”，建池完成时用当时读到的 <code>current()</code> 建初始快照并注册。模型下线只在运行区域空闲（没有租约）时发生，旧 manager 的 entry 在下一轮对账被清理。</li>
-    <li><strong>策略区域</strong>：新一代统计落盘后进入“待刷新”，下一次对账把快照换成新代。若编译期间又来了更新，装入的可能是读到的旧代（“仍落后”），下一轮再追一次，不需要 reload。</li>
+    <li><strong>策略区域</strong>：新一代统计落盘后进入“待刷新”，下一次对账把快照换成新代。若编译期间又来了更新，装入的可能是读到的旧代（“仍落后”），下一轮再追一次，不需要 reload。新模型上线时策略数据里没有它自己的条目，图上仍落到“已应用 G1”，但这份计划对新 Op class 是默认成本算出的临时计划；等这些 Op class 的成本进入后续 generation，键变化，同一条刷新把它换掉。</li>
     <li><strong>运行区域</strong>：租约在请求进入时钉住当时的计划，请求结束才释放。策略区域刷新只改快照，不碰已经钉住的租约，所以在途请求继续用旧计划。</li>
   </ul>
-  <p class="muted">模型边界：只建模 generation 一个输入位；worker deadline 走同一个 <code>Refresh</code> 动作，未单独画出。generation 假设单调前进，运行期 <code>Load(nullptr)</code> 未建模（其效果等同“未应用”：保留旧计划）。显式计划、replay、非 <code>OP_FIRST_LATENCY</code> 的 skipped 分支不在图内；对账周期是参数而不是状态。图隐藏了 4 条不改变任何区域标签的转移：模型未注册时统计代前进。</p>
+  <p class="muted">模型边界：只建模 generation 一个输入位；worker deadline 走同一个 <code>Refresh</code> 动作，未单独画出。统计按 Op class 聚合，某个模型是否已经有自己的成本不是图中的状态：它只决定这份计划是拟合成本还是默认成本，刷新判据不变。generation 假设单调前进，运行期 <code>Load(nullptr)</code> 未建模（其效果等同“未应用”：保留旧计划）。显式计划、replay、非 <code>OP_FIRST_LATENCY</code> 的 skipped 分支不在图内；对账周期是参数而不是状态。图隐藏了 4 条不改变任何区域标签的转移：模型未注册时统计代前进。</p>
   <p class="muted">复现：<code>statechart OpFirst.tla --config OpFirst.cfg --view view.mjs --out run</code>。模型、配置、视图、<code>chart.mmd</code> 与 TLC 输出保存在本报告目录的 <code>statechart/</code> 下。</p>
 </section>
 
@@ -505,6 +505,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
       <tr><th scope="row"><code>model_server/model_server/feature/op_first_strategy_update/</code></th><td>注册表、对账线程、三个 flag、四个指标</td></tr>
       <tr><th scope="row"><code>model_server/model_server/fea/hermes_runner.cpp</code></th><td><code>BuildRunnerPool</code> 初始 snapshot；<code>RefreshStrategyIfStale</code></td></tr>
       <tr><th scope="row"><code>hermes/src/op_first_strategy.h</code></th><td><code>OpFirstStrategySnapshot</code> / <code>OpFirstStrategySlot</code> / <code>OpFirstPlanCompiler</code></td></tr>
+      <tr><th scope="row"><code>hermes/src/execution_optimizer.cpp</code></th><td><code>Optimize</code> 快照 generation；缺失 Op 成本回退 <code>default_user_cost</code> / <code>default_item_cost</code>；按 deadline 定 worker</td></tr>
       <tr><th scope="row"><code>hermes/src/fea_runner_op_first.cpp</code></th><td><code>PinStrategy</code> / <code>SelectPlan</code> / snapshot 回退</td></tr>
       <tr><th scope="row"><code>model_server/model_server/entry/server.cc</code></th><td><code>Start</code> / <code>Stop</code> 接入 service 生命周期</td></tr>
     </tbody>
