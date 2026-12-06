@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Web UI 统一设计规范与实施方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="rook-web-ui-统一设计规范与实施方案">Rook Web UI 统一设计规范与实施方案</h1>
+<blockquote>
+<p>设计规范 V1 · 已完成第一轮本地实现和验证；后续页面按统一规范渐进式收敛。此报告是仓库内 UI_DESIGN.md 的发布视图与第一轮证据汇总，不取代 canonical 文档。</p>
+</blockquote>
+<h2 id="结论与建设边界">结论与建设边界</h2>
+<p>Rook 保留现有产品布局、Session 会话、开发者工具和四个一级页签。参考 DSH 的轻量导航与高密度语义标签，统一跨页面的视觉语言，而不是复制 DSH 的复杂 Context Dashboard。第一轮只解决真实使用中出现的导航选中框、标签色和信息密度不一致问题，后续所有 Web UI 改造复用同一规范和组件。原有 Runtime、RunEvent、Activity、统计与诊断的事实口径、权限、懒加载及业务流程均保持不变。</p>
+<p>第一轮已在候选分支本地提交，未合入 main，未发布 Rook 生产服务。代码基线是已包含 P0/P1 呈现修复的 main；本次不重做该轮修复。报告中的实际截图来自 Rook 前端构建和合成 HTTP/RunEvent 夹具，不包含真实线上业务数据。当前方案的实施范围不限定 worktree 或分支目录。</p>
+<h2 id="视觉原型--核心组件契约">视觉原型 · 核心组件契约</h2>
+<p>以下组件参考图根据已确认的统一 UI 原型与实际共享 token 重绘。原始原型中的四个页签、语义标签、行高、焦点与检查器布局是视觉输入；这里使用与第一轮回放相近的合成记录，以便对照实现。它不是独立的真实产品截图，不主张进行了像素级一致性验收。</p>
+<figure><a href="assets/visual-reference.png" target="_blank" rel="noreferrer"><img src="assets/visual-reference.png" alt="Rook 导航选中、键盘焦点与紧凑语义标签的静态设计参考" style="width:100%;height:auto;border:1px solid #dce2e8;border-radius:8px"></a><figcaption>设计参考：鼠标选中为平直下划线，键盘 focus-visible 独立提示；Trace 类型标签稳定左对齐。</figcaption></figure>
+
+<p>设计选择：原型橙色前景经实际浏览器对比度检查后调整为更深的 #955111；检查器采用 Rook 已有的 36% 桌面宽度（原型约 35%），而不是重写布局。常规一级页签为 40px，≤320px 高度的短窗口保留 27px 的压缩策略。允许这些有明确依据的适配，不能让选中样式与焦点框混为一谈。</p>
+<h2 id="长期设计规范仓库-canonical-文本">长期设计规范（仓库 canonical 文本）</h2>
+<p>本文是 Rook Web 的长期呈现契约。以现有 Rook 布局和共享组件为基础，吸收 DSH 的紧凑轨迹与低干扰导航，不复制其他产品的整个界面。新的页面及较大 UI 改造必须先有可点击原型或覆盖关键状态的视觉稿；真实页面按该原型验收，不能只检查逻辑通过。小范围样式调整直接对照现有组件及浏览器截图。方案和原型说明用户体验，业务事实、权限及状态以对应系统契约为准。</p>
+<h3 id="1-视觉与组件">1. 视觉与组件</h3>
+<p>共享 token 在 <code>web/style.css</code>；普通正文、辅助信息、界面控件分别使用现有字号体系，不新建并行颜色或字号系统。使用原生按钮、表单、语义元素及已有 Icon；只有有重复使用价值的呈现模式才抽为共享组件。优先弱分隔线、低强调背景和稳定间距；同级信息不使用不同卡片、阴影或选中形状。色彩必须服务语义，不以颜色替代文字或可访问名称。</p>
+<table>
+<thead>
+<tr class="header">
+<th>对象</th>
+<th>规则</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Chat 正文</td>
+<td>16px（content），沿用当前阅读区；用户消息右对齐，工具、进展、使用量不与回答争夺视觉权重</td>
+</tr>
+<tr class="even">
+<td>控件 / 列表</td>
+<td>13px（ui）；辅助文本 12px（meta）；紧凑类别标签 11px（caption）</td>
+</tr>
+<tr class="odd">
+<td>Session 一级页签</td>
+<td>40px 高；13px medium；底部统一 1px 分隔线，选中项蓝色文字及 2px 平直下划线；短窗口可压缩高度；普通 hover 不改变选中形态</td>
+</tr>
+<tr class="even">
+<td>次级页签与同类范围切换</td>
+<td>同一轻量下划线样式，密度可低一级；真正页签用 tablist/tab/aria-selected，筛选按钮用 aria-pressed，不混用语义</td>
+</tr>
+<tr class="odd">
+<td>Trace 记录</td>
+<td>通常最小行高 35px；左侧类别列 48px、内容区弹性、右侧耗时/状态右对齐；标题与摘要单行省略，完整证据进入检查器</td>
+</tr>
+<tr class="even">
+<td>Trace 类型标签</td>
+<td>11px medium、16px 行高、横向 6px/纵向 2px padding、4px 圆角、浅语义背景；左对齐并保持标签列稳定；不使用大号状态胶囊</td>
+</tr>
+<tr class="odd">
+<td>检查器</td>
+<td>桌面约占内容区 36%，较窄屏使用现有上下分区；短视口可单独显示检查器；保留滚动与关闭入口</td>
+</tr>
+</tbody>
+</table>
+<p>页签由 <code>ViewTabs</code> 复用，顶部与检查器共享底层 <code>.ui-view-tabs</code> 样式。实际选中使用 aria-selected；鼠标点击不产生额外选中外框，键盘 focus-visible 独立保留清晰的焦点提示；方向键、Home/End 可切换真实页签，Enter/Space 保持原生操作。焦点状态不被当成选中状态。按钮及内容区域不因 hover、状态文字变化而抖动；触屏必须可操作，不能依赖 hover 才能找到关键操作。</p>
+<h3 id="2-记录类型状态和证据">2. 记录类型、状态和证据</h3>
+<p>Trace 的列表与时间轴使用同一四类语义；类别不是成功、失败或诊断置信度。类别色在浅深主题下均至少满足 4.5:1 的文字对比度。失败等异常以独立状态文字及危险色表达；内部记录可隐藏但不得删除真实证据。时间轴按实际已记录时间和耗时显示，不从位置或颜色推断未观测的耗时。</p>
+<table>
+<thead>
+<tr class="header">
+<th>语义</th>
+<th>标签示例</th>
+<th>色系</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Input</td>
+<td>用户、上下文、技能</td>
+<td>蓝</td>
+</tr>
+<tr class="even">
+<td>Model</td>
+<td>助手、思考</td>
+<td>紫</td>
+</tr>
+<tr class="odd">
+<td>Tool</td>
+<td>工具</td>
+<td>橙</td>
+</tr>
+<tr class="even">
+<td>System / Runtime</td>
+<td>系统、请求、重试、压缩</td>
+<td>中性灰</td>
+</tr>
+</tbody>
+</table>
+<p>类别映射以 <code>web/developer-tools/index.tsx</code> 的 Trace kind 映射为准；共享色由 <code>--record-*-fg/bg/mark</code> 提供。诊断领域是领域名称，置信度与缺失证据独立呈现，不套用工具标签色。不能因为尚未记录而展示“没有”，不把已发现 Skill 当成已读取，不把部分覆盖渲染为完整。</p>
+<h3 id="3-渐进披露">3. 渐进披露</h3>
+<ul>
+<li>Chat 首先呈现任务进展、异常和最终回答；辅助操作在 hover/focus-within 时可见，触屏保留可达入口；保持布局稳定。执行详情按需展开，同一权威回答仅呈现一次。</li>
+<li>Trace 首先呈现可理解的执行记录、Prompt、Context、Skills、Tools、模型及输出；详情展示已有证据，保留原生名称、调用标识、来源、已知计时、原始公开记录和缺失说明。不能用美化后的摘要替代原始证据。</li>
+<li>Statistics 突出可用数值，明确零值、部分覆盖、未采集和未报告；缺失指标收敛到覆盖说明，不堆空指标卡。</li>
+<li>Diagnosis 发现优先、证据按需展开；采集流程状态与领域覆盖独立，事实/计算/候选和缺失证据清晰区分。</li>
+</ul>
+<h3 id="4-交付及回归">4. 交付及回归</h3>
+<p>设计先确定默认、选中、悬停、焦点、展开、加载、空、失败和部分覆盖等与本次改动有关的状态；原型可使用标明的合成数据。实际验收使用 Rook 构建和可追溯的运行/回放记录，对照相同场景和视口的原型与实际截图，差异须说明。不可用原型代替真实页面验收。日常 Web 交付至少验证受影响的桌面与移动端、浅深主题及键盘；复杂界面验证长内容、独立滚动、320/390/402px 窄屏及短窗口。检查已有浏览器验收入口 <code>npm run lint:chat</code>、<code>scripts/check-web-scroll.ts</code> 和 <code>scripts/check-chat-presentation.py</code>。实际视觉与键盘回归入口：构建前端后运行 <code>node --import tsx scripts/check-session-ui.ts</code>，可用 <code>ROOK_UI_BUILD</code> 和 <code>ROOK_UI_SCREENSHOTS</code> 指定构建及证据目录。真实 Runtime、SSO、生产验证与合成回放证据分别标注。</p>
+<p><strong>实施路线：</strong> 第一轮收敛 Session 一级/检查器/统计/诊断切换、Trace 类别标签、紧凑记录行和时间轴颜色。后续页面改造遵循此规范，逐步复用 token 和组件，不一次性重绘全站、不改变 Runtime、采集、状态或权限契约。</p>
+<h2 id="第一轮改造--已实现">第一轮改造 · 已实现</h2>
+<table>
+<thead>
+<tr class="header">
+<th>改造</th>
+<th>实际代码责任</th>
+<th>保持不变</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>规范入口</td>
+<td>AGENTS.md 引用 UI_DESIGN.md</td>
+<td>不复制规则正文、不另建一套全局 agent 指令</td>
+</tr>
+<tr class="even">
+<td>共享页签</td>
+<td>web/view-tabs.tsx；Session 一级页签与检查器共用 ViewTabs</td>
+<td>现有会话选择与 developer-tools 开放条件</td>
+</tr>
+<tr class="odd">
+<td>次级范围</td>
+<td>统计和诊断使用同一 .ui-view-tabs 样式</td>
+<td>aria-pressed 与真实 tab 的语义仍区分</td>
+</tr>
+<tr class="even">
+<td>视觉 token</td>
+<td>web/style.css 的 view-tab、record-* token，浅深色前景/背景与失败色</td>
+<td>原有全站字号、导航、消息和业务组件</td>
+</tr>
+<tr class="odd">
+<td>Trace 类型</td>
+<td>TraceTypeTag 复用类别映射；时间轴与记录表共享四类色系</td>
+<td>原始 kind、RunEvent、调用标识、顺序、计时及原始证据</td>
+</tr>
+<tr class="even">
+<td>记录密度</td>
+<td>developer-tools.css 使用 35px 行高、48px 标签列、弱分隔线与右侧状态</td>
+<td>原有桌面/窄屏检查器、滚动和关闭方式</td>
+</tr>
+<tr class="odd">
+<td>视觉回归</td>
+<td>scripts/check-session-ui.ts</td>
+<td>不引入新 UI 框架或独立设计平台</td>
+</tr>
+</tbody>
+</table>
+<p>共享 ViewTabs 的真实选中状态由现有 view state 决定，方向键与 Home/End 调用原有选择逻辑；CSS 只负责表现。Trace 的语义分类由 RecordTone 映射决定，canvas 仍沿用原有时序数据与绘制策略。诊断域使用中性标签，不被错标为 Tool；失败仍有独立文字及危险色。该改造不修改后端、运行状态机、采集逻辑和数据库。</p>
+<h2 id="真实-rook-前端验收截图">真实 Rook 前端验收截图</h2>
+<p>以下全部为第一轮候选构建在 Chromium 中的实际页面截图，使用合成 Pi 记录；不是设计稿。点击图片可打开原尺寸。统一的导航、标签和检查器可以在同一组页面中检查。</p>
+<h3 id="对话--一级页签">对话 · 一级页签</h3>
+<figure><a href="assets/1440-light-chat.png" target="_blank" rel="noreferrer"><img src="assets/1440-light-chat.png" alt="1440px 亮色实际 Rook 对话" style="width:100%;height:auto"></a><figcaption>1440×850 · Light · 保留原有 Rook 侧栏、阅读区和 Composer。选中对话不使用胶囊框。</figcaption></figure>
+
+<h3 id="轨迹--与视觉参考逐项对照">轨迹 · 与视觉参考逐项对照</h3>
+<figure><a href="assets/1440-light-trace.png" target="_blank" rel="noreferrer"><img src="assets/1440-light-trace.png" alt="1440px 亮色实际 Rook 轨迹" style="width:100%;height:auto"></a><figcaption>1440×850 · Light · 鼠标选中轨迹、类别标签与时间轴、工具失败独立着色。实际产品保留轮次、搜索、时间线和输入框。</figcaption></figure>
+
+<details><summary>查看键盘焦点与深色实际效果</summary><figure><a href="assets/1440-light-trace-keyboard.png" target="_blank" rel="noreferrer"><img src="assets/1440-light-trace-keyboard.png" alt="真实键盘聚焦轨迹页签" style="width:100%;height:auto"></a><figcaption>键盘聚焦：焦点框保留，与普通鼠标选中状态不同。</figcaption></figure><figure><a href="assets/1440-dark-trace.png" target="_blank" rel="noreferrer"><img src="assets/1440-dark-trace.png" alt="1440px 深色轨迹" style="width:100%;height:auto"></a><figcaption>深色 Trace：类别色与选中背景使用同一语义体系。</figcaption></figure></details>
+
+<table>
+<thead>
+<tr class="header">
+<th>对照要素</th>
+<th>目标</th>
+<th>已实测</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Session tabs</td>
+<td>高 40px、平直 2px 下划线</td>
+<td>六组常规视口均 40px、2px、0px 圆角；鼠标选中无额外 focus-visible</td>
+</tr>
+<tr class="even">
+<td>Trace list</td>
+<td>35px 最小行高，标签左对齐</td>
+<td>样本所有记录实际 35px；类别列起点一致</td>
+</tr>
+<tr class="odd">
+<td>标签色</td>
+<td>4 类语义，文本对比度 ≥4.5:1</td>
+<td>Light 最低 4.92:1；Dark 最低 6.98:1（已测类别）</td>
+</tr>
+<tr class="even">
+<td>执行状态</td>
+<td>失败独立表达</td>
+<td>实际失败行 danger 色与文字；无误用工具色</td>
+</tr>
+<tr class="odd">
+<td>检查器</td>
+<td>保留桌面分栏、窄屏堆叠</td>
+<td>实际桌面及手机检查器截图、页签切换与滚动回归</td>
+</tr>
+</tbody>
+</table>
+<h3 id="检查器及移动端">检查器及移动端</h3>
+<figure><a href="assets/1440-light-inspector.png" target="_blank" rel="noreferrer"><img src="assets/1440-light-inspector.png" alt="桌面实际 Trace 参数检查器" style="width:100%;height:auto"></a><figcaption>实际检查器沿用原始数据，不新增读取接口；次级页签与顶部视觉统一。</figcaption></figure>
+
+<figure><a href="assets/402-light-trace.png" target="_blank" rel="noreferrer"><img src="assets/402-light-trace.png" alt="402px 亮色轨迹" style="width:min(100%,402px);height:auto;display:block;margin:auto"></a><figcaption>402×850 · Light · 窄屏轨迹标签保持可读与对齐。</figcaption></figure>
+<figure><a href="assets/402-dark-inspector.png" target="_blank" rel="noreferrer"><img src="assets/402-dark-inspector.png" alt="402px 深色检查器" style="width:min(100%,402px);height:auto;display:block;margin:auto"></a><figcaption>402×850 · Dark · 检查器采用现有上下分区；焦点与选中仍独立。</figcaption></figure>
+
+<h3 id="统计与诊断">统计与诊断</h3>
+<figure><a href="assets/1440-light-stats.png" target="_blank" rel="noreferrer"><img src="assets/1440-light-stats.png" alt="实际统计页面" style="width:100%;height:auto"></a><figcaption>统计范围切换复用下划线视觉；本轮不重新计算指标或调整采集。</figcaption></figure>
+<figure><a href="assets/1440-light-diagnosis.png" target="_blank" rel="noreferrer"><img src="assets/1440-light-diagnosis.png" alt="实际诊断页面" style="width:100%;height:auto"></a><figcaption>诊断领域筛选与页签视觉统一；领域、置信度与证据分别表达。</figcaption></figure>
+
+<h2 id="验收证据及可执行入口">验收证据及可执行入口</h2>
+<table>
+<thead>
+<tr class="header">
+<th>已取得证据</th>
+<th>结果及边界</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>现有 Chat/Queue/Markdown 定向回归</td>
+<td>46/46；原有浏览器滚动、终态、Queue 与链接回归通过</td>
+</tr>
+<tr class="even">
+<td>Trace 定向测试</td>
+<td>25/25，0 失败、0 跳过</td>
+</tr>
+<tr class="odd">
+<td>构建后 UI 六组回放</td>
+<td>1440/402/320px × Light/Dark 全部通过；所有样本无 JS pageerror、无整页横向溢出</td>
+</tr>
+<tr class="even">
+<td>类型检查及构建</td>
+<td>第一轮最终 TypeScript noEmit、变更文件 oxlint 和 Vite 构建通过</td>
+</tr>
+<tr class="odd">
+<td>真实 Runtime、线上 SSO、生产部署</td>
+<td>本轮未执行；不把合成夹具当真实用户生产验收</td>
+</tr>
+</tbody>
+</table>
+<p>现有 npm check 日志显示原有 lint、浏览器回归及本地 RDS 静态检查通过，最初的外层 shell 返回码采集命令有 zsh 变量错误；最终 TypeScript 单独执行通过。新增视觉脚本在构建后的实际前端执行并生成 screenshots 与 results.json。它没有再次运行整套 npm test，也没有验证模型或数据库。第一轮视觉场景覆盖八种 Trace kind（system、request、skills、user、context、assistant、thinking、tool）；retry/compaction 的 neutral 映射经过源码核对，但没有独立截图场景。</p>
+<p>从实施者所在的仓库根目录执行：</p>
+<pre class="sh"><code>npm run check
+npm run build
+node --import tsx --test tests/developer-tools.test.ts tests/developer-tools-invariants.test.ts
+node --import tsx scripts/check-session-ui.ts
+</code></pre>
+<p>ROOK_UI_BUILD 可指定本次构建；ROOK_UI_SCREENSHOTS 可指定证据目录，均由实施者选择。默认脚本使用 Chromium 驱动合成 API，不需要真实 SSO 或业务模型。现有浏览器回归仍是原有滚动、Queue 和 Chat 行为的证据。新增脚本当前是独立执行入口，尚未接入 CI 的常规 lint 链路；后续若需要把该契约作为每次 UI 改动的强制门槛，应在不扩大现有 CI 时延的前提下按项目规则接入。</p>
+<h2 id="后续渐进式收敛方案">后续渐进式收敛方案</h2>
+<p>本轮已经完成会话相关共享视觉语言，后续按具体需求增量收敛。以下是建议实施路径，不表示其他页面已审计或存在某个已证实缺陷，不引入独立 Design System 平台。</p>
+<table>
+<thead>
+<tr class="header">
+<th>阶段</th>
+<th>输入与改造范围</th>
+<th>完成条件</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>01（本轮）</td>
+<td>UI_DESIGN.md、ViewTabs、语义 token、Trace 标签与视觉回归</td>
+<td>会话四页签一致；实际浏览器截图可审查</td>
+</tr>
+<tr class="even">
+<td>02（下一次相关 UI 改造）</td>
+<td>检查受影响页面的页签、列表、筛选、行操作与标签；优先复用既有样式和组件</td>
+<td>同语义同视觉；不能把普通按钮、导航和状态强行改为 tab</td>
+</tr>
+<tr class="odd">
+<td>03（按实际需求）</td>
+<td>Kanban、资源、自动化、管理等页面各自的高价值交互缺口</td>
+<td>独立原型与现有业务布局对齐，分页面交付，不重绘全站</td>
+</tr>
+<tr class="even">
+<td>持续验收</td>
+<td>对受影响页面生成实际截图与原型差异清单，必要时补充可执行断言</td>
+<td>功能、视觉、可访问性、滚动与数据语义共同通过</td>
+</tr>
+</tbody>
+</table>
+<p>每次实施先读取 UI_DESIGN.md 及对应页面实际代码，找出已有组件和真实差距；大改动先定原型，实施后进行同场景/同视口的截图核对；只有复用价值明确时才抽象。不要新建并行颜色/字号系统，不以新增框架或独立目录为完成标准。原型对交互有权威约束，实际业务状态、权限、证据口径仍以对应系统契约为准。保留用户、项目和会话的现有布局与执行功能。</p>
+<h2 id="审核结论">审核结论</h2>
+<p>第一轮局部改造满足已确定的组件和视觉规则，可以进入项目既有的 MR 审核流程。报告并不代替合入审批、真实 Runtime 验收或生产发布。实际 screenshot 使用的构建是在本地提交之前由同一候选工作区生成，因此不将它描述为部署的完整 commit 版本。当前仅有本地候选提交，未合入、未部署。后续实现和复用以仓库规范及实际源码为准。</p>
+<p>本报告使用静态视觉参考和真实截图，正文、图示及证据无需 JavaScript 即可阅读，避免交互式 HTML 在 Pages 包装中出现白屏。原始交互原型不作为此报告的发布依赖。</p>
+
+</main>
+<script data-to-pages-report-script="copy-code-v1">/* Optional enhancement; the code itself is already static and readable. */
+(()=>{"use strict";
+for(const pre of document.querySelectorAll(".report pre")){
+ const code=pre.querySelector(":scope > code");if(!code)continue;
+ let figure=pre.closest(".code-block");
+ if(!figure){figure=document.createElement("figure");figure.className="code-block";pre.before(figure);figure.append(pre);}
+ let header=figure.querySelector(".code-header");
+ if(!header){header=document.createElement("figcaption");header.className="code-header";
+  const label=document.createElement("span");label.textContent=(code.className.match(/(?:^|\s)language-([^\s]+)/)||[])[1]||"code";header.append(label);figure.prepend(header);}
+ let button=header.querySelector(".code-copy");
+ if(!button){button=document.createElement("button");button.type="button";button.className="code-copy";button.textContent="复制";header.append(button);}
+ let status=header.querySelector(".code-copy-status");
+ if(!status){status=document.createElement("span");status.className="code-copy-status";status.setAttribute("role","status");header.append(status);}
+ button.hidden=false;
+ button.addEventListener("click",async()=>{
+  const value=code.textContent;try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(value);status.textContent="已复制";}
+  catch{const range=document.createRange();range.selectNodeContents(code);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);status.textContent="已选中，请复制";}
+ });
+}
+})();
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
