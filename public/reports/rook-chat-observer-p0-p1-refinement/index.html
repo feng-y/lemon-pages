@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rook Chat &amp; Observer · P0/P1 修复实施方案（终审版）</title>
+<title>Rook Chat &amp; Observer · P0/P1 修复实施方案（含 UI 原型）</title>
 <style>
 /* Canonical report presentation. Inline unchanged into newly generated reports. */
 :root {
@@ -364,6 +364,59 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <p>默认显示已有 finding 的 headline、领域、certainty、缺失证据数量，点击进入现有检查器；保留事实/计算/候选、人工检查、RunEvent seq 与输入 index。Context 构成及 Diff、Skills、Performance 折叠为可独立打开的证据区；仅在缺失时显示原因，不平铺巨大空表。Skills 目录计数与已读取/失败/未知分开，不把 listed 显示两次，不宣称读取就注入。Context 用 captured bytes 而非虚构 token；snapshotOf 目前无条件 complete=true，observeRun 的 diff 仅检查本轮 compaction，已实测部分采集造成确定删除。须在 diff 中同时传递本轮、上轮 capture、input_omitted、分页剩余与两轮压缩/重建证据；任一不完整或未知时 added/removed 不得断言为确定，C2 降级候选并说明缺证据。多次记录的相同内容仅表述为“重复记录”，不能宣称同一次请求冗余；未有请求级关联不提前建设该能力。Performance 只显示已知归因，未归因单独标注；时间口径不能推断模型实际请求数。</p>
 <p>同时避免切换 Run 后仍显示旧 findings 或旧选中项：observation/runId 与加载状态同键校验；旧异步响应不得串入新 Run，既有输入读取范围和预算不变。P1 不新增诊断规则、不用 LLM 生成分析，不改 capture 机制。当前 skillObservations 对任意输入包含 SKILL.md 的工具判读取的证据过宽：实测 bash echo SKILL.md 被判已读取。必须收紧为已知原生 read/Read 的准确路径或已知 skill_read 成功；Skill 调用与读取文件分别表达。Shell 文本不作为成功读取证据。避免把截断、未知字段或失败工具当作成功读取。此为纠正既有诊断证据语义，不新增规则体系。</p>
 <p>验收：0 findings + 部分 coverage、明确失败发现、candidate 缺证据、无输入记录、过期、切换 Run、长 catalog、已知/未知耗时；发现和证据引用与现有 observer 测试一致。复用 tests/observer.test.ts 与浏览器回放。</p>
+<h2 id="08a--ui-原型与视觉实施契约必需交付物">08A · UI 原型与视觉实施契约（必需交付物）</h2>
+<p><a href="https://pages.lemonyhn.top/reports/rook-chat-observer-p0-p1-ui-prototype/">打开可交互 UI 原型</a>。此原型与技术方案共同构成实施契约，不是装饰性示意图；若文字与视觉在信息层级、交互上有分歧，以本节和原型对应状态为准，若与真实事件、权限或证据语义冲突，以前述技术契约为准。上方场景选择、深浅色切换、开发者模式开关、验收规范为原型控制台，不进入 Rook 生产产品导航。</p>
+<ul>
+<li>对话：正文 16px、工具和状态 13px、辅助说明 12px；桌面阅读区目标约 970px（随现有宽度策略适配），用户气泡右对齐，正文与操作栏分离，固定操作槽位不抖动；默认折叠活动，完成摘要紧凑；展开单条才显示结构化命令与结果。最终正文和富组件各仅一份。</li>
+<li>轨迹：保留现有四个一级页签和三泳道；主列表单行密度目标 38px，类型、标题、目标、已知耗时分列；桌面检查器约 36% 内容宽度，窄屏上下堆叠；默认隐藏无正文生命周期包装，原始记录可访问；Prompt/Context/Skills/Tools 按证据展示；缺失 Schema 不用当前配置冒充。</li>
+<li>统计：有效指标优先，已记录计数、部分费用与已知耗时分开，缺失字段进入折叠覆盖区；本轮与本 Session 保留各自分母；无已知细分不画虚构比例。</li>
+<li>诊断：状态与采集流程说明、发现、领域覆盖、证据依次呈现；零发现不是无异常；候选与事实区分；Context/Skills/Performance 证据折叠。</li>
+<li>所有场景使用统一的现有 Rook 主题 token、弱边界和字体层级，不新增 UI 框架、不要求复制原型源代码。桌面宽度 1440px 与手机 402px 截图为视觉对照，320/390px、深浅色、鼠标、键盘和触屏另作适配验证。</li>
+</ul>
+<h3 id="原型场景与验收证据">原型场景与验收证据</h3>
+<table>
+<thead>
+<tr class="header">
+<th>场景</th>
+<th>必须提交实际产品证据</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A Claude 工具 + rich 完成</td>
+<td>默认态、工具展开态、Trace 参数/结果、唯一正文与唯一图表</td>
+</tr>
+<tr class="even">
+<td>B 无工具纯回答</td>
+<td>无空执行列表；Trace 默认隐藏包装，内部事件可查</td>
+</tr>
+<tr class="odd">
+<td>C 运行中</td>
+<td>活跃工具与最近记录，未完成不能被显示为成功</td>
+</tr>
+<tr class="even">
+<td>D 失败/中断</td>
+<td>异常在默认态可见；部分输出及诊断证据保留</td>
+</tr>
+<tr class="odd">
+<td>E Pi 部分采集</td>
+<td>部分费用与未知字段；Context Diff 不作确定删除</td>
+</tr>
+<tr class="even">
+<td>F 重连</td>
+<td>已保存正文保留；未确认工具与覆盖缺口可见</td>
+</tr>
+<tr class="odd">
+<td>G Codex</td>
+<td>等价工具语义，原生名称及结构化详情保留</td>
+</tr>
+<tr class="even">
+<td>H 用户停止</td>
+<td>已停止，不发明工具结算或图表结果</td>
+</tr>
+</tbody>
+</table>
+<p>在实现完成后以真实 Rook 构建和真实/固定 Provider Runtime 事件进行上述场景对照。验收产物必须包括同一场景与视口的原型对照、实际产品截图及差异清单；差异必须说明必要性与语义，不允许仅凭“功能测试通过”判定视觉达标。原型自身已完成合成 fixture 的 Chromium 交互验证：59 个场景/交互检查项，未观察到 JS pageerror；1440、402、320px 深浅色无整页横向溢出，触屏操作可达。此证据只证明原型可运行，不替代 Rook 实现验收。</p>
 <h2 id="08--实施顺序与验收门槛">08 · 实施顺序与验收门槛</h2>
 <p>P0-1 先锁正文语义；P0-2/P1-2 共用工具展示模型；P0-3 再接 Trace 过滤/检查器；P1-1、P1-3、P1-4 可在不共享改动的范围并行，最后统一回归。各项完成后提供实际浏览器截图，不以方案线框作验收证据。</p>
 <table>
