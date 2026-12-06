@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Trace 收尾方案：Step 完整展示与采集可信性</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1>Rook Trace 收尾方案：Step 完整展示与采集可信性</h1>
+<p>2026-12-07（北京时间） · 技术方案 · 合入后 Review 收尾</p>
+<p><strong>决策：保留已合入的 Trace 实现，只关闭两个 P1 缺口，再完成跨实例与性能验收。</strong> Step 展开不能被 Run 的全局 Activity 窗口裁断；Structure Capture 的 complete 必须有 Worker 采集结束和完整传输、落库的证据。未关联活动时序作为同一 UI 改造的小范围优化，不扩大架构建设。</p>
+<p>适用基线：远端 main <code>42b47f8eeefe0c3bbad7a0c5c0be3b48a91b2c0a</code>，2026-12-07 复核未变化。原方案《Rook Trace Step 结构化渲染与执行检查器方案》继续有效，本报告只补充合入后的收尾契约。以下 UI、协议及阈值是待实施设计，不是已修复的行为。</p>
+<h2>1. 已确认结果与剩余缺口</h2>
+<table>
+<thead>
+<tr>
+<th scope="col">现状</th>
+<th scope="col">证据及判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>三个 Trace MR 已合入</td>
+<td>7663ce2、0475325、42b47f8；原历史导航、用户输入去重、搜索缺陷可以关闭</td>
+</tr>
+<tr>
+<td>专项测试</td>
+<td>45 通过、4 跳过（MySQL/跨 Backend 环境未配置）；真实 Pi CLI + 受控 Provider 恢复测试通过</td>
+</tr>
+<tr>
+<td>前端</td>
+<td>最新提交构建通过；5 组浏览器视口/负载通过，含 320px、20 Run/3000 工具调用；不是性能分位数验收</td>
+</tr>
+<tr>
+<td>P1：Step 展开裁断</td>
+<td>浏览器 step-inspector-1440.png 中 Step 1 显示 2/2 个工具有结果，展开只有助手行；index.tsx:449–455、640–646</td>
+</tr>
+<tr>
+<td>P1：错误完整标记</td>
+<td>探针仅输入 step_open、model_ref 后 seal()，得到 complete=true；trace-structure-capture.ts:66–71。Worker IPC callback 不处理发送失败，native-worker.ts:107–115</td>
+</tr>
+<tr>
+<td>P2：未关联活动失序</td>
+<td>index.tsx:640–651 先输出所有 Step，再输出未关联活动；Retry/Compaction 等可能被移到所有 Step 之后</td>
+</tr>
+</tbody>
+</table>
+<p>原始验证证据（仓库内相对路径）：.scratch/trace-render-review-20261206/merged-review-42b47f8/，含 commit.txt、tests.log、ui.log、13 张合成 API 浏览器截图。发布副本不上传内部日志、真实用户输入或凭据。下面视觉稿使用独立合成数据。</p>
+<h3>范围与非目标</h3>
+<p>修复现有 UI 投影/分页、独立 Trace 结构 IPC/采集与读取、必要的状态契约及测试。保持 Pi 原生 Step 归属算法、现有 RunEvent/SSE/seq、Chat 正文、工具计数、checkpoint、SSO/Workspace 隔离、Claude Code/Codex Activity 降级。沿用 trace_step_v1、64 KiB 结构预算、developer-tools-recording、7 日保留及 ROOK_TRACE_STRUCTURE_WRITE。不得新增数据库表、公共事件字段、跨实例协调服务、通用虚拟列表框架或新的诊断平台。本期不做 MR2B 输入/Schema 的精确 Step 关联。</p>
+<h2>2. P1-A：Step 作为分页原子单元</h2>
+<h3>2.1 根因与修复边界</h3>
+<p>当前 Trajectory 先生成扁平 activities，再按 windowEnd 切最后 200 条，最后用 visibleKeys 交集过滤 Step children。选中 Step 可以保留父节点，却无法使其子记录进入窗口。这是分页归属错误，不是证据缺失。StepInspector 的活动页目前直接 map 所有 group.activities（index.tsx:332–334），也需要同一局部窗口契约。</p>
+<p>建议将 <code>groupTrace</code> 的完整 projection 作为唯一关系来源，构建仅 Trace 使用的 display units：Step unit 持有 group.key 和 children 的引用；unassigned unit 持有原 recordKey；Run 级初始用户、配置、覆盖提示独立，不进入执行列表分页。不要复制正文或变更 RunAnalytics 统计来源。</p>
+<h3>2.2 两级分页契约</h3>
+<table>
+<thead>
+<tr>
+<th scope="col">层级</th>
+<th scope="col">具体规则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Run 执行窗口</td>
+<td>以 display unit 为原子分页，按稳定 key 锚定；一个 Step 标题及其当前子页必须一起进入/离开窗口</td>
+</tr>
+<tr>
+<td>Step 子窗口</td>
+<td>默认局部页 20 条 Activity；小于等于 20 时展开显示全部；大于 20 时显示当前范围/可查看总数、上一页/下一页</td>
+</tr>
+<tr>
+<td>列表预算</td>
+<td>沿用通常约 200 行的渲染预算，包含 Step 标题与当前子页、未关联行；按 unit 权重打包，不在 unit 中间截断。预算只约束 DOM，不限制保存/读取/检索</td>
+</tr>
+<tr>
+<td>StepInspector 活动</td>
+<td>复用相同分页逻辑与稳定 child key；详情自己的滚动区，不依赖左侧窗口；点击活动调用统一 locator</td>
+</tr>
+<tr>
+<td>搜索与筛选</td>
+<td>从完整已加载 projection 匹配，再按 Step 局部分页；显示过滤命中数，不将被筛选/分页隐藏解释为未采集</td>
+</tr>
+<tr>
+<td>展开全部</td>
+<td>对当前 Run 的 Step 应用展开偏好；仍按原子 unit 分页。若改变页边界，保留当前可见锚点；明确提示仍有其他页，不把所有 Step/child 一次挂载</td>
+</tr>
+</tbody>
+</table>
+<p>实现时建议将现有 <code>page=200</code> 收敛为共享展示预算，<code>childPage=20</code> 为本轮初始设计值。一个展开 Step 的最大权重为 21（不含低成本页控件），不会超过 outer budget。未关联/旧 Runtime 的平铺活动保持约 200 行窗口。外层分页由 anchorKey 与方向计算，不依赖数组下标；显式定位后使用包含目标 unit 的窗口。保证有限上界：每个 unit 至少权重 1；任何可显示 child 都有入口；过滤、标题匹配或 late join 不改变完整关系/计数。</p>
+<h3>2.3 唯一定位路径与状态</h3>
+<p>统一 locator 输入 {sessionId, runId, recordKey}。顺序：切目标 Run → 等目标已加载 → 解析 owner → 选择 outer unit → 展开 Step 并选择包含 child 的局部页 → React commit → 滚动到可见目标 → 更新 Inspector 和焦点。所有入口共用：RunPicker、Session 概览、Run Timeline、搜索结果、StepInspector 活动、Diagnosis 跳转、刷新恢复。无匹配或证据失效时回到最近仍存在的 Run/Step，显示原因；不能将失效 key 指向另一记录。</p>
+<p>状态按 Run + group.key 保存展开和 child anchor；切 Session/账号清理；刷新仅恢复已有 sessionStorage 选择，不增加持久化业务状态。流式追加只更新变化 unit；自动跟随时移动到最新，用户主动暂停/选择后保留外层与子层锚点。手动展开/收起不被流式刷新覆盖。若 Activity 原先未关联，迟到证据确认其 owner 后同一 recordKey 自动迁移定位，不能双重显示。</p>
+<h3>2.4 UI 视觉与交互验收</h3>
+<p>沿用 UI_DESIGN.md：35px 通常最小行高、48px 类别列、11px 标签、13px 控件、弱分隔线、同级页签。Desktop Inspector 约 36%，≤720px 采用现有上下分区，短视口优先显示 Inspector 和关闭入口。不新增页面或重新设计整个 Trace。</p>
+<figure style="max-width:100%;margin:14px auto;min-width:0"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:7px;overflow:hidden;background:light-dark(#ffffff,#1e222b);color:light-dark(#202532,#e6eaf0);font:13px/1.4 var(--sans)"><div style="font-weight:600;padding:8px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)">Trace fixture · 选中 Step</div><div style="display:flex;flex-wrap:wrap;gap:0 14px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);min-height:40px"><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">对话</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#1c56bd,#a9c8ff);border-bottom:2px solid light-dark(#1c56bd,#a9c8ff)">轨迹</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">统计</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">诊断</span></div><div style="display:flex;flex-wrap:wrap;gap:5px;padding:7px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)"><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#1c56bd,#a9c8ff);opacity:1;display:inline-block;line-height:18px">第 2 轮 ▾</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">当前轮次</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">搜索</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">筛选</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">展开全部 Step</span></div><div style="display:flex;flex-wrap:wrap;align-items:stretch"><div style="flex:1 1 390px;min-width:0"><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span>第 2 轮 · Pi · 成功</span><span>205 个工具调用 · 2 Step</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#365fae,#a9c8ff);background:light-dark(#eaf1fe,#29394f);display:inline-block;width:fit-content;white-space:nowrap">用户</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:0px;font-size:13px">检查资源与配置</span><span style="color:light-dark(#4e5969,#bac2cf);font-size:12px;text-align:right;max-width:110px"></span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span>▸ 本轮输入与配置</span><span>3 条证据</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#eef3fe,#27374f);box-shadow:inset 2px 0 light-dark(#1c56bd,#a9c8ff);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#7655a7,#d6c1f5);background:light-dark(#f0eafa,#41354e);display:inline-block;width:fit-content;white-space:nowrap">Step</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:0px;font-size:13px">▾ Step 1 · 已结束<span style="color:light-dark(#4e5969,#bac2cf);font-size:11px;display:block">2/2 个工具有结果</span></span><span style="color:light-dark(#4e5969,#bac2cf);font-size:12px;text-align:right;max-width:110px">20 ms</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#7655a7,#d6c1f5);background:light-dark(#f0eafa,#41354e);display:inline-block;width:fit-content;white-space:nowrap">助手</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:6px;font-size:13px">模型请求</span><span style="color:light-dark(#4e5969,#bac2cf);font-size:12px;text-align:right;max-width:110px">8 ms</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);display:inline-block;width:fit-content;white-space:nowrap">工具</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:6px;font-size:13px">fixture_tool_4</span><span style="color:light-dark(#4e5969,#bac2cf);font-size:12px;text-align:right;max-width:110px">5 ms</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);display:inline-block;width:fit-content;white-space:nowrap">工具</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:6px;font-size:13px">fixture_tool_5</span><span style="color:light-dark(#4e5969,#bac2cf);font-size:12px;text-align:right;max-width:110px">5 ms</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span>本 Step 活动已显示 3/3</span><span></span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#7655a7,#d6c1f5);background:light-dark(#f0eafa,#41354e);display:inline-block;width:fit-content;white-space:nowrap">Step</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:0px;font-size:13px">▸ Step 2 · 已结束</span><span style="color:light-dark(#4e5969,#bac2cf);font-size:12px;text-align:right;max-width:110px">203 个工具</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span>显示较早记录</span><span>显示较新记录</span></div></div><div style="flex:1 1 235px;min-width:0;border-left:1px solid light-dark(#e8ebf0,#363c48);padding:8px 10px;background:light-dark(#ffffff,#1e222b)"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong>Step 1 · 概述</strong><span style="font-size:15px;color:light-dark(#4e5969,#bac2cf)">×</span></div><div style="display:flex;flex-wrap:wrap;gap:0 14px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);min-height:40px"><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#1c56bd,#a9c8ff);border-bottom:2px solid light-dark(#1c56bd,#a9c8ff)">概述</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">输入证据</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">活动</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">原始记录</span></div><div style="padding-top:8px"><div style="display:grid;grid-template-columns:65px minmax(0,1fr);gap:8px;font-size:12px;padding:4px 0"><span style="color:light-dark(#4e5969,#bac2cf)">工具结果</span><span>2/2 个工具有结果</span></div><div style="display:grid;grid-template-columns:65px minmax(0,1fr);gap:8px;font-size:12px;padding:4px 0"><span style="color:light-dark(#4e5969,#bac2cf)">已记录活动</span><span>3 条</span></div><div style="display:grid;grid-template-columns:65px minmax(0,1fr);gap:8px;font-size:12px;padding:4px 0"><span style="color:light-dark(#4e5969,#bac2cf)">本页</span><span>3/3 条</span></div><div style="display:grid;grid-template-columns:65px minmax(0,1fr);gap:8px;font-size:12px;padding:4px 0"><span style="color:light-dark(#4e5969,#bac2cf)">输入证据</span><span>Run 级，关联未确认</span></div><div style="display:grid;grid-template-columns:65px minmax(0,1fr);gap:8px;font-size:12px;padding:4px 0"><span style="color:light-dark(#4e5969,#bac2cf)">边界</span><span>Pi 原生边界</span></div></div></div></div></div><figcaption>A｜合成稿：关联的两条工具在 Step 1 展开后直接可见，外层分页不能截断当前子页。</figcaption></figure>
+<p>稿 A：原复现场景的目标行为。Step 1 的两个工具都直接可见，即使其他 Step 有超过 200 个活动；右侧可显示完整已知计数。展开并不意味着所有长 Step 子记录一次挂载。Step 标题的工具结果覆盖（2/2）与局部 Activity 显示数（3/3）是两个口径。</p>
+<figure style="max-width:100%;margin:14px auto;min-width:0"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:7px;overflow:hidden;background:light-dark(#ffffff,#1e222b);color:light-dark(#202532,#e6eaf0);font:13px/1.4 var(--sans)"><div style="font-weight:600;padding:8px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)">Trace fixture · 长 Step</div><div style="display:flex;flex-wrap:wrap;gap:0 14px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);min-height:40px"><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">对话</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#1c56bd,#a9c8ff);border-bottom:2px solid light-dark(#1c56bd,#a9c8ff)">轨迹</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">统计</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">诊断</span></div><div style="display:flex;flex-wrap:wrap;gap:5px;padding:7px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)"><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#1c56bd,#a9c8ff);opacity:1;display:inline-block;line-height:18px">第 2 轮 ▾</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">当前轮次</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">搜索</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">仅异常</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span>第 2 轮 · Pi</span><span>部分记录已加载</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#eef3fe,#27374f);box-shadow:inset 2px 0 light-dark(#1c56bd,#a9c8ff);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#7655a7,#d6c1f5);background:light-dark(#f0eafa,#41354e);display:inline-block;width:fit-content;white-space:nowrap">Step</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:0px;font-size:13px">▾ Step 3 · 已结束<span style="color:light-dark(#4e5969,#bac2cf);font-size:11px;display:block">已记录 57 条活动 · 2 个匹配</span></span><span style="color:light-dark(#4e5969,#bac2cf);font-size:12px;text-align:right;max-width:110px">2 个异常</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span>筛选示例：清除筛选后查看完整子页</span><span>清除筛选</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);display:inline-block;width:fit-content;white-space:nowrap">工具</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:6px;font-size:13px">fixture_tool_22</span><span style="color:light-dark(#b42318,#ff9992);font-size:12px;text-align:right;max-width:110px">失败</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#eef3fe,#27374f);box-shadow:inset 2px 0 light-dark(#1c56bd,#a9c8ff);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);display:inline-block;width:fit-content;white-space:nowrap">工具</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:6px;font-size:13px">fixture_tool_47</span><span style="color:light-dark(#b42318,#ff9992);font-size:12px;text-align:right;max-width:110px">失败</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span>当前筛选：2/57 条匹配</span><span>已加载证据</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span>清除筛选后的子页示例</span><span></span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);display:inline-block;width:fit-content;white-space:nowrap">工具</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:6px;font-size:13px">fixture_tool_41</span><span style="color:light-dark(#4e5969,#bac2cf);font-size:12px;text-align:right;max-width:110px">1.2s</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#eef3fe,#27374f);box-shadow:inset 2px 0 light-dark(#1c56bd,#a9c8ff);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);display:inline-block;width:fit-content;white-space:nowrap">工具</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:6px;font-size:13px">fixture_tool_47</span><span style="color:light-dark(#b42318,#ff9992);font-size:12px;text-align:right;max-width:110px">失败</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);display:inline-block;width:fit-content;white-space:nowrap">工具</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:6px;font-size:13px">fixture_tool_57</span><span style="color:light-dark(#4e5969,#bac2cf);font-size:12px;text-align:right;max-width:110px">0.5s</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span style="flex:1 1 130px">已显示 41–57 / 57 条活动（示意）</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">上一页</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:0.48;display:inline-block;line-height:18px">下一页</span></div></div><figcaption>B｜合成稿：筛选数量与分页数量分离；清除筛选/定位到第 47 条时进入包含目标的局部页。中间行在图中省略，实际页面显示完整本页。</figcaption></figure>
+<p>稿 B：超长 Step、异常及搜索。区分「已记录 57 条活动」「本页 21–40 / 57」「2 个匹配（已加载证据）」；未采集与不在当前页不是同一状态。搜索/仅异常模式可只展示匹配项；展开无匹配的父标题时显示「当前筛选无匹配活动」，并提供清除筛选入口。异常数量不随页数变化。点击时间轴或活动 tab 中第 47 条记录，直接进入第 41–57 条局部页并高亮目标。</p>
+<figure style="max-width:360px;margin:14px auto;min-width:0"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:7px;overflow:hidden;background:light-dark(#ffffff,#1e222b);color:light-dark(#202532,#e6eaf0);font:13px/1.4 var(--sans)"><div style="font-weight:600;padding:8px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)">Trace fixture · 短视口</div><div style="display:flex;flex-wrap:wrap;gap:0 14px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);min-height:40px"><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">对话</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#1c56bd,#a9c8ff);border-bottom:2px solid light-dark(#1c56bd,#a9c8ff)">轨迹</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">统计</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">诊断</span></div><div style="display:flex;flex-wrap:wrap;gap:5px;padding:7px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)"><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#1c56bd,#a9c8ff);opacity:1;display:inline-block;line-height:18px">第 2 轮 ▾</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">筛选</span></div><div style="flex:1 1 235px;min-width:0;border-left:1px solid light-dark(#e8ebf0,#363c48);padding:8px 10px;background:light-dark(#ffffff,#1e222b)"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong>Step 3 · 活动</strong><span style="font-size:15px;color:light-dark(#4e5969,#bac2cf)">×</span></div><div style="display:flex;flex-wrap:wrap;gap:0 14px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);min-height:40px"><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">概述</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">输入证据</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#1c56bd,#a9c8ff);border-bottom:2px solid light-dark(#1c56bd,#a9c8ff)">活动</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">原始记录</span></div><div style="padding-top:8px"><div style="display:grid;grid-template-columns:65px minmax(0,1fr);gap:8px;font-size:12px;padding:4px 0"><span style="color:light-dark(#4e5969,#bac2cf)">活动</span><span>57 条已记录</span></div><div style="display:grid;grid-template-columns:65px minmax(0,1fr);gap:8px;font-size:12px;padding:4px 0"><span style="color:light-dark(#4e5969,#bac2cf)">选中</span><span>fixture_tool_47</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#eef3fe,#27374f);box-shadow:inset 2px 0 light-dark(#1c56bd,#a9c8ff);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);display:inline-block;width:fit-content;white-space:nowrap">工具</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:0px;font-size:13px">fixture_tool_47</span><span style="color:light-dark(#b42318,#ff9992);font-size:12px;text-align:right;max-width:110px">失败</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span style="flex:1 1 130px">41–57 / 57（示意）</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">上一页</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:0.48;display:inline-block;line-height:18px">下一页</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span>关闭检查器返回同一 Step 与子页</span><span></span></div></div></div></div><figcaption>C｜合成稿：窄屏短窗口保留关闭入口；原型展示分页、选择和焦点恢复的目标状态。</figcaption></figure>
+<p>稿 C：窄屏 Inspector 与选中恢复。上下布局继承现有 Rook；短窗口只有检查器时，关闭按钮保持可见，返回目标 Step/child；局部翻页不能把焦点留在卸载 DOM。所有页控件使用原生 button、可访问名称和明确禁用态；触屏不依赖 hover，长文本省略后可在 Inspector 查看。</p>
+<h3>2.5 P2：未关联活动的时序（随 UI 收敛，不阻塞 P1）</h3>
+<p>保留 Retry、Compaction、插话及无法确认归属的工具为独立 unit。已关联 Step 的位置以首条已匹配公开 Activity 的 seq（或现有等价原始顺序）为锚，未关联 Activity 使用自身原始 seq，按稳定顺序穿插在 Step 之间。需要时仅为 Trace 投影维护一次事件序号索引，不修改 RunEvent 或全量重复扫描。组内子活动仍按公开事件顺序；若未关联 Activity 与组内时间交错，标注「独立活动，归属未确认」，不宣称分组视图等于严格逐事件时间线。没有公开 Activity 锚点的准备/部分 Step 按结构记录顺序放在明确的「待关联 Step」区，不根据不同进程 at 强行排序。原始 RunEvent 保留可查，禁止把 Retry/Compaction 按邻接关系归给某 Step。</p>
+<p>验收：Step1 → Retry → Step2 的合成事件按该顺序显示；交错、缺失归属仍可达且不重复。若混合 unit 排序超出本轮局部修复范围，先完成两个 P1，不因此引入新的归属协议。</p>
+<h2>3. P1-B：结构采集完整性必须可证明</h2>
+<h3>3.1 现有缺口与语义</h3>
+<p>当前 <code>TraceStructureCapture.bind()</code> 在 Backend 收到结构记录时自行赋 index；seal() 只看 partial/预算/写入失败。整个 Worker frame 丢失时，Backend 可把收到的前缀连续编号，最终无法证明尾部是否缺失。native-worker.ts:114 的 IPC callback 仅减 traceFrames，丢帧也不形成可靠缺失证据。manager.ts:990 在 Run finally 异步 seal，正常 Run 不等待诊断，这个设计应保留。</p>
+<p>区分三个独立结果：</p>
+<table>
+<thead>
+<tr>
+<th scope="col">口径</th>
+<th scope="col">真正含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Run 状态</td>
+<td>权威 Backend 的 succeeded/failed/stopped/interrupted，与诊断无关</td>
+</tr>
+<tr>
+<td>Step 状态</td>
+<td>原生边界、模型/工具引用和公开事件所支持的结束/失败/未完成</td>
+</tr>
+<tr>
+<td>Structure Capture 状态</td>
+<td>采集端明确结束，所有约定证据经传输与保存核对，无已知遗漏；不是 Run 成功，也不表示完整 Provider Trace 或完整输入</td>
+</tr>
+</tbody>
+</table>
+<p><strong>只有正向结束证据才能标 complete。</strong> 没有错误消息、收到 Run result、Worker 正常退出或已有记录的 Backend index 连续，都不能单独证明结构采集完整。</p>
+<h3>3.2 推荐协议：同一执行绑定的 evidence stream + end receipt</h3>
+<p>只修改 Backend 与其本地 native Worker 的诊断 IPC，保持公开 RunEvent/SSE 格式。候选 wire contract（实际类型名可复用）：</p>
+<table>
+<thead>
+<tr>
+<th scope="col">帧</th>
+<th scope="col">字段与约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>trace_structure</td>
+<td>executionId（沿用已有绑定）、firstSeq、records[1..64]；producer sequence 从 0 开始，每条结构证据递增；先编号再尝试入队</td>
+</tr>
+<tr>
+<td>trace_structure_end</td>
+<td>同一 executionId、nextSeq（生成的结构证据总数，exclusive）、producerFinished、omitted；只在本绑定终止时发送一次</td>
+</tr>
+<tr>
+<td>缺失</td>
+<td>复用 omission reason（boundary/budget/queue），必要时在 seal 记录固定枚举原因；不得包含原生 ID、完整参数、正文或凭据</td>
+</tr>
+</tbody>
+</table>
+<p>PiTraceStructure.finish() 完成后由 native.ts 显式通知诊断 producer 已关闭；异常发生在 producer 建立之前、finish 未调用/失败、Worker 中断，不得设置 producerFinished。正常停止/失败若已完成采集结束且确有全部证据，可以是完整采集但 Run 失败；存在未闭合/冲突边界由 PiTraceStructure.omit 表示部分。</p>
+<p>Worker 维持现有最多 4 个在途结构帧、64 条/帧、100ms flush，增加固定大小计数器与一个有界结束帧；不因新协议复制文本。发生队列超限/发送失败时标 omitted，停止扩张；如果遗漏帧本身丢失，连续性与 end receipt 仍能阻止 complete。结束帧在最后一个结构帧的 send 调用之后、原有 result/error 之前提交到同一 IPC 通道，不等待 Backend ACK 或数据库。发送失败不改变 Run 返回；不追加无限队列、不阻塞执行。父进程根据实际收到的 seq 与结束计数验证，而非依赖 send callback 成功。即使 callback 异步报错，只要出现实际丢帧/结束帧丢失，必然无有效完整证明；已知发送错误保守标 partial。T0 用 IPC 故障夹具验证通道顺序与 result/finish 边界。</p>
+<h3>3.3 Backend 接收、代际与持久化</h3>
+<p><code>isolated.ts:643–648</code> 改为显式识别诊断 data/end 两类帧；先验证当前执行绑定、数量、字段及连续性。诊断无效或缺失只更新 capture partial，不进入 execution_worker_protocol 的必需事件失败路径，不停止 Worker。与旧 Worker 混用时，缺少 producer seq/receipt 的旧数据只作为部分证据。直接执行（非 isolated）路径若支持采集，须使用等价的本地结束凭证；不得让单元测试路径绕过完整性判断。</p>
+<p><code>TraceStructureCapture.bind()</code> 返回绑定级 receiver（accept/end 或等价接口），保存 generation、expectedSeq、receivedCount、end 状态及缺失原因；仍由 Run 级 Capture 分配独立数据库 index。重复相同序号/内容幂等，重复异内容、跳号、回退、非法帧、越界、end 后额外帧均使该代际无法确认完整。迟到的旧执行绑定只影响它所属的证据，不得修改新 generation 或重复计数；切换绑定前冻结旧代际结论，若未结束则该 Run 保守 partial，即使后续重建成功。任何未确认的代际都不因最后一代成功而被抹去。</p>
+<p>保存仍使用现有 trace_step_v1 kind、独立索引和 64 KiB 总预算；为固定大小 omission/seal 预留少量空间，保留现有批量写和 NOWAIT 锁竞争退避。沿用 owner/session/runId 与 active Run 的 lease fencing，不放宽终态写入授权。终态仅允许已绑定的诊断队列执行一次有限收尾，拒绝旧绑定新追加或 seal 后更改。核对相同 index 的幂等重试必须内容一致；当前 ON DUPLICATE KEY UPDATE chunk_index=chunk_index 不能单独证明一致，冲突降级 partial，不覆盖已保存记录。</p>
+<p>在最终写 seal 的事务内验证已提交结构记录的预期连续 index、记录有效性和内容冲突；64 KiB 有界，不把全量校验放到每次公共事件或每次轮询。若有旧数据、缺口、事务失败或数据库返回不确定，不能写 verified complete。保存失败保留可读前缀，不把诊断错误升级为 Run 错误。后台收尾保持异步、有限次数的锁竞争退避；使用已有数据库超时/资源边界，不能为了等诊断无限占住执行槽或新建独立重试服务。</p>
+<h3>3.4 完整判定与历史兼容</h3>
+<p>建议保持 v1 kind 和原 <code>structure_seal.complete</code> 布尔字段，新增可选且版本化的 <code>proofVersion: 2</code>（命名为候选），可携带固定原因枚举。旧 parser 能读取已知 type 并忽略附加字段；新 parser 保存、验证 proofVersion。旧 complete=true seal 没有 producer receipt 证明，新的 reader 必须降级为「历史完整性未确认」/partial，仍展示其真实 Step，不回填伪造证据。不把旧数据永久删除或改写公共事件，不需要 DDL。</p>
+<p>Verified complete = 至少一个已开启的有效采集绑定；每个 generation 都收到合法 producerFinished=true 的 end；nextSeq 与实际连续接收数一致；无遗漏、冲突、边界异常或预算失败；所有接受的结构记录已持久化且最终索引/内容通过验证；seal 本身成功保存。无 Step 的合法零记录采集可显示「采集完成，未报告 Step」，不能表述为 Runtime 没执行。所有条件是合取，不允许仅靠最后一个 generation 或 Run result 判断。</p>
+<figure style="max-width:640px;margin:16px auto"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:6px;padding:12px;background:light-dark(#ffffff,#1e222b);font-size:13px;color:light-dark(#202532,#e6eaf0)"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px">
+<div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:10px"><strong>主 Run 路径（保持不变）</strong><p style="margin:6px 0">Runtime 执行 → 结果 / 错误 → 持久化终态</p><p style="margin:0;color:light-dark(#4e5969,#bac2cf)">不等待诊断 ACK、seal 或补读</p></div>
+<div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:10px"><strong>诊断路径（目标）</strong><p style="margin:6px 0">绑定 → 接收编号证据 → 收到 end → 落库核对</p><p style="margin:0;color:light-dark(#4e5969,#bac2cf)">独立 generation 与索引</p></div></div>
+<div style="text-align:center;color:light-dark(#4e5969,#bac2cf);padding:6px">↓ 核对 producer end、连续性、数据库证据</div>
+<div style="border:1px solid light-dark(#e8ebf0,#363c48);padding:8px 10px;border-radius:4px;text-align:center">全部代际已结束且无遗漏、冲突或写入缺失？</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><div style="border:1px solid light-dark(#067647,#86d9ad);padding:8px;border-radius:4px"><strong style="color:light-dark(#067647,#86d9ad)">是 → complete</strong><div style="font-size:12px;margin-top:4px">写入已验证 seal；读端独立核对覆盖</div></div><div style="border:1px solid light-dark(#a34c08,#f3c38e);padding:8px;border-radius:4px"><strong style="color:light-dark(#a34c08,#f3c38e)">否 → partial</strong><div style="font-size:12px;margin-top:4px">保留前缀与原因；不得补造结束</div></div></div></div><figcaption>目标状态关系：不改变 Run 生命周期；断开、丢帧或收尾失败时保守降级。状态流须在实施阶段经异常序列验证。</figcaption></figure>
+<p>目标状态流（非已实现状态机验证结果）。主 Run 路径不等待采集收尾；结构状态独立。代码实施前更新 TRACE_STRUCTURE_STATE.md 的 statechart/转换表，按 STATE_DESIGN.md 审查正常、取消、迟到、重复、丢失、失败及终态顺序。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">当前状态/事件</th>
+<th scope="col">转换和用户可见结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>writer 未启用/无授权/旧记录</td>
+<td>不启动采集；未记录或历史未确认，不显示空 Step 为成功</td>
+</tr>
+<tr>
+<td>采集已绑定、接收合法前缀</td>
+<td>recording；已加载证据可查看</td>
+</tr>
+<tr>
+<td>end 完整且所有记录待写</td>
+<td>收尾待确认；仍可展示已确认 Step，不提前 complete</td>
+</tr>
+<tr>
+<td>缺失 end / seq / 代际 / 预算 / 写失败</td>
+<td>partial；保留证据并给固定原因，不自动恢复为 complete</td>
+</tr>
+<tr>
+<td>持久化与 proof 全部成立</td>
+<td>complete；仅表示该采集范围完整</td>
+</tr>
+<tr>
+<td>Run 先终态、结构暂未 seal</td>
+<td>保持部分/收尾中提示；有限补读后提供手动刷新</td>
+</tr>
+<tr>
+<td>读取 503/断线</td>
+<td>保留已读证据，显示读取失败与重试；不推断新状态</td>
+</tr>
+<tr>
+<td>expired/forbidden/unsupported</td>
+<td>按既有语义清除对应证据或降级；公开 RunEvent 仍按原权限展示</td>
+</tr>
+</tbody>
+</table>
+<h3>3.5 API 与 UI</h3>
+<p>沿用 GET /api/chat/sessions/:id/runs/:runId/trace-structure?after=...&amp;limit=... 与每页 100 的契约。新 reader 按 proofVersion 判断 seal；需要清楚区分 server capture 与 client loaded coverage（页未读完、gap、读取失败）。后端仅能证明持久化完整；前端只有读完已确认范围且不存在 gap/冲突时才显示已加载完整。读取端不能把 invalid 最后一条/旧 seal 当 verified。按需在现有响应添加可选固定原因、兼容字段；不新增必需的全局 API 或暴露内部错误/凭据。</p>
+<p><code>useTraceStructure</code> 已有 2s 终态补读、失败退避、手动 retry。保留这一机制，补齐无 seal / partial 的可执行「重新检查」入口，重查时如果曾观察 gap 需要从 0 重建当前 Run 的有界索引，不能只从尾游标继续而宣称缺口恢复。请求与 generation、Run、Session 一致，切换/卸载取消；旧响应不能覆盖新状态。前端不因为 seal complete 就将缺失公开 Activity 标为已完成。避免对所有历史 Run 自动拉取结构。</p>
+<figure style="max-width:100%;margin:14px auto;min-width:0"><div style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:7px;overflow:hidden;background:light-dark(#ffffff,#1e222b);color:light-dark(#202532,#e6eaf0);font:13px/1.4 var(--sans)"><div style="font-weight:600;padding:8px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)">Trace fixture · 采集状态</div><div style="display:flex;flex-wrap:wrap;gap:0 14px;padding:0 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);min-height:40px"><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">对话</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#1c56bd,#a9c8ff);border-bottom:2px solid light-dark(#1c56bd,#a9c8ff)">轨迹</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">统计</span><span style="display:inline-flex;align-items:center;min-height:38px;font-size:13px;color:light-dark(#4e5969,#bac2cf);border-bottom:2px solid transparent">诊断</span></div><div style="display:flex;flex-wrap:wrap;gap:5px;padding:7px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48)"><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#1c56bd,#a9c8ff);opacity:1;display:inline-block;line-height:18px">第 2 轮 ▾</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">当前轮次</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">搜索</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">筛选</span><span style="border:1px solid light-dark(#e8ebf0,#363c48);border-radius:4px;padding:3px 6px;font-size:12px;color:light-dark(#4e5969,#bac2cf);opacity:1;display:inline-block;line-height:18px">展开全部 Step</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span>第 2 轮 · Pi · 成功</span><span>Run 已结束</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#a34c08,#f3c38e)"><span>Step 结构部分覆盖 · 采集结束未确认</span><span>重新检查</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#eef3fe,#27374f);box-shadow:inset 2px 0 light-dark(#1c56bd,#a9c8ff);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#7655a7,#d6c1f5);background:light-dark(#f0eafa,#41354e);display:inline-block;width:fit-content;white-space:nowrap">Step</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:0px;font-size:13px">▾ Step 1 · 已结束<span style="color:light-dark(#4e5969,#bac2cf);font-size:11px;display:block">已确认的局部证据</span></span><span style="color:light-dark(#4e5969,#bac2cf);font-size:12px;text-align:right;max-width:110px">2/2 个工具</span></div><div style="display:grid;grid-template-columns:48px minmax(0,1fr) minmax(38px,max-content);gap:8px;min-height:35px;align-items:center;padding:5px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#ffffff,#1e222b);"><span style="font-size:11px;line-height:16px;padding:1px 6px;border-radius:4px;color:light-dark(#955111,#f5c28c);background:light-dark(#fdf0e0,#493523);display:inline-block;width:fit-content;white-space:nowrap">工具</span><span style="min-width:0;overflow-wrap:anywhere;padding-left:6px;font-size:13px">fixture_tool_5</span><span style="color:light-dark(#4e5969,#bac2cf);font-size:12px;text-align:right;max-width:110px">成功</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span>其他状态（视觉约束）</span><span></span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#067647,#86d9ad)"><span>Step 结构采集完成</span><span>已读完整</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#b42318,#ff9992)"><span>读取失败 · 保留已读记录</span><span>重试</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#a34c08,#f3c38e)"><span>历史完整性未确认</span><span>保留原始证据</span></div><div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-bottom:1px solid light-dark(#e8ebf0,#363c48);background:light-dark(#f7f8fa,#262b35);font-size:12px;color:light-dark(#4e5969,#bac2cf)"><span>诊断已过期</span><span>RunEvent 仍可查看</span></div></div><figcaption>E｜合成稿：Run 成功不等于诊断完整；读取失败、历史未确认和过期分别表达。状态条与现有 Trace 紧凑布局一致。</figcaption></figure>
+<p>稿 E：采集完整与 Step/Run 状态独立。即使 Run 成功，缺失 Worker 结束凭证仍显示「Step 结构部分覆盖 · 采集结束未确认」，已确认的 Step 继续显示。已完成/部分/读取失败/过期/历史未确认均有独立文字，不用颜色替代。无需增加新的状态卡片或 toast。</p>
+<h2>4. 实施与交付边界</h2>
+<table>
+<thead>
+<tr>
+<th scope="col">切片</th>
+<th scope="col">文件与责任</th>
+<th scope="col">完成条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T0：局部事实验证</td>
+<td>从 42b47f8 或更新 main 的对应实现开始；检查 UI 分页调用链、当前 IPC executionId/结束路径、store transaction、旧 reader 以及现有测试库/发布开关</td>
+<td>复现两项 P1；锁定实现接入点、兼容矩阵及基准负载；更新必要状态图</td>
+</tr>
+<tr>
+<td>MR1：UI 收尾</td>
+<td>web/developer-tools/index.tsx、structure.ts、selection.ts、必要的纯展示 helper 和 CSS；scripts/check-trace-ui.ts</td>
+<td>Step 原子分页、Inspector 活动页、统一定位、局部计数与 UI 视觉稿一致；原导航/搜索/回退仍通过；P2 可独立后置</td>
+</tr>
+<tr>
+<td>MR2：采集可信性</td>
+<td>src/chat/native-worker.ts、native.ts、pi-trace-structure.ts、isolated.ts、manager.ts、trace-structure-capture.ts、trace-structure.ts、store.ts；web/developer-tools/structure.ts；TRACE_STRUCTURE_STATE.md</td>
+<td>producer end/seq 与 generation、幂等写和 seal proof 生效；旧记录降级；诊断失败不影响 Run；专项故障、MySQL 和受控 Pi 验证通过</td>
+</tr>
+<tr>
+<td>验收与上线</td>
+<td>同一完整 commit、现有 Multica 发布路径、现有生产开关和清理；按项目规则提交 MR</td>
+<td>跨 Backend/真实 SSO、混合版本、性能和 UI 对照通过后再扩大采集</td>
+</tr>
+</tbody>
+</table>
+<p>MR1 与 MR2 共享最终验收，但可独立实现/合入；没有明确并行收益时沿现有 worktree 顺序推进。不增加新的 Runtime 适配功能，不更改已关闭的三项原始 UI 缺陷。</p>
+<h2>5. 验收方案与证据</h2>
+<h3>5.1 UI 及性能</h3>
+<table>
+<thead>
+<tr>
+<th scope="col">场景</th>
+<th scope="col">通过条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>现有 205 工具夹具</td>
+<td>选中/展开 Step1，两个关联工具都可见，工具结果覆盖仍 2/2</td>
+</tr>
+<tr>
+<td>57 个子活动 / 多 Step</td>
+<td>小 Step 全显，长 Step 明确 1–20/57、21–40/57、41–57/57；可双向翻页；展开全部仍有界</td>
+</tr>
+<tr>
+<td>定位和恢复</td>
+<td>时间轴/搜索/Inspector 选择第 47 条，目标外层和子页实际可见；关闭恢复焦点；迟到归属不重影</td>
+</tr>
+<tr>
+<td>搜索/异常/流式</td>
+<td>隐藏与未采集区分，匹配数稳定；暂停 follow 不跳页；回到最新正常；已有筛选和时域不变</td>
+</tr>
+<tr>
+<td>P2 顺序</td>
+<td>Retry/Compaction 插在可证实的原始顺序位置；无归属不猜测</td>
+</tr>
+<tr>
+<td>UI 视觉</td>
+<td>1440/402/390/320、浅深主题、315px 短视口、键盘/触屏；对照稿 A/B/C/E，实际截图记录差异</td>
+</tr>
+<tr>
+<td>基准</td>
+<td>2 Run/220 条、20 Run/3000 工具、长 Step 与多个展开 Step；对照 42b47f8 同硬件、同浏览器、同数据，记录 DOM 行数/长任务/CPU、内存、切换/搜索 P50/P95</td>
+</tr>
+</tbody>
+</table>
+<p>沿用原方案待验证建议门槛：本地已加载数据下 Run 切换和搜索 P95 ≤200ms；流式更新 P95 相对基线回归不超过 max(10%,16ms)。每种关键操作建议至少 100 次独立样本、报告测量环境和分位数，不把浏览器 fixture 总运行时间当用户操作耗时。外层通常 200 执行行预算、子页 20 是本轮设计参数，不是数据容量限制；若调参需保留访问完整性和性能证据。未达到门槛先定位实际瓶颈，不能用删证据达标。</p>
+<h3>5.2 采集与故障验证</h3>
+<table>
+<thead>
+<tr>
+<th scope="col">测试</th>
+<th scope="col">预期</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正常多 Step/并行工具</td>
+<td>producer seq 连续、end 总数一致、落库 proofVersion 有效；RunEvent seq 不变</td>
+</tr>
+<tr>
+<td>只收到 step_open/model_ref 就 seal</td>
+<td>必为 partial，复现上一轮反例</td>
+</tr>
+<tr>
+<td>丢首帧/中间帧/尾帧/结束帧</td>
+<td>无法得到 verified complete；已读证据可查看</td>
+</tr>
+<tr>
+<td>callback 错误/队列超限/非法帧/重复冲突</td>
+<td>partial、固定原因；正常 Run 输出、工具计数、checkpoint 不受影响</td>
+</tr>
+<tr>
+<td>重复同内容及重试</td>
+<td>幂等无重复；相同 index 异内容拒绝；不存在错误完整标记</td>
+</tr>
+<tr>
+<td>两代绑定、迟到旧帧、Worker 崩溃</td>
+<td>每代独立证据；任何代缺失则整体 partial；不污染新 Run</td>
+</tr>
+<tr>
+<td>停止/失败与终态先到</td>
+<td>Run 与 Capture 分离；先终态后 seal，界面补读；不因 Run 成功补 complete</td>
+</tr>
+<tr>
+<td>写入失败/NOWAIT/数据库短故障</td>
+<td>部分证据保留；收尾不等待诊断；恢复正常后新 Run 可采集</td>
+</tr>
+<tr>
+<td>老 seal complete=true / 新旧 reader</td>
+<td>新 reader 标历史未确认；旧 reader 正常读取 v1 记录；混合版本不得启用不兼容 writer</td>
+</tr>
+<tr>
+<td>权限及过期</td>
+<td>不跨 owner/Session；无权限不泄露；清理只影响诊断，不影响事件与回答</td>
+</tr>
+<tr>
+<td>双 Backend</td>
+<td>同一真实 MySQL 测试库，A 执行真实 Pi + 受控 Provider，B 读取；验证跨实例、重连、旧 Runtime 和清理</td>
+</tr>
+</tbody>
+</table>
+<p>优先扩展 tests/trace-structure.test.ts、tests/observer-store.test.ts、tests/pi-rpc-recovery.test.ts 和 scripts/check-trace-ui.ts；现有 45 项保持通过，上一轮跳过的 4 项在项目授权的专用测试库运行。不得用生产库做故障注入。状态验证按项目规范，对受影响的采集/结束和 UI 定位状态进行可执行验证；不为纯样式写无价值测试。不宣称形式化验证已完成。</p>
+<h3>5.3 采集开销</h3>
+<p>以同一受控 Provider、工具/模型/Workspace 和负载交错比较 writer off/on；记录 Run 首可见文本、总时延、事件写入、诊断写次数/字节、NOWAIT 冲突、pool wait、内存、partial 原因分布。对照 42b47f8 基线；新增采集不引入可重复的用户感知回归或业务执行错误，预算和批处理不超界。建议事前将首可见文本/总时延 P95 允许回归定为 max(10%,50ms)，结合真实测量方差及负载在 T0 冻结；这是验收建议不是实测结论。无需引入独立性能平台。</p>
+<h2>6. 发布顺序与停止条件</h2>
+<ol>
+<li>保留当前已合入代码，UI 修复先正常走 MR。先上线能够识别新 seal proof、旧证据降级及清理的 Backend/Web，采集开关保持关闭；若生产实际上已开启，先核实环境并在修复前按既有发布流程关闭，不假定当前状态。</li>
+<li>使用最新同一完整 commit 通过 CI 与本地专项验收；按 AGENTS.md / deployment.md 使用 Multica 小流量验证，注意与 Rook 共用 MySQL，不能把 Multica 当隔离测试库。启用 writer 前确认新旧 reader、worker/parent 同版本、清理脚本和回退路径。</li>
+<li>仅在需验证的既有功能开放范围启用 ROOK_TRACE_STRUCTURE_WRITE=1，真实 SSO 执行 Pi 任务并由另一 Backend 读取；验证 Claude/Codex 与历史 Run 正常降级。确认正常及压力下的性能、完整与部分覆盖口径；再扩大范围。</li>
+<li>失败回退：移除 writer 开关并替换实例，保留新 reader/cleanup 直至既有记录过期；UI 可独立回退至原 Run/Activity 视图。不得删除用户普通 RunEvent 或扩大输入权限。旧 Web/Backend 允许读取新 v1 记录，但对历史错误 seal 的标签不可信，不能在旧 reader 上作完整性验收。</li>
+</ol>
+<p>停止条件：两个 P1 的复现场景均消失；新版 proof 不会把漏采标 complete；真实跨 Backend/owner、旧数据、失败隔离与性能验收全部通过；真实页面与视觉稿的差异已解释。P2 若未完成单列，不因该低优先项继续扩大结构协议。没有证据时不宣布生产验收完成。</p>
+<h2>7. 最终设计审核</h2>
+<table>
+<thead>
+<tr>
+<th scope="col">审核项</th>
+<th scope="col">结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>范围与原方案一致</td>
+<td>通过：不回退、不重做 Runtime/Observer，收尾两项 P1</td>
+</tr>
+<tr>
+<td>UI 分页</td>
+<td>通过：父子 unit 原子性与有界窗口同时成立；独立的证据覆盖/显示计数</td>
+</tr>
+<tr>
+<td>UI 交互与视觉稿</td>
+<td>通过：覆盖默认、展开、长 Step 分页、搜索/失败、窄屏、检查器和采集部分状态；为合成稿</td>
+</tr>
+<tr>
+<td>采集可信性</td>
+<td>设计通过：生产端序号 + 结束凭证 + 持久化证据是完整判定必要条件；实际 IPC 丢失、收尾和 MySQL 验收待实施</td>
+</tr>
+<tr>
+<td>兼容与运行隔离</td>
+<td>有条件通过：复用 kind、owner、lease 及保留策略；旧 seal 降级与读写混合必须实测</td>
+</tr>
+<tr>
+<td>发布和性能</td>
+<td>有明确关闭条件；现有 45+5 验证不能替代跳过的 MySQL/跨实例和性能对照</td>
+</tr>
+</tbody>
+</table>
+<p><strong>评审决定：可进入实施，不能提前开启生产结构采集并宣称验收。</strong> 新协议字段、proofVersion、局部页大小、性能阈值均是本次建议决策；T0 只核实接入和测量条件，不重新设计整个 Trace。风险集中在 IPC 丢失的证据、终态收尾、历史 seal、局部页锚点和诊断 DB 写入成本。当前仅完成方案与视觉稿审核，无业务代码修改、状态机测试、生产开关核实或新实现验收。</p>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
