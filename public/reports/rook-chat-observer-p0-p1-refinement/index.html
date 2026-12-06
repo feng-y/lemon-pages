@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Chat &amp; Observer · P0/P1 修复实施方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="rook-chat--observer--p0p1-修复实施方案">Rook Chat &amp; Observer · P0/P1 修复实施方案</h1>
+<blockquote>
+<p>设计审查通过，可进入开发。基线为已经合入 Chat Activity 的 Rook main（本次只读检查 5831d1c）。这是原 Chat Activity 方案的后续验收整改，不是新的 Observer 数据采集计划。实施者使用自己的 worktree；下文路径仅定位当前源码，不限定新文件路径、分支或工作区。</p>
+</blockquote>
+<h2 id="01--范围与完成定义">01 · 范围与完成定义</h2>
+<p>本轮完成七项：P0 正文去重、结构化工具详情、隐藏内部包装记录；P1 消息操作渐进披露、Chat/Trace 共享工具语义、统计有效指标优先、诊断发现优先。Trace 同时把已经采集的 Prompt、Context、Skill、Tools 证据放到可访问的位置，但不增加新采集协议或建设请求级 Context 平台。</p>
+<p>保持四个一级页签：对话、轨迹、统计、诊断。Chat 面向任务与回答；Trace 面向真实执行事实；Statistics 面向可计算指标；Diagnosis 面向发现与证据。参考 DSH 的列表和检查器，不复制其复杂 Context Dashboard。</p>
+<p>本轮禁止扩大范围：不修改 Agent Loop、Queue、checkpoint、Run settlement、持久化、SSE/cursor、权限；不新增数据库/API/LLM 请求、Token 估算、Provider 网关、上下文 DNA、全量参数结果采集、Evaluation 或自动优化。允许为纠正已公开 assistant 事件语义使用现有 coveredByResponse 字段；不改变 Runtime 执行行为。现有 Observer 记录开关、保留期、预算、用户隔离及 Trace 懒加载保持。</p>
+<h2 id="02--p0-1最终回答只显示一次同时保留未被覆盖的公开输出">02 · P0-1：最终回答只显示一次，同时保留未被覆盖的公开输出</h2>
+<p><strong>已查明的代码原因：</strong> src/runtime/claude-code.ts 将 SDK text block 一律 settle 为 phase=unknown、coveredByResponse=false；成功的 result.result 被累加至 responses 后 join 为权威回答。web/run-output.tsx 的 covered() 在 hasResponse 时排除 unknown/partial_answer 作为阶段回答，但 includeNote() 仅排除 coveredByResponse，因此相同正文转移到折叠的“执行说明”里。仅更改 CSS 或隐藏所有 unknown 会丢失真实中间文本。</p>
+<h3 id="修复设计">修复设计</h3>
+<ul>
+<li>权威正文继续使用同 Run 持久化的 assistant message。main.tsx 已有 firstAnswers/renderRunOutput；若需旧记录校准，将该 Run 的原始已保存正文/身份传入，而非只传布尔值；不可拿其他 Run 文本比较，不改变 Message 持久化。</li>
+<li>Claude adapter：跟踪每个原生 Turn 的父线程 assistant message ID、block index、是否有 tool_use、是否 aborted、原生 stop_reason 和成功 result 的对应关系。对能够证明被该 Turn 成功 result 覆盖的最终文本 block，使用现有 coveredByResponse=true。校准必须以完整最终候选 block 的原始有序文本与同 Turn 权威 result 的一致性为佐证；SDK 字段缺失、多个候选、顺序不明或内容不同则保留 unknown。不得假定 end_turn 单独等价于已保存最终正文。先用真实 CLI 固定 Provider 夹具确认 stop_reason 与 result 的实际关系，不能凭文档推断。</li>
+<li>NativeAssistantText 当前 settle 后不再更新。优先复用既有 completion 语义，在最终覆盖关系明确时完成标注；若已 settle，可对同 outputId 发幂等覆盖补记（现有 assistant_completed 字段），须验证 reducer、SSE 重放、状态和用量不重复，且不得把 incomplete 变为 completed。只处理公开展示元数据，不延迟 Run 结算和正文首字节。若无法安全补记，使用同 Run 权威正文到达时的前端校准。</li>
+<li>历史无覆盖标记：仅成功 terminal、有完整历史、同 Run 存在唯一明确最终候选（例如最后一个工具之后的单个 completed unknown block，与权威完整正文精确相等）时抑制该候选。不能仅因文本局部相同或相同段落就全局去重；多 native Turn、多个候选/重试歧义、截断或缺事件时保留并称“未分类公开输出”，Trace 可查。</li>
+<li>输出分流：明确 commentary → 进展；partial/final → 正文；已证实被保存正文覆盖的 item → 不在 Activity 重复；unknown 且未覆盖 → 保留公开文本，不假装是 commentary。失败、Stop、无保存正文时继续保留已有可读输出。Pi、Codex 的原有 bodySteps/stageAnswers/coveredByResponse/output_discarded/soleCopy 及 rich component 挂载语义保持。</li>
+<li>Trace 保留所有公开原始文本与对应 identity，Chat 去重不修改历史事实。</li>
+</ul>
+<p><strong>验收</strong>：重放截图两个 Claude Run（纯回答、Bash + data_register + 图表回答）；折叠 Activity 展开后没有第二份最终结论/rook-view 定义；最终 Markdown 和复制内容不变；真正的前置说明、相同文本不同身份、插话产生多个 native Turn、失败/Stop、未保存回答、旧历史歧义均不丢失。扩展 tests/claude-code.test.ts、web-run-output.test.ts、web-run-events.test.ts、presentation-runtime.test.ts；需实测真实 CLI 事件而非只构造 coveredByResponse。</p>
+<h2 id="03--p0-2--p1-2统一工具展示与详情">03 · P0-2 / P1-2：统一工具展示与详情</h2>
+<p>已查明：web/chat-activity.ts 已有精确 Runtime toolKinds、toolTitle、publicFields；但 ToolStepDetails 在 web/run-output.tsx 直接 pre 渲染 step.input/output，Claude/Codex 序列化 JSON 因此暴露；Trace 的列表与 Inspector 再次直接渲染原始字符串。src/chat/tool-details.ts 已负责白名单、脱敏、预算，不应新建第二套采集。</p>
+<p>抽取/扩展现有展示模型（概念名 ToolPresentation）：输入 runtime、原始工具名、公开 detail、truncated、state；输出可读名称、图标种类、安全短目标、参数/结果字段列表、摘要状态。Chat 和 Trace 共享纯展示函数，Stats 工具表可使用相同显示名但聚合 identity 仍用原始 name，不把不同工具的调用数合并。原始 name、input、output 在 Trace 检查器原始记录仍可见。</p>
+<table>
+<thead>
+<tr class="header">
+<th>工具</th>
+<th>列表标题</th>
+<th>参数与结果详情</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pi bash / Claude Bash / Codex commandExecution</td>
+<td>运行命令</td>
+<td>command 解码为真实换行；cwd 单独显示；stdout/stderr/output 分开渲染</td>
+</tr>
+<tr class="even">
+<td>read / Read</td>
+<td>读取文件 · basename</td>
+<td>path、offset、limit；内容摘要</td>
+</tr>
+<tr class="odd">
+<td>grep / Grep / Glob</td>
+<td>搜索 · pattern</td>
+<td>pattern、path、glob；已记录结果计数或文本</td>
+</tr>
+<tr class="even">
+<td>edit / Write / fileChange</td>
+<td>修改/变更文件</td>
+<td>path、changes 等已采集字段；不伪造 diff</td>
+</tr>
+<tr class="odd">
+<td>skill_read / Skill / 明确 SKILL.md 读取</td>
+<td>读取/调用 Skill 或读取 Skill 文件</td>
+<td>原生名称与已有证据；不能等同于注入</td>
+</tr>
+<tr class="even">
+<td>Rook data_register</td>
+<td>注册数据</td>
+<td>仅原来确实记录的输入/结果；否则“未记录”</td>
+</tr>
+<tr class="odd">
+<td>未知工具</td>
+<td>调用工具 · 原名</td>
+<td>公开原始摘要，保持可读</td>
+</tr>
+</tbody>
+</table>
+<p>Rook 内置工具按精确 Runtime 名称映射（例如 mcp__rook__data_register、rook/data_register；Pi 仅在核对实际事件名后加入）。不要按任意 suffix 匹配第三方 MCP，也不要从 Shell 推断业务意图。已有内置工具 label 若可复用则复用，不重复维护 registry。</p>
+<p>JSON 仅在合法完整对象且与已知 tool/runtime 格式匹配时解码；白名单标量及已知结构数组使用明确字段。未知字段、非 JSON Pi 文本、截断 JSON、非法/超出展示预算输入以原有纯文本降级并标注截断，不执行、不渲染 HTML、不二次反转义。不同字段的缺失分别提示，不能因成功调用推断未记录结果。工具详情按需挂载；命令/输出各自独立滚动/可选择复制，长文本不突破阅读宽度。保留既有脱敏和详情预算。</p>
+<p>示意：展开 Activity 时看到紧凑的“运行命令 · 0.1 秒”“注册数据 · 0.1 秒”，展开前者看到命令正文、stdout/stderr，而非 JSON 包装。未记录 data_register 内容时明确无详情。不能从截图的最终回答回填其真实参数或 dataRef。</p>
+<p><strong>验收</strong>：三 Runtime 等价操作标签一致；Claude Bash 和 Codex commandExecution 的 JSON 换行正确；Pi 原始命令不变；失败、未知、截断、恶意 HTML 文本安全且可追溯；Chat/Trace/原始记录能对应同一 callId；500 工具折叠时无详情挂载。复用 tests/chat-activity.test.ts、tool-details.test.ts、web-run-output.test.ts、developer-tools.test.ts；新增解析/渲染用例。Kanban 复用旧 ProcessStepRow，不得意外改变其产品交互。</p>
+<h2 id="04--p0-3--p1-2trace-紧凑轨迹和可追溯检查器">04 · P0-3 / P1-2：Trace 紧凑轨迹和可追溯检查器</h2>
+<p>已查明：native.ts 的 native-response assistant_started/completed 是原生 Turn 包装（非模型文本 block），Claude/Codex 另发实际文本。trace.ts 的 turnRecords/createTurnRecordsCache 逐 step 都生成记录；Trajectory 默认渲染为空助手。inputRows 当前处理 system_prompt/request_header，messageRow 将最后一份 context 合入实际输入；skill_catalog 等已记录证据主要在 Diagnosis。</p>
+<h3 id="默认信息层">默认信息层</h3>
+<p>保留现有时间轴、轮次、调用过滤、搜索与检查器布局。默认列表只呈现有意义的输入、公开助手输出、工具操作、重试、压缩、Thinking 状态（有证据时）。native-response 无正文且仅包装时默认隐藏，真实仅工具调用的 model step 可折叠或标“仅工具调用”，失败/异常不得隐藏。增加一个“内部记录”开关或每轮独立入口，能定位隐藏记录及原始 RunEvent；不删除原始步骤，也不改变 usage 统计。默认过滤同时用于 overview、等宽/时长、搜索结果和分页；打开内部记录后才能选择相应行，避免图上点不可定位。时间轴仍用已有 start/duration 口径：无报告耗时仅画事件点，不推断模型耗时。</p>
+<p>助手行使用安全纯文本摘要（去掉 Markdown 标记、长代码/rook-view 块只给类型摘要，不挂载富组件）。工具行复用共享名称/目标和时间；不平铺 JSON 或长结果。可展开检查器中才看完整已记录详情。系统指令相同只标“与上一轮相同”，仍可点击读取。</p>
+<h3 id="使用现有输入记录的核心对象">使用现有输入记录的核心对象</h3>
+<table>
+<thead>
+<tr class="header">
+<th>对象</th>
+<th>默认轨迹或轮次入口</th>
+<th>检查器</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Prompt</td>
+<td>系统指令 · 完整原生 / Rook 追加</td>
+<td>正文、字符/字节、来源、范围、与上一轮同/不同</td>
+</tr>
+<tr class="even">
+<td>Context</td>
+<td>用户输入、已记录上下文注入，按 source 分组</td>
+<td>实际记录各段、记录时间/序号、变化；明确不包含未捕获消息历史</td>
+</tr>
+<tr class="odd">
+<td>Skills</td>
+<td>原生发现 N 项；有证据的实际读取/调用</td>
+<td>catalog 原文、scope/path/状态、关联工具；发现不等于使用</td>
+</tr>
+<tr class="even">
+<td>Tools</td>
+<td>调用名、状态、耗时、目标</td>
+<td>概述、参数、结果、Schema、计时、原始 RunEvent</td>
+</tr>
+<tr class="odd">
+<td>Model/Output</td>
+<td>可见助手输出及已知模型请求记录</td>
+<td>现有 usage、phase、正文/原始事件；缺失标未观测</td>
+</tr>
+</tbody>
+</table>
+<p>复用 InputRecord 的 system_prompt、user_message、context、request_header、skill_catalog、input_omitted。仅展示真实记录；同一 input record 的详情保留稳定的 runId/index，不能将多次 context 注入折叠成最后一次而声称全量。列表可以按轮分组，点击查看已有记录；缺输入权限、未开启、超期、加载失败分别展示。工具 Schema 若来自已记录 request_header，只在工具名精确匹配且有可靠关联时称对应 Schema；否则可列最近已记录工具定义并明确“未确认与本次调用关联”，不可使用当前 registry 冒充历史定义。计时区区分写入时间估算与原生报告；原始 RunEvent 页展示实际可用关联帧（包含文本/生命周期/工具事件），大文本按需加载/分页，原始证据不得丢失。</p>
+<p>不新增采集；若 Claude/Codex 未提供完整 system prompt、Schema、usage、模型请求链，本轮明确降级，不添加 proxy 或修改原生 Runtime。保持现有 Trace 的权限和 lazy import。缓存 createTurnRecordsCache 的 key/增量语义需与新显示字段一致，不能仅按旧 text 比较导致状态不更新。</p>
+<p><strong>验收</strong>：纯回答的 native-response 默认不再出现“无内容”；工具轮正确行数，内部记录入口可查看原始 start/completion seq；工具标签与 Chat 一致；各项筛选/选区/分页/点击检查器无幽灵行；刷新、切换 Run 不串选中状态。Prompt/Context/Skills/Tools 的现有证据可查看；缺证据时不伪造。使用 tests/developer-tools.test.ts、developer-tools-invariants.test.ts 及真实浏览器轨迹重放。</p>
+<h2 id="05--p1-1用户消息辅助操作">05 · P1-1：用户消息辅助操作</h2>
+<p>现状 main.tsx 将 MessageActions 放在 user 气泡内；style.css .message.user/.message-actions 持续占据空间。将用户消息正文气泡与操作条分离为同一外层阅读/hover group。操作条在气泡外靠右，不挤占气泡正文。桌面默认透明且不可误点击；group:hover、:focus-within、操作菜单打开时显示。CSS 使用固定稳定槽位或等价不抖动布局，不能在 hover 时增删 DOM 高度。键盘 Tab 能直接到操作并显示；触屏/无 hover 设备默认保留紧凑可点击入口（两按钮或更多菜单），不依赖 hover；不移除已有授权的分享能力。</p>
+<p>助手消息操作默认保持可发现性；不隐藏重要异常、反馈状态、用量和 Trace 入口。遵循现有主题、focus-visible 与 aria-label；不改复制原文、分享范围、权限或弹窗行为。检查 320/390/402/1440px，深浅色、鼠标/键盘/触屏、长消息及附件；悬停前后消息高度/滚动锚点不变。复用 tests/chat-message-actions.test.ts、scripts/check-chat-browser.ts 与浏览器交互测试。</p>
+<h2 id="06--p1-3statistics-不让未知占据首页">06 · P1-3：Statistics 不让未知占据首页</h2>
+<p>当前 RunAnalyticsView、SessionAnalyticsView 固定渲染多张未知/未提供 Metric。coverageOf 用 piOnly 和事件存在性表示 available/absent/unsupported，不能证明 Runtime 本身不具备能力。修改展示口径而非伪造采集能力。</p>
+<table>
+<thead>
+<tr class="header">
+<th>值状态</th>
+<th>默认呈现</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>有有效数值</td>
+<td>指标卡或表格，标单位、来源、范围</td>
+</tr>
+<tr class="even">
+<td>确认/已记录零</td>
+<td>0，说明是已记录次数；未观测不能宣称真实为 0</td>
+</tr>
+<tr class="odd">
+<td>部分覆盖</td>
+<td>已记录/部分值 + 分子分母；不作为全量</td>
+</tr>
+<tr class="even">
+<td>未记录/未报告/当前适配未采集</td>
+<td>收入一个可展开数据覆盖区，不做大卡</td>
+</tr>
+<tr class="odd">
+<td>未加载/读取失败/超期</td>
+<td>明确提示，保持已有数据，不填零</td>
+</tr>
+</tbody>
+</table>
+<p>本轮：优先 Run 耗时、已记录工具/失败/重试数、已有工具耗时；有 usage 才展示 token/cache/cost（分别检查 null 和计费来源），有 context 数值才显示。没有工具调用证据时“本轮已记录 0 次工具调用”仅表示事件记录计数；如果历史尚未完整则“当前已记录 0 次（部分）”。总耗时存在但缺模型/工具耗时，不绘制假定模型等待占比。工具 busy 与累计时间沿用并集口径，不加总成总 Run 耗时。</p>
+<p>Session 统计明确已加载轮数/总可见轮数，部分贡献标 N/M；不能把未加载轮纳入完整会话统计。仅有记录的工具/模型/重试区展开；没有记录的多个空区收敛为一条提示，完整覆盖表仍可展开。Trace 不需要为统计增加请求。</p>
+<p>验收：截图 Claude 第一轮显示 21.1 秒及已有计数，不再铺满“未知”卡；第二轮显示两个工具与已知耗时；Pi 有完整用量的样本不丢指标；0、null、部分、未加载、未知 Runtime、Session 混合样本均有明确区别。保持 analyzeRun/analyzeSession 计算与测试口径，只增加必要的展示数据状态。</p>
+<h2 id="07--p1-4diagnosis-发现优先">07 · P1-4：Diagnosis 发现优先</h2>
+<p>现状 Diagnose 将 capture.status=complete 和领域 coverage 并列成四张大卡，findingSections 无条件铺开 Context、Diff、Skills、Performance。改为单行 Run 状态、总耗时与采集流程状态；四个诊断领域用紧凑覆盖列表；发现为页面主体，默认可见；证据按需展开。</p>
+<p>“采集流程完整”只说明当前记录流程结束/既定范围内未报告缺失，不等于完整模型上下文或全部 Runtime 指标。领域覆盖保持按证据计算，缺少事件不表示没有异常。无发现统一显示“在已观测范围内，当前筛选未发现可报告的问题”；有部分或缺失覆盖时同时列缺口。不能因为 complete 就显示“无异常”。</p>
+<p>默认显示已有 finding 的 headline、领域、certainty、缺失证据数量，点击进入现有检查器；保留事实/计算/候选、人工检查、RunEvent seq 与输入 index。Context 构成及 Diff、Skills、Performance 折叠为可独立打开的证据区；仅在缺失时显示原因，不平铺巨大空表。Skills 目录计数与已读取/失败/未知分开，不把 listed 显示两次，不宣称读取就注入。Context 用 captured bytes 而非虚构 token。Performance 只显示已知归因，未归因单独标注。</p>
+<p>同时避免切换 Run 后仍显示旧 findings 或旧选中项：observation/runId 与加载状态同键校验；旧异步响应不得串入新 Run，既有输入读取范围和预算不变。P1 不新增诊断规则、不用 LLM 生成分析，不改 capture 机制。当前 skillObservations 对任意输入包含 SKILL.md 的工具判读取的证据过宽：若本轮展示将其称“已读取”，收紧为可证实的 read/Read/skill_read，其他 Shell 文本至多“可能涉及 Skill（未证实）”，避免误判；新增规则体系不在范围。</p>
+<p>验收：0 findings + 部分 coverage、明确失败发现、candidate 缺证据、无输入记录、过期、切换 Run、长 catalog、已知/未知耗时；发现和证据引用与现有 observer 测试一致。复用 tests/observer.test.ts 与浏览器回放。</p>
+<h2 id="08--实施顺序与验收门槛">08 · 实施顺序与验收门槛</h2>
+<p>P0-1 先锁正文语义；P0-2/P1-2 共用工具展示模型；P0-3 再接 Trace 过滤/检查器；P1-1、P1-3、P1-4 可在不共享改动的范围并行，最后统一回归。各项完成后提供实际浏览器截图，不以方案线框作验收证据。</p>
+<table>
+<thead>
+<tr class="header">
+<th>必测场景</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Claude 纯文本 + 两工具 rich answer</td>
+<td>回答唯一，展开记录无重复，图表只挂载一次</td>
+</tr>
+<tr class="even">
+<td>Pi、Claude Code、Codex 固定 Provider 真实 CLI</td>
+<td>三种工具展示一致，实时/历史回放相同，失败和 Stop 保留输出</td>
+</tr>
+<tr class="odd">
+<td>Trace 默认/内部记录、搜索、选择</td>
+<td>空包装隐藏、原始证据可定位，图表筛选一致</td>
+</tr>
+<tr class="even">
+<td>用户消息 hover/focus/touch</td>
+<td>操作可达，布局不抖动，分享权限不变</td>
+</tr>
+<tr class="odd">
+<td>Stats 本轮/Session</td>
+<td>有效指标优先，零/缺失/部分区分</td>
+</tr>
+<tr class="even">
+<td>Diagnosis 0/多 findings、覆盖部分</td>
+<td>结论正确、证据可查、无误导性“完整”</td>
+</tr>
+<tr class="odd">
+<td>46/500 工具长历史、主题与窄屏</td>
+<td>不增加页面溢出；保持滚动、懒加载、稳定 key；折叠时无详情 DOM</td>
+</tr>
+</tbody>
+</table>
+<p>从实施者自己的 worktree 执行（目录变量由实施者选择）：</p>
+<pre class="sh"><code>node --import tsx --test \
+  tests/chat-activity.test.ts tests/chat-message-actions.test.ts \
+  tests/web-run-output.test.ts tests/web-run-events.test.ts \
+  tests/tool-details.test.ts tests/developer-tools.test.ts \
+  tests/developer-tools-invariants.test.ts tests/observer.test.ts
+npm run check
+npm run build
+python scripts/check-chat-presentation.py --artifacts &quot;$UI_EVIDENCE&quot;
+bash tests/presentation-runtime.sh
+python scripts/check-chat-presentation.py \
+  --runtime-traces &quot;$MATRIX_EVIDENCE&quot; --artifacts &quot;$REPLAY_EVIDENCE&quot;
+python scripts/benchmark-chat-presentation.py \
+  &quot;$BASELINE_WEB_BUILD&quot; &quot;$CANDIDATE_WEB_BUILD&quot; &quot;$PERF_EVIDENCE&quot; --runs 20
+</code></pre>
+<p>当前浏览器脚本已有 Activity/Trace 权限等部分测试，但必须扩展本轮具体断言；不能用旧脚本通过代表本轮通过。Claude adapter 覆盖修正时额外运行 tests/claude-code.test.ts（按项目条件运行真实 CLI）。真实 Runtime 矩阵使用隔离测试环境，不能代替真实模型/生产验证。保留上轮既有性能门槛：活动/公开进展至绘制 P95 ≤200ms；普通长回答累计 UI 时间 P95 ≤同机基线 1.10 倍；富回答原门槛及唯一挂载不退化；长任务压力样本无新增归因于呈现层的 &gt;50ms 主线程长任务。对 46/500 工具追加实际回放证据，普通事件增量更新、计时不重算完整历史。无新 API 类别、轮询、LLM 请求、DB 写入；保留权限。执行 npm test 或仓库 CI 按项目约定完成。</p>
+<h2 id="09--审核结果与实施边界">09 · 审核结果与实施边界</h2>
+<ul>
+<li>已核对 main 最新实现、Claude adapter、Activity projection、工具详情、Trace/Stats/Diagnosis 和既有测试入口，根因与截图吻合。</li>
+<li>P0 正文去重不以全文/子串匹配代替 provenance；新数据使用原有语义标记，历史只做明确候选校准，证据不足保留可读文本。</li>
+<li>共享工具模型不改变采集或工具身份；Trace 默认过滤不影响原始证据和统计；缺失值保持未知；采集完整与观测覆盖分开。</li>
+<li>本轮只对已记录 Prompt、Context、Skills、Tools 做呈现完善；新增原生采集、模型请求级关联及高级 Context 分析列为后续，不在 P0/P1。</li>
+<li>可回退现有展示与语义校准改动，无数据迁移。旧事件可读，三个 Runtime 能独立验证。</li>
+</ul>
+<p><strong>设计结论：通过，可开始本轮实施。</strong> 尚未对修复候选运行代码测试或浏览器验收，未检查其他 worktree 的最新未合入变更；这些由实施者在目标 worktree 完成。当前 main 仅只读检查，未修改。默认布局与工具映射、历史精确校准范围、内部记录开关、有效指标优先及证据折叠是本次提出的实现决策。</p>
+
+</main>
+<script data-to-pages-report-script="copy-code-v1">/* Optional enhancement; the code itself is already static and readable. */
+(()=>{"use strict";
+for(const pre of document.querySelectorAll(".report pre")){
+ const code=pre.querySelector(":scope > code");if(!code)continue;
+ let figure=pre.closest(".code-block");
+ if(!figure){figure=document.createElement("figure");figure.className="code-block";pre.before(figure);figure.append(pre);}
+ let header=figure.querySelector(".code-header");
+ if(!header){header=document.createElement("figcaption");header.className="code-header";
+  const label=document.createElement("span");label.textContent=(code.className.match(/(?:^|\s)language-([^\s]+)/)||[])[1]||"code";header.append(label);figure.prepend(header);}
+ let button=header.querySelector(".code-copy");
+ if(!button){button=document.createElement("button");button.type="button";button.className="code-copy";button.textContent="复制";header.append(button);}
+ let status=header.querySelector(".code-copy-status");
+ if(!status){status=document.createElement("span");status.className="code-copy-status";status.setAttribute("role","status");header.append(status);}
+ button.hidden=false;
+ button.addEventListener("click",async()=>{
+  const value=code.textContent;try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(value);status.textContent="已复制";}
+  catch{const range=document.createRange();range.selectNodeContents(code);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);status.textContent="已选中，请复制";}
+ });
+}
+})();
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
