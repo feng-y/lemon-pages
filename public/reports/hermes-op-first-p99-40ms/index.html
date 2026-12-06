@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OP_FIRST 大模型 p99 压不进 40ms：DAG 结构分析与后续方案</title>
+<title>OP_FIRST 大模型 p99 压不进 40ms：归因与优化方案</title>
 <style>
 /* Canonical report presentation. Inline unchanged into newly generated reports. */
 :root {
@@ -198,516 +198,247 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 .report math { font-size:1.05em; }
 @media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
 
-.report .code-block .c { color: #3D7B7B; font-style: italic } /* Comment */
-.report .code-block .err { border: 1px solid #F00 } /* Error */
-.report .code-block .k { color: #008000; font-weight: bold } /* Keyword */
-.report .code-block .o { color: #666 } /* Operator */
-.report .code-block .ch { color: #3D7B7B; font-style: italic } /* Comment.Hashbang */
-.report .code-block .cm { color: #3D7B7B; font-style: italic } /* Comment.Multiline */
-.report .code-block .cp { color: #9C6500 } /* Comment.Preproc */
-.report .code-block .cpf { color: #3D7B7B; font-style: italic } /* Comment.PreprocFile */
-.report .code-block .c1 { color: #3D7B7B; font-style: italic } /* Comment.Single */
-.report .code-block .cs { color: #3D7B7B; font-style: italic } /* Comment.Special */
-.report .code-block .gd { color: #A00000 } /* Generic.Deleted */
-.report .code-block .ge { font-style: italic } /* Generic.Emph */
-.report .code-block .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
-.report .code-block .gr { color: #E40000 } /* Generic.Error */
-.report .code-block .gh { color: #000080; font-weight: bold } /* Generic.Heading */
-.report .code-block .gi { color: #008400 } /* Generic.Inserted */
-.report .code-block .go { color: #717171 } /* Generic.Output */
-.report .code-block .gp { color: #000080; font-weight: bold } /* Generic.Prompt */
-.report .code-block .gs { font-weight: bold } /* Generic.Strong */
-.report .code-block .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
-.report .code-block .gt { color: #04D } /* Generic.Traceback */
-.report .code-block .kc { color: #008000; font-weight: bold } /* Keyword.Constant */
-.report .code-block .kd { color: #008000; font-weight: bold } /* Keyword.Declaration */
-.report .code-block .kn { color: #008000; font-weight: bold } /* Keyword.Namespace */
-.report .code-block .kp { color: #008000 } /* Keyword.Pseudo */
-.report .code-block .kr { color: #008000; font-weight: bold } /* Keyword.Reserved */
-.report .code-block .kt { color: #B00040 } /* Keyword.Type */
-.report .code-block .m { color: #666 } /* Literal.Number */
-.report .code-block .s { color: #BA2121 } /* Literal.String */
-.report .code-block .na { color: #687822 } /* Name.Attribute */
-.report .code-block .nb { color: #008000 } /* Name.Builtin */
-.report .code-block .nc { color: #00F; font-weight: bold } /* Name.Class */
-.report .code-block .no { color: #800 } /* Name.Constant */
-.report .code-block .nd { color: #A2F } /* Name.Decorator */
-.report .code-block .ni { color: #717171; font-weight: bold } /* Name.Entity */
-.report .code-block .ne { color: #CB3F38; font-weight: bold } /* Name.Exception */
-.report .code-block .nf { color: #00F } /* Name.Function */
-.report .code-block .nl { color: #767600 } /* Name.Label */
-.report .code-block .nn { color: #00F; font-weight: bold } /* Name.Namespace */
-.report .code-block .nt { color: #008000; font-weight: bold } /* Name.Tag */
-.report .code-block .nv { color: #19177C } /* Name.Variable */
-.report .code-block .ow { color: #A2F; font-weight: bold } /* Operator.Word */
-.report .code-block .w { color: #BBB } /* Text.Whitespace */
-.report .code-block .mb { color: #666 } /* Literal.Number.Bin */
-.report .code-block .mf { color: #666 } /* Literal.Number.Float */
-.report .code-block .mh { color: #666 } /* Literal.Number.Hex */
-.report .code-block .mi { color: #666 } /* Literal.Number.Integer */
-.report .code-block .mo { color: #666 } /* Literal.Number.Oct */
-.report .code-block .sa { color: #BA2121 } /* Literal.String.Affix */
-.report .code-block .sb { color: #BA2121 } /* Literal.String.Backtick */
-.report .code-block .sc { color: #BA2121 } /* Literal.String.Char */
-.report .code-block .dl { color: #BA2121 } /* Literal.String.Delimiter */
-.report .code-block .sd { color: #BA2121; font-style: italic } /* Literal.String.Doc */
-.report .code-block .s2 { color: #BA2121 } /* Literal.String.Double */
-.report .code-block .se { color: #AA5D1F; font-weight: bold } /* Literal.String.Escape */
-.report .code-block .sh { color: #BA2121 } /* Literal.String.Heredoc */
-.report .code-block .si { color: #A45A77; font-weight: bold } /* Literal.String.Interpol */
-.report .code-block .sx { color: #008000 } /* Literal.String.Other */
-.report .code-block .sr { color: #A45A77 } /* Literal.String.Regex */
-.report .code-block .s1 { color: #BA2121 } /* Literal.String.Single */
-.report .code-block .ss { color: #19177C } /* Literal.String.Symbol */
-.report .code-block .bp { color: #008000 } /* Name.Builtin.Pseudo */
-.report .code-block .fm { color: #00F } /* Name.Function.Magic */
-.report .code-block .vc { color: #19177C } /* Name.Variable.Class */
-.report .code-block .vg { color: #19177C } /* Name.Variable.Global */
-.report .code-block .vi { color: #19177C } /* Name.Variable.Instance */
-.report .code-block .vm { color: #19177C } /* Name.Variable.Magic */
-.report .code-block .il { color: #666 } /* Literal.Number.Integer.Long */
-@media(prefers-color-scheme:dark){
-:root:not([data-theme="light"]) .report .code-block .c { color: #959077 } /* Comment */
-:root:not([data-theme="light"]) .report .code-block .esc { color: #F8F8F2 } /* Escape */
-:root:not([data-theme="light"]) .report .code-block .g { color: #F8F8F2 } /* Generic */
-:root:not([data-theme="light"]) .report .code-block .k { color: #66D9EF } /* Keyword */
-:root:not([data-theme="light"]) .report .code-block .l { color: #AE81FF } /* Literal */
-:root:not([data-theme="light"]) .report .code-block .n { color: #F8F8F2 } /* Name */
-:root:not([data-theme="light"]) .report .code-block .o { color: #FF4689 } /* Operator */
-:root:not([data-theme="light"]) .report .code-block .x { color: #F8F8F2 } /* Other */
-:root:not([data-theme="light"]) .report .code-block .p { color: #F8F8F2 } /* Punctuation */
-:root:not([data-theme="light"]) .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
-:root:not([data-theme="light"]) .report .code-block .cm { color: #959077 } /* Comment.Multiline */
-:root:not([data-theme="light"]) .report .code-block .cp { color: #959077 } /* Comment.Preproc */
-:root:not([data-theme="light"]) .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
-:root:not([data-theme="light"]) .report .code-block .c1 { color: #959077 } /* Comment.Single */
-:root:not([data-theme="light"]) .report .code-block .cs { color: #959077 } /* Comment.Special */
-:root:not([data-theme="light"]) .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
-:root:not([data-theme="light"]) .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
-:root:not([data-theme="light"]) .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
-:root:not([data-theme="light"]) .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
-:root:not([data-theme="light"]) .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
-:root:not([data-theme="light"]) .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
-:root:not([data-theme="light"]) .report .code-block .go { color: #66D9EF } /* Generic.Output */
-:root:not([data-theme="light"]) .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
-:root:not([data-theme="light"]) .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
-:root:not([data-theme="light"]) .report .code-block .gu { color: #959077 } /* Generic.Subheading */
-:root:not([data-theme="light"]) .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
-:root:not([data-theme="light"]) .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
-:root:not([data-theme="light"]) .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
-:root:not([data-theme="light"]) .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
-:root:not([data-theme="light"]) .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
-:root:not([data-theme="light"]) .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
-:root:not([data-theme="light"]) .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
-:root:not([data-theme="light"]) .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
-:root:not([data-theme="light"]) .report .code-block .m { color: #AE81FF } /* Literal.Number */
-:root:not([data-theme="light"]) .report .code-block .s { color: #E6DB74 } /* Literal.String */
-:root:not([data-theme="light"]) .report .code-block .na { color: #A6E22E } /* Name.Attribute */
-:root:not([data-theme="light"]) .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
-:root:not([data-theme="light"]) .report .code-block .nc { color: #A6E22E } /* Name.Class */
-:root:not([data-theme="light"]) .report .code-block .no { color: #66D9EF } /* Name.Constant */
-:root:not([data-theme="light"]) .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
-:root:not([data-theme="light"]) .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
-:root:not([data-theme="light"]) .report .code-block .ne { color: #A6E22E } /* Name.Exception */
-:root:not([data-theme="light"]) .report .code-block .nf { color: #A6E22E } /* Name.Function */
-:root:not([data-theme="light"]) .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
-:root:not([data-theme="light"]) .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
-:root:not([data-theme="light"]) .report .code-block .nx { color: #A6E22E } /* Name.Other */
-:root:not([data-theme="light"]) .report .code-block .py { color: #F8F8F2 } /* Name.Property */
-:root:not([data-theme="light"]) .report .code-block .nt { color: #FF4689 } /* Name.Tag */
-:root:not([data-theme="light"]) .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
-:root:not([data-theme="light"]) .report .code-block .ow { color: #FF4689 } /* Operator.Word */
-:root:not([data-theme="light"]) .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
-:root:not([data-theme="light"]) .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
-:root:not([data-theme="light"]) .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
-:root:not([data-theme="light"]) .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
-:root:not([data-theme="light"]) .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
-:root:not([data-theme="light"]) .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
-:root:not([data-theme="light"]) .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
-:root:not([data-theme="light"]) .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
-:root:not([data-theme="light"]) .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
-:root:not([data-theme="light"]) .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
-:root:not([data-theme="light"]) .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
-:root:not([data-theme="light"]) .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
-:root:not([data-theme="light"]) .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
-:root:not([data-theme="light"]) .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
-:root:not([data-theme="light"]) .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
-:root:not([data-theme="light"]) .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
-:root:not([data-theme="light"]) .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
-:root:not([data-theme="light"]) .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
-:root:not([data-theme="light"]) .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
-:root:not([data-theme="light"]) .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
-:root:not([data-theme="light"]) .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
-:root:not([data-theme="light"]) .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
-:root:not([data-theme="light"]) .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
-:root:not([data-theme="light"]) .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
-:root:not([data-theme="light"]) .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
-:root:not([data-theme="light"]) .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
-:root:not([data-theme="light"]) .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
-}
-:root[data-theme="dark"] .report .code-block .c { color: #959077 } /* Comment */
-:root[data-theme="dark"] .report .code-block .esc { color: #F8F8F2 } /* Escape */
-:root[data-theme="dark"] .report .code-block .g { color: #F8F8F2 } /* Generic */
-:root[data-theme="dark"] .report .code-block .k { color: #66D9EF } /* Keyword */
-:root[data-theme="dark"] .report .code-block .l { color: #AE81FF } /* Literal */
-:root[data-theme="dark"] .report .code-block .n { color: #F8F8F2 } /* Name */
-:root[data-theme="dark"] .report .code-block .o { color: #FF4689 } /* Operator */
-:root[data-theme="dark"] .report .code-block .x { color: #F8F8F2 } /* Other */
-:root[data-theme="dark"] .report .code-block .p { color: #F8F8F2 } /* Punctuation */
-:root[data-theme="dark"] .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
-:root[data-theme="dark"] .report .code-block .cm { color: #959077 } /* Comment.Multiline */
-:root[data-theme="dark"] .report .code-block .cp { color: #959077 } /* Comment.Preproc */
-:root[data-theme="dark"] .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
-:root[data-theme="dark"] .report .code-block .c1 { color: #959077 } /* Comment.Single */
-:root[data-theme="dark"] .report .code-block .cs { color: #959077 } /* Comment.Special */
-:root[data-theme="dark"] .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
-:root[data-theme="dark"] .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
-:root[data-theme="dark"] .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
-:root[data-theme="dark"] .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
-:root[data-theme="dark"] .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
-:root[data-theme="dark"] .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
-:root[data-theme="dark"] .report .code-block .go { color: #66D9EF } /* Generic.Output */
-:root[data-theme="dark"] .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
-:root[data-theme="dark"] .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
-:root[data-theme="dark"] .report .code-block .gu { color: #959077 } /* Generic.Subheading */
-:root[data-theme="dark"] .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
-:root[data-theme="dark"] .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
-:root[data-theme="dark"] .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
-:root[data-theme="dark"] .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
-:root[data-theme="dark"] .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
-:root[data-theme="dark"] .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
-:root[data-theme="dark"] .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
-:root[data-theme="dark"] .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
-:root[data-theme="dark"] .report .code-block .m { color: #AE81FF } /* Literal.Number */
-:root[data-theme="dark"] .report .code-block .s { color: #E6DB74 } /* Literal.String */
-:root[data-theme="dark"] .report .code-block .na { color: #A6E22E } /* Name.Attribute */
-:root[data-theme="dark"] .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
-:root[data-theme="dark"] .report .code-block .nc { color: #A6E22E } /* Name.Class */
-:root[data-theme="dark"] .report .code-block .no { color: #66D9EF } /* Name.Constant */
-:root[data-theme="dark"] .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
-:root[data-theme="dark"] .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
-:root[data-theme="dark"] .report .code-block .ne { color: #A6E22E } /* Name.Exception */
-:root[data-theme="dark"] .report .code-block .nf { color: #A6E22E } /* Name.Function */
-:root[data-theme="dark"] .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
-:root[data-theme="dark"] .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
-:root[data-theme="dark"] .report .code-block .nx { color: #A6E22E } /* Name.Other */
-:root[data-theme="dark"] .report .code-block .py { color: #F8F8F2 } /* Name.Property */
-:root[data-theme="dark"] .report .code-block .nt { color: #FF4689 } /* Name.Tag */
-:root[data-theme="dark"] .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
-:root[data-theme="dark"] .report .code-block .ow { color: #FF4689 } /* Operator.Word */
-:root[data-theme="dark"] .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
-:root[data-theme="dark"] .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
-:root[data-theme="dark"] .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
-:root[data-theme="dark"] .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
-:root[data-theme="dark"] .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
-:root[data-theme="dark"] .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
-:root[data-theme="dark"] .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
-:root[data-theme="dark"] .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
-:root[data-theme="dark"] .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
-:root[data-theme="dark"] .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
-:root[data-theme="dark"] .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
-:root[data-theme="dark"] .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
-:root[data-theme="dark"] .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
-:root[data-theme="dark"] .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
-:root[data-theme="dark"] .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
-:root[data-theme="dark"] .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
-:root[data-theme="dark"] .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
-:root[data-theme="dark"] .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
-:root[data-theme="dark"] .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
-:root[data-theme="dark"] .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
-:root[data-theme="dark"] .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
-:root[data-theme="dark"] .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
-:root[data-theme="dark"] .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
-:root[data-theme="dark"] .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
-:root[data-theme="dark"] .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
-:root[data-theme="dark"] .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
-:root[data-theme="dark"] .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
 </style>
 </head>
 <body>
 <main class="report">
-<h1 id="section-1">OP_FIRST 大模型 p99 压不进 40ms：DAG 结构分析与后续方案</h1>
-<p>日期：2026-12-06
-对象：fine 单 pod，<code>op_first_worker_deadline_ms</code> 10ms，<code>kOpFirstMaxWorkerCount=8</code>
-样本模型：<code>com_cvr_mmx_dnw_add50_ctcvr_ht</code>（下称 dnw），对照 <code>com_cvr_mmx_expa_trt_ctcvr_xj</code>（下称 expa）</p>
-<h2 id="section-2">1. 结论</h2>
-<ol>
-<li>dnw 在 10ms + 8 worker 下 p99 = 45.3ms，仍高于 40ms 目标；worker 上限提到 12 后 p99 = 48.1ms，变差。并行度不是杠杆。</li>
-<li>DAG 结构不是瓶颈：2056 个 Op 的关键路径只有 3.5ms；按 Path 分组后 1011 条 Path 负载均衡，最大单 Path 4.0ms；8 worker 的理想 makespan 12.9ms。</li>
-<li>实测延迟与 worker 数满足 <code>time ≈ C / w</code>，拟合出的有效工作量 C ≈ 320–370ms，是成本模型串行投影（103.4ms @H=752）的约 3.4 倍；worker 超过 8 后 C 跳到 577ms，并行效率崩溃。</li>
-<li>因此：<strong>残余 gap 来自执行侧的实际成本与投影成本之间的系统性偏差，不在图结构、也不在 worker 预算</strong>。要把 dnw 压到 40ms 以内，先补按 H 桶的延迟观测与逐 Op 生产采样（P0），再校准成本模型（P1）；结构减负（P3）是唯一能直接降低 C 的长期手段。</li>
-</ol>
-<h2 id="section-3">2. 数据与复现</h2>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th scope="col">项</th>
-<th scope="col">值</th>
-<th scope="col">来源</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Op 列表（含 level、依赖）</td>
-<td>2056 个</td>
-<td>pod 启动日志 <code>HERMES_PARSED_OP_LIST</code>（生产路径已打印）</td>
-</tr>
-<tr>
-<td>统计 generation</td>
-<td>331KB，400 条 Op 成本</td>
-<td>pod <code>conf/server/hermes_statistics.json</code></td>
-</tr>
-<tr>
-<td>串行成本复算</td>
-<td>H=752 时 103.4ms</td>
-<td>与运行期 <code>HERMES_EXECUTION_OPTIMIZER_PLAN predicted_serial_ns=103416042</code> 完全一致</td>
-</tr>
-<tr>
-<td>延迟</td>
-<td>per-model p97/p99，<code>cal_fea</code> × <code>op_first_latency</code></td>
-<td>pod <code>/metrics</code></td>
-</tr>
-<tr>
-<td>worker 上限</td>
-<td><code>op_first_plan_workers{bound=&quot;max&quot;}</code></td>
-<td>pod <code>/metrics</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>成本复算与运行期投影一致，说明后续分析用的成本口径正确。</p>
-<h2 id="section-4">3. DAG 结构</h2>
-<p>dnw 的 Op 组成：</p>
-<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
-<thead>
-<tr>
-<th scope="col">level</th>
-<th scope="col">含义</th>
-<th scope="col">数量</th>
-<th scope="col">H=752 串行成本</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>0</td>
-<td>user</td>
-<td>1266</td>
-<td>2.6ms</td>
-</tr>
-<tr>
-<td>1</td>
-<td>unit</td>
-<td>296</td>
-<td>34.2ms</td>
-</tr>
-<tr>
-<td>2</td>
-<td>creative</td>
-<td>494</td>
-<td>66.7ms</td>
-</tr>
-<tr>
-<td>合计</td>
-<td></td>
-<td>2056</td>
-<td>103.4ms</td>
-</tr>
-</tbody>
-</table>
-</div>
-<ul>
-<li>串行成本几乎全部来自 item Op（97.6%），user Op 只占 2.5%。</li>
-<li>按同一套 anchor 规则分 Path：<strong>1011 条 Path</strong>，最大 135 个 Op（4.0ms），Top-10 Path 合计成本占比小，最大单 Path 只占 3.9%。</li>
-<li>Op 级关键路径：<strong>3.5ms</strong>（8 个 Op 的链，最长的一条在 long-behavior 取数上）。</li>
-<li>按 Path 做贪心装箱的理想 makespan：</li>
-</ul>
-<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
-<thead>
-<tr>
-<th scope="col">worker</th>
-<th scope="col">1</th>
-<th scope="col">2</th>
-<th scope="col">4</th>
-<th scope="col">8</th>
-<th scope="col">12</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>makespan (ms)</td>
-<td>103.4</td>
-<td>51.7</td>
-<td>25.9</td>
-<td>12.9</td>
-<td>8.6</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>结构结论：图很宽、依赖很浅、Path 粒度足够细，worker 8 时理论上应到 ~13ms。DAG 本身没有可利用的改造空间能解释 45ms。</p>
-<h2 id="section-5">4. 实测与模型的分叉</h2>
-<p>同一 pod 上 dnw 随 deadline 变化的实测（cap 8，除最后一行）：</p>
-<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
-<thead>
-<tr>
-<th scope="col">deadline</th>
-<th scope="col">worker 上限</th>
-<th scope="col">p97</th>
-<th scope="col">p99</th>
-<th scope="col">p99 × w</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>30ms</td>
-<td>4</td>
-<td>79.7</td>
-<td>79.7</td>
-<td>319</td>
-</tr>
-<tr>
-<td>20ms</td>
-<td>6</td>
-<td>51.8</td>
-<td>61.0</td>
-<td>366</td>
-</tr>
-<tr>
-<td>15ms</td>
-<td>8</td>
-<td>33.2</td>
-<td>43.3</td>
-<td>346</td>
-</tr>
-<tr>
-<td>10ms</td>
-<td>8</td>
-<td>37.7</td>
-<td>45.3</td>
-<td>362</td>
-</tr>
-<tr>
-<td>10ms + cap 12</td>
-<td>12</td>
-<td>35.2</td>
-<td>48.1</td>
-<td>577</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p><code>p99 × w</code> 在 w ≤ 8 时稳定在 320–370ms，说明延迟按 1/w 缩放，但有效工作量是投影值的 3.4 倍；w=12 时该值跳到 577，说明第 9–12 个 worker 的效率显著下降。</p>
-<p>对照模型 expa 同样满足该关系（w5 时 67.0×5=335；w8 时 40.8×8=326），说明这是<strong>系统性</strong>偏差，不是 dnw 独有。</p>
-<p>串行路径（H&lt;64）的对照：实测 p99 11.0ms，模型在 H=32 时投影 6.8ms，比值 1.6。偏差随并行度放大，方向一致。</p>
-<h2 id="section-6">5. 候选解释（按证据强度排序）</h2>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th scope="col">#</th>
-<th scope="col">假设</th>
-<th scope="col">证据状态</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>H1</td>
-<td>生产逐 Op 实际耗时高于统计投影，偏差来自采样轮与并发执行的缓存/内存带宽差异</td>
-<td>支持：两个模型同一 3.4 倍系数、串行路径也有 1.6 倍；未直接测生产逐 Op</td>
-</tr>
-<tr>
-<td>H2</td>
-<td>每 Path 调度与 join 开销在 1011 条 Path 上累积</td>
-<td>部分反对：bthread 池 68 worker、使用 23，未饱和；单次 handoff 按 5µs 估只有 ~5ms</td>
-</tr>
-<tr>
-<td>H3</td>
-<td>大 H 请求在桶 481–1024 内被代表 H=752 低估，H 接近 1024 时少估 27–36%</td>
-<td>成立但量级不够：1024 时串行 139.9ms，8 worker 理想 17.5ms</td>
-</tr>
-<tr>
-<td>H4</td>
-<td>并发模型间争用（同请求 8 个模型 × 最多 8 worker）</td>
-<td>支持弱：CPU 25 核 / quota 62 核，bthread 池未饱和；p99 尾部可能受邻居影响</td>
-</tr>
-<tr>
-<td>H5</td>
-<td>DAG 依赖/串行前缀限制并行</td>
-<td>反对：关键路径 3.5ms，Path 均衡，makespan 模型 12.9ms</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 id="section-7">6. 方案</h2>
-<h3 id="section-8">P0 观测先行（必须先做，1 周内）</h3>
-<p>没有按 H 桶的延迟数据，任何&quot;压到 40ms&quot;的改动都无法归因。需要：</p>
-<ol>
-<li><code>cal_fea</code> / <code>async_cal_fea</code> 延迟直方图按 <code>model × strategy × H桶</code> 打点（桶沿用 optimizer 的 1–100/101–164/…/481–1024）。</li>
-<li>对指定重模型开启 1% PV 的逐 Op 耗时采样（复用 replay 的 timing sink，生产只写聚合），持续 1 天，得到生产环境的逐 Op 实际成本。</li>
-<li>用 (1) 确认 dnw 的 p99 落在哪个 H 桶；(2) 对比实测 Op 成本与统计投影，定位 3.4 倍偏差的来源。</li>
-</ol>
-<p>通过标准：p99 请求的 H 桶可指出；逐 Op 实测与统计的偏差可以按 Op 给出。</p>
-<h3 id="section-9">P1 成本模型校准（P0 之后，2–3 天）</h3>
-<ul>
-<li>用实测数据为每个模型拟合有效工作量 C（或 per-Op 校准系数），让 optimizer 的 <code>predicted_parallel_ns</code> 与实测对齐。</li>
-<li>deadline 目标才有意义：现在 deadline=10ms 对应投影 10ms，但实测是 35ms。</li>
-<li>风险：校准系数随流量漂移，需要随统计 generation 一起刷新；只对偏差显著的模型启用。</li>
-</ul>
-<h3 id="section-10">P2 顶桶细分（1 天，独立可做）</h3>
-<p><code>BuildHBuckets</code> 把 480 以上并成一个 481–1024 桶，代表 H=752。拆成 481–768 / 769–1024（代表 H 624 / 896），消除大 H 的低估。收益有限（H3 量级不足），但成本低、无风险，排在 P1 之后。</p>
-<h3 id="section-11">P3 结构减负（唯一能直接降 C 的手段，2–4 周）</h3>
-<p>item Op 占 97.6% 成本，且成本分散在 790 个 Op 上，没有单点热点；可行的合并对象：</p>
-<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
-<thead>
-<tr>
-<th scope="col">类别</th>
-<th scope="col">Op 数</th>
-<th scope="col">H=752 成本</th>
-<th scope="col">合并思路</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>S_Combine</code></td>
-<td>94</td>
-<td>8.6ms</td>
-<td>同输入组合并成一个 Op</td>
-</tr>
-<tr>
-<td><code>S_If</code></td>
-<td>92</td>
-<td>3.8ms</td>
-<td>条件分支拍平/常量折叠</td>
-</tr>
-<tr>
-<td><code>S_GetItemStringFieldList</code> / <code>S_GetItemIntFieldList</code></td>
-<td>30</td>
-<td>13.9ms</td>
-<td>重复 temp_* 取数去重（如 temp_1043/1044/1057/1058 同一类）</td>
-</tr>
-<tr>
-<td><code>OPT_S_Select_Trunc_ToRStr_GetListOrDefault</code></td>
-<td>17</td>
-<td>14.3ms</td>
-<td>同源截断合并</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>目标：item Op 减少 10–20%，直接降低 C 与 8 worker 下的 makespan。需要模型/特征 owner 配合，属于模型侧优化，不在 DaVinci 单边完成。</p>
-<h3 id="section-12">P4 兜底</h3>
-<p>P0–P3 之后若 dnw 仍 &gt;40ms：对该模型关闭 OP_FIRST latency（<code>H &lt; min_parallel_batch</code> 走串行）或按模型限制 worker，接受 45–60ms，避免为了尾部个别模型影响全局策略。</p>
-<h2 id="section-13">7. 验证计划</h2>
-<ul>
-<li>每一项改动都在单 pod 上用同一流量窗口做前后对照：per-model p97/p99（<code>cal_fea</code> × <code>op_first_latency</code>）、worker 分布、pod 加权 p97/p99、CPU（120s 采样）。</li>
-<li>P0 用 1 天数据；P1/P2/P3 各用 10 分钟稳定窗口 + 配对模型统计。</li>
-<li>通过标准：dnw p99 &lt; 40ms 且 pod 加权 p99 不回归；CPU 环比不超过 5%。</li>
-</ul>
-<h2 id="section-14">8. 边界</h2>
-<ul>
-<li>本文所有数字来自单 pod（fine，10ms，cap 8）；全量推全前需要多 pod 复核。</li>
-<li>成本统计为 2026-12-03 的 generation；投影复算与运行期一致，但统计会随新 generation 漂移。</li>
-<li>公开版本已去除 pod 标识、分支名与 generation 哈希。</li>
-</ul>
+<header>
+  <h1>OP_FIRST 大模型 p99 压不进 40ms：归因与优化方案</h1>
+  <p>对象：fine 单 pod 上 <code>com_cvr_mmx_dnw_add50_ctcvr_ht</code>（下称 dnw），deadline 10ms、worker 上限 8。目标 p99 &lt; 40ms。</p>
+  <p>一句话结论：<strong>DAG 结构不是瓶颈。</strong>关键路径 3.5ms、1011 条 Path 装箱后 8 worker 的理论 makespan 只有 12.9ms，而实测 p99 是 45.3ms；差距来自成本投影与实测之间约 3.4 倍的系统性偏差，需要先补观测再校准，不是继续加 worker。</p>
+</header>
+
+<section>
+  <h2>1. 关键数字</h2>
+  <table>
+    <thead><tr><th scope="col">指标</th><th scope="col">值</th><th scope="col">说明</th></tr></thead>
+    <tbody>
+      <tr><td>dnw p99（10ms, 8 worker）</td><td>45.3ms</td><td>超出 40ms 目标 5.3ms</td></tr>
+      <tr><td>dnw p99（10ms, 12 worker）</td><td>48.1ms</td><td>cap 8→12 实验，变差</td></tr>
+      <tr><td>串行成本（H=752）</td><td>103.4ms</td><td>与运行期投影逐纳秒一致</td></tr>
+      <tr><td>Op 级关键路径</td><td>3.5ms</td><td>2056 个 Op 里最长的依赖链</td></tr>
+      <tr><td>Path 数 / 最大单 Path</td><td>1011 / 4.0ms</td><td>Path 是调度单位</td></tr>
+      <tr><td>8 worker 理想 makespan</td><td>12.9ms</td><td>按 Path 成本贪心装箱</td></tr>
+      <tr><td>实测 ÷ 理想</td><td>3.5×</td><td>45.3 / 12.9</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>2. 背景与问题</h2>
+  <p>OP_FIRST 对每个模型执行一次“列式”计算：每个 Op 一次处理完整 <code>[0, H)</code> 的 item 列。模型加载时由 optimizer 按 H 分桶编译计划，每个桶的 worker 数为 <code>clamp(ceil(serial_cost / deadline), 1, 8)</code>。deadline 目标从 30ms 调到 10ms 后，fleet 的加权 p99 从 33.3ms 降到 24.1ms，但最重的一批模型仍在 40ms 以上。</p>
+  <p>本文只回答一个问题：dnw 的 p99 为什么停在 45ms，以及要把它压进 40ms 需要做什么。范围是单 pod 归因与后续方案，不包含全量推全决策。</p>
+</section>
+
+<section>
+  <h2>3. 数据与方法</h2>
+  <table>
+    <thead><tr><th scope="col">输入</th><th scope="col">内容</th><th scope="col">用途</th></tr></thead>
+    <tbody>
+      <tr><td><code>ops.conf</code></td><td>1965 行算子定义（name/class/slot/depend）</td><td>DAG 骨架</td></tr>
+      <tr><td><code>HERMES_PARSED_OP_LIST</code></td><td>2056 个 selection 后 Op，含 level 与依赖下标</td><td>层级与依赖的权威来源</td></tr>
+      <tr><td>statistics generation</td><td>400 条 Op 成本（intercept / per_item）</td><td>成本投影</td></tr>
+      <tr><td>pod <code>/metrics</code></td><td>per-model p97/p99、worker 上限、strategy 计数</td><td>实测对照</td></tr>
+    </tbody>
+  </table>
+  <p>复算校验：用上面的输入重算 dnw 在 H=752 桶的串行成本，得到 103.4ms，与运行期日志的 <code>predicted_serial_ns=103416042</code> 一致。后续所有结构数字都用同一口径。</p>
+</section>
+
+<section>
+  <h2>4. DAG 结构</h2>
+
+  <figure>
+    <svg viewBox="0 0 720 400" role="img" aria-labelledby="fig-dnw-title fig-dnw-desc" style="width:100%;max-width:640px;height:auto;display:block;margin:0 auto">
+      <title id="fig-dnw-title">dnw 的 DAG 形状与 Path 装箱</title>
+      <desc id="fig-dnw-desc">user 级 1266 个 Op 组成薄前缀，item 级 790 个 Op 构成宽而浅的主体；关键链只有 8 个 Op、3.5ms；1011 条 Path 经贪心装箱后 8 worker 理想 makespan 12.9ms。</desc>
+      <defs>
+        <marker id="fig-dnw-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+        </marker>
+      </defs>
+
+      <text x="16" y="30" font-size="24" font-weight="600" fill="currentColor">请求 PB</text>
+
+      <rect x="16" y="48" width="120" height="150" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/>
+      <text x="76" y="96" font-size="24" text-anchor="middle" fill="currentColor">user 级</text>
+      <text x="76" y="128" font-size="24" text-anchor="middle" fill="currentColor">1266 Op</text>
+      <text x="76" y="160" font-size="24" text-anchor="middle" fill="currentColor">2.6ms</text>
+
+      <line x1="136" y1="123" x2="172" y2="123" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.5" marker-end="url(#fig-dnw-arrow)"/>
+
+      <rect x="184" y="48" width="356" height="150" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/>
+      <text x="200" y="82" font-size="24" fill="currentColor">item 级 790 Op</text>
+      <text x="200" y="112" font-size="24" fill="currentColor">串行 100.9ms</text>
+
+      <g fill="currentColor" fill-opacity="0.18">
+        <rect x="200" y="128" width="30" height="18" rx="3"/><rect x="240" y="128" width="30" height="18" rx="3"/><rect x="280" y="128" width="30" height="18" rx="3"/><rect x="320" y="128" width="30" height="18" rx="3"/><rect x="360" y="128" width="30" height="18" rx="3"/><rect x="400" y="128" width="30" height="18" rx="3"/><rect x="440" y="128" width="30" height="18" rx="3"/><rect x="480" y="128" width="30" height="18" rx="3"/>
+        <rect x="200" y="152" width="30" height="18" rx="3"/><rect x="280" y="152" width="30" height="18" rx="3"/><rect x="360" y="152" width="30" height="18" rx="3"/><rect x="440" y="152" width="30" height="18" rx="3"/>
+        <rect x="200" y="176" width="30" height="18" rx="3"/><rect x="240" y="176" width="30" height="18" rx="3"/><rect x="280" y="176" width="30" height="18" rx="3"/><rect x="320" y="176" width="30" height="18" rx="3"/><rect x="360" y="176" width="30" height="18" rx="3"/><rect x="400" y="176" width="30" height="18" rx="3"/><rect x="440" y="176" width="30" height="18" rx="3"/><rect x="480" y="176" width="30" height="18" rx="3"/>
+      </g>
+
+      <rect x="280" y="152" width="30" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="3"/>
+      <rect x="360" y="176" width="30" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="3"/>
+      <rect x="440" y="176" width="30" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="3"/>
+
+      <text x="184" y="236" font-size="24" fill="currentColor">关键链 8 Op · 3.5ms</text>
+
+      <line x1="540" y1="123" x2="576" y2="123" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.5" marker-end="url(#fig-dnw-arrow)"/>
+
+      <rect x="584" y="48" width="120" height="150" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/>
+      <text x="644" y="104" font-size="24" text-anchor="middle" fill="currentColor">1011 Path</text>
+      <text x="644" y="140" font-size="24" text-anchor="middle" fill="currentColor">最大 4ms</text>
+
+      <text x="16" y="272" font-size="24" fill="currentColor">8 个 worker 领取 Path（贪心装箱）</text>
+
+      <rect x="16" y="286" width="74" height="60" rx="6" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/><rect x="100" y="286" width="74" height="60" rx="6" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/><rect x="184" y="286" width="74" height="60" rx="6" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/><rect x="268" y="286" width="74" height="60" rx="6" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/><rect x="352" y="286" width="74" height="60" rx="6" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/><rect x="436" y="286" width="74" height="60" rx="6" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/><rect x="520" y="286" width="74" height="60" rx="6" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/><rect x="604" y="286" width="74" height="60" rx="6" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/>
+      <g font-size="24" text-anchor="middle" fill="currentColor">
+        <text x="53" y="322">W1</text><text x="137" y="322">W2</text><text x="221" y="322">W3</text><text x="305" y="322">W4</text><text x="389" y="322">W5</text><text x="473" y="322">W6</text><text x="557" y="322">W7</text><text x="641" y="322">W8</text>
+      </g>
+
+      <text x="16" y="384" font-size="24" fill="currentColor">理论 makespan 12.9ms ｜ 实测 p99 45.3ms ｜ 差距 3.5×</text>
+    </svg>
+    <figcaption>图 1：dnw 的 DAG 是“薄前缀 + 宽而浅的 item 主体”。关键链只有 3.5ms，Path 装箱在 8 worker 下的理论 makespan 是 12.9ms，与实测 45.3ms 相差 3.5 倍。</figcaption>
+  </figure>
+
+  <h3>Op 组成与成本</h3>
+  <table>
+    <thead><tr><th scope="col">level</th><th scope="col">含义</th><th scope="col">Op 数</th><th scope="col">H=752 串行成本</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td>user</td><td>1266</td><td>2.6ms</td></tr>
+      <tr><td>1</td><td>unit</td><td>296</td><td>34.2ms</td></tr>
+      <tr><td>2</td><td>creative</td><td>494</td><td>66.7ms</td></tr>
+      <tr><td>合计</td><td></td><td>2056</td><td>103.4ms</td></tr>
+    </tbody>
+  </table>
+  <p>item 级（level 1、2）占串行成本的 97.6%。user 级只占 2.5%，但它的输出是 item 链的输入，形成一条薄前缀。</p>
+
+  <figure class="report-chart" data-chart-spec="{&quot;categories&quot;:[&quot;dnw&quot;],&quot;id&quot;:&quot;dnw-cost-levels&quot;,&quot;series&quot;:[{&quot;name&quot;:&quot;user 级（level 0，1266 Op）&quot;,&quot;values&quot;:[2.6]},{&quot;name&quot;:&quot;unit 级（level 1，296 Op）&quot;,&quot;values&quot;:[34.2]},{&quot;name&quot;:&quot;creative 级（level 2，494 Op）&quot;,&quot;values&quot;:[66.7]}],&quot;source&quot;:&quot;统计 generation（2026-12-03）与 ops.conf 复算&quot;,&quot;title&quot;:&quot;dnw 串行成本构成（H=752，合计 103.4ms）&quot;,&quot;type&quot;:&quot;stacked-bar&quot;,&quot;unit&quot;:&quot;ms&quot;}" id="dnw-cost-levels"><h3>dnw 串行成本构成（H=752，合计 103.4ms） <span class="muted">(ms)</span></h3><ul class="chart-legend" aria-label="Series legend"><li><span class="chart-key chart-series-1">A</span> A · user 级（level 0，1266 Op）</li><li><span class="chart-key chart-series-2">B</span> B · unit 级（level 1，296 Op）</li><li><span class="chart-key chart-series-3">C</span> C · creative 级（level 2，494 Op）</li></ul><svg class="data-chart" data-chart-type="stacked-bar" id="dnw-cost-levels-plot" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 72" role="img" aria-labelledby="dnw-cost-levels-title dnw-cost-levels-desc"><title id="dnw-cost-levels-title">dnw 串行成本构成（H=752，合计 103.4ms）</title><desc id="dnw-cost-levels-desc">正负分侧堆叠；每侧由零线起按图例顺序，任何缺失项使整组不绘制。 精确数值见图后数据表。</desc><line x1="30" y1="24" x2="30" y2="47" stroke="var(--chart-grid)" stroke-width="1" stroke-dasharray="none"/><text x="4" y="16" text-anchor="start" font-size="12" fill="currentColor">#1 dnw</text><rect x="30" y="24" width="6.02899" height="13" fill="var(--chart-1)" data-series="A" data-index="0" data-value="2.6"/><rect x="36.02899" y="24" width="79.30435" height="13" fill="var(--chart-2)" data-series="B" data-index="0" data-value="34.2"/><rect x="115.33333" y="24" width="154.66667" height="13" fill="var(--chart-3)" data-series="C" data-index="0" data-value="66.7"/><line x1="30" y1="47" x2="270" y2="47" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><line x1="30" y1="47" x2="30" y2="51" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><text x="30" y="66" text-anchor="start" font-size="12" fill="currentColor">0</text><line x1="150" y1="47" x2="150" y2="51" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><text x="150" y="66" text-anchor="middle" font-size="12" fill="currentColor">51.75</text><line x1="270" y1="47" x2="270" y2="51" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><text x="270" y="66" text-anchor="end" font-size="12" fill="currentColor">103.5</text></svg><figcaption>正负分侧堆叠；每侧由零线起按图例顺序，任何缺失项使整组不绘制。<br/>来源：统计 generation（2026-12-03）与 ops.conf 复算</figcaption><details><summary>查看精确数据</summary><div class="table-wrap scroll" tabindex="0" role="region" aria-label="Exact chart data, scroll horizontally if needed" style="--table-min-width:400px"><table class="report-table"><caption>精确数据 / Exact values</caption><thead><tr><th scope="col">分类</th><th scope="col" class="num">user 级（level 0，1266 Op）</th><th scope="col" class="num">unit 级（level 1，296 Op）</th><th scope="col" class="num">creative 级（level 2，494 Op）</th></tr></thead><tbody><tr><th scope="row">#1 dnw</th><td class="num">2.6</td><td class="num">34.2</td><td class="num">66.7</td></tr></tbody></table></div></details></figure>
+
+  <h3>例子 1：单个 Op 的成本怎么算</h3>
+  <p>取 <code>S_GetItemStringFieldList</code>（item 侧）：<code>intercept = 0</code>，<code>per_item = 1241ns</code>。在 H=752 的桶里，一个这样的 Op 成本为 <code>0 + 1241 × 752 = 933µs</code>；dnw 里有 6 个该 class 的 item Op，合计 5.6ms。同一个 class 在 user 侧的口径不同：<code>intercept = 22,414ns</code>、<code>per_item = 0</code>。也就是说，成本必须按 Op 在 DAG 中的层级（user/item）取对应那一侧，不能按名称混用。</p>
+
+  <h3>例子 2：最长依赖链（关键路径）</h3>
+  <p>2056 个 Op 中最长的一条链只有 8 个 Op，合计 3.5ms：</p>
+  <table>
+    <thead><tr><th scope="col">#</th><th scope="col">Op 名</th><th scope="col">class</th><th scope="col">成本</th><th scope="col">累计</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>creative_id</td><td><code>__PbValueInt64Op</code></td><td>0.178ms</td><td>0.178ms</td></tr>
+      <tr><td>2</td><td>creative_bulbs_container</td><td><code>S_Dict_IntMaterialProfile…Get</code></td><td>0.117ms</td><td>0.295ms</td></tr>
+      <tr><td>3</td><td>cid1_v3</td><td><code>U_LongTerm_GetI</code></td><td>0.120ms</td><td>0.415ms</td></tr>
+      <tr><td>4</td><td>long_beheavior_tag1sim</td><td><code>U_GetUserLongBehaviorTag1Sim</code></td><td>0.032ms</td><td>0.447ms</td></tr>
+      <tr><td>5</td><td>pos_infos_tag1sim</td><td><code>U_UserLongBehaviorView_GetIntFea</code></td><td>0.891ms</td><td>1.338ms</td></tr>
+      <tr><td>6</td><td>nat_show_tag1sim_idx</td><td><code>U_GetNatureIdxUserLongBehavior</code></td><td>0.808ms</td><td>2.146ms</td></tr>
+      <tr><td>7</td><td>nat_click_tag1sim_idx</td><td><code>U_GetClickIdxUserLongBehavior</code></td><td>0.506ms</td><td>2.652ms</td></tr>
+      <tr><td>8</td><td>nat_click_avid_tag1sim</td><td><code>OPT_S_Select_Trunc_ToRStr…</code></td><td>0.844ms</td><td>3.496ms</td></tr>
+    </tbody>
+  </table>
+  <p>关键路径远小于串行成本（3.5ms vs 103.4ms），说明图里的并行度很充足；再加 worker 不会让这条链变短，但它也不是当前延迟的来源。</p>
+
+  <h3>例子 3：Path 分组与装箱</h3>
+  <p>按 anchor 规则把相邻 Op 合并成 Path，dnw 得到 1011 条 Path：</p>
+  <table>
+    <thead><tr><th scope="col">Path</th><th scope="col">Op 数</th><th scope="col">构成</th><th scope="col">成本</th><th scope="col">占 8 worker makespan</th></tr></thead>
+    <tbody>
+      <tr><td>最重 Path</td><td>28</td><td>22 creative + 6 user</td><td>4.0ms</td><td>31%</td></tr>
+      <tr><td>第二大 Path</td><td>135</td><td>81 creative + 53 user + 1 unit</td><td>3.4ms</td><td>26%</td></tr>
+      <tr><td>全部 1011 条</td><td>2056</td><td>—</td><td>103.4ms</td><td>贪心装箱 8 worker → 12.9ms</td></tr>
+    </tbody>
+  </table>
+  <p>Path 粒度足够细、装箱均衡，最大单条 Path 只占理想 makespan 的 31%，不存在“一条长 Path 拖住整个模型”的情况。结构上没有可供拆分的大块。</p>
+</section>
+
+<section>
+  <h2>5. 实测与模型的分叉</h2>
+  <p>同一个 pod 上，dnw 随 deadline 变化的实测 p99 与 worker 上限：</p>
+  <table>
+    <thead><tr><th scope="col">deadline</th><th scope="col">worker 上限</th><th scope="col">p97</th><th scope="col">p99</th><th scope="col">p99 × worker</th><th scope="col">模型理想</th></tr></thead>
+    <tbody>
+      <tr><td>30ms</td><td>4</td><td>79.7</td><td>79.7</td><td>319ms</td><td>25.9ms</td></tr>
+      <tr><td>20ms</td><td>6</td><td>51.8</td><td>61.0</td><td>366ms</td><td>17.2ms</td></tr>
+      <tr><td>15ms</td><td>8</td><td>33.2</td><td>43.3</td><td>346ms</td><td>12.9ms</td></tr>
+      <tr><td>10ms</td><td>8</td><td>37.7</td><td>45.3</td><td>362ms</td><td>12.9ms</td></tr>
+      <tr><td>10ms + cap 12</td><td>12</td><td>35.2</td><td>48.1</td><td>577ms</td><td>8.6ms</td></tr>
+    </tbody>
+  </table>
+
+  <figure class="report-chart" data-chart-spec="{&quot;id&quot;:&quot;dnw-latency-workers&quot;,&quot;series&quot;:[{&quot;name&quot;:&quot;实测 p99&quot;,&quot;values&quot;:[79.7,61.0,43.3,48.1]},{&quot;name&quot;:&quot;理想 makespan（103.4ms ÷ w）&quot;,&quot;values&quot;:[25.9,17.2,12.9,8.6]}],&quot;source&quot;:&quot;单 pod，deadline 30/20/15/10ms 与 cap=12 实验；理想模型 = 串行成本 103.4ms ÷ worker 数&quot;,&quot;title&quot;:&quot;dnw p99 与 worker 上限：实测 vs 理想模型&quot;,&quot;type&quot;:&quot;line&quot;,&quot;unit&quot;:&quot;ms&quot;,&quot;x&quot;:[4,6,8,12],&quot;x_label&quot;:&quot;worker 上限（实测点）&quot;}" id="dnw-latency-workers"><h3>dnw p99 与 worker 上限：实测 vs 理想模型 <span class="muted">(ms)</span></h3><ul class="chart-legend" aria-label="Series legend"><li><span class="chart-key chart-series-1">●</span> A · 实测 p99</li><li><span class="chart-key chart-series-2">■</span> B · 理想 makespan（103.4ms ÷ w）</li></ul><svg class="data-chart" data-chart-type="line" id="dnw-latency-workers-plot" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 181" role="img" aria-labelledby="dnw-latency-workers-title dnw-latency-workers-desc"><title id="dnw-latency-workers-title">dnw p99 与 worker 上限：实测 vs 理想模型</title><desc id="dnw-latency-workers-desc">横轴：worker 上限（实测点）；真实数值间距，— 表示缺失。缺失点不连线。 精确数值见图后数据表。</desc><line x1="70" y1="154" x2="270" y2="154" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><line x1="70" y1="154" x2="70" y2="158" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><text x="70" y="173" text-anchor="start" font-size="12" fill="currentColor">4</text><line x1="170" y1="154" x2="170" y2="158" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><text x="170" y="173" text-anchor="middle" font-size="12" fill="currentColor">8</text><line x1="270" y1="154" x2="270" y2="158" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><text x="270" y="173" text-anchor="end" font-size="12" fill="currentColor">12</text><line x1="70" y1="154" x2="270" y2="154" stroke="var(--chart-grid)" stroke-width="1" stroke-dasharray="none"/><text x="64" y="158" text-anchor="end" font-size="12" fill="currentColor">8.6</text><line x1="70" y1="84" x2="270" y2="84" stroke="var(--chart-grid)" stroke-width="1" stroke-dasharray="none"/><text x="64" y="88" text-anchor="end" font-size="12" fill="currentColor">44.15</text><line x1="70" y1="14" x2="270" y2="14" stroke="var(--chart-grid)" stroke-width="1" stroke-dasharray="none"/><text x="64" y="18" text-anchor="end" font-size="12" fill="currentColor">79.7</text><path d="M70 14 L120 50.82138 L170 85.6737 L270 76.22222" fill="none" stroke="var(--chart-1)" stroke-width="1.8" stroke-dasharray="none"/><circle cx="70" cy="14" r="2.7" fill="var(--chart-1)" data-series="A" data-index="0" data-x="4" data-value="79.7"/><circle cx="120" cy="50.82138" r="2.7" fill="var(--chart-1)" data-series="A" data-index="1" data-x="6" data-value="61.0"/><circle cx="170" cy="85.6737" r="2.7" fill="var(--chart-1)" data-series="A" data-index="2" data-x="8" data-value="43.3"/><circle cx="270" cy="76.22222" r="2.7" fill="var(--chart-1)" data-series="A" data-index="3" data-x="12" data-value="48.1"/><path d="M70 119.9353 L120 137.0661 L170 145.53305 L270 154" fill="none" stroke="var(--chart-2)" stroke-width="1.8" stroke-dasharray="6 3"/><rect x="67.5" y="117.4353" width="5" height="5" fill="var(--chart-2)" data-series="B" data-index="0" data-x="4" data-value="25.9"/><rect x="117.5" y="134.5661" width="5" height="5" fill="var(--chart-2)" data-series="B" data-index="1" data-x="6" data-value="17.2"/><rect x="167.5" y="143.03305" width="5" height="5" fill="var(--chart-2)" data-series="B" data-index="2" data-x="8" data-value="12.9"/><rect x="267.5" y="151.5" width="5" height="5" fill="var(--chart-2)" data-series="B" data-index="3" data-x="12" data-value="8.6"/></svg><figcaption>横轴：worker 上限（实测点）；真实数值间距，— 表示缺失。缺失点不连线。<br/>来源：单 pod，deadline 30/20/15/10ms 与 cap=12 实验；理想模型 = 串行成本 103.4ms ÷ worker 数</figcaption><details><summary>查看精确数据</summary><div class="table-wrap scroll" tabindex="0" role="region" aria-label="Exact chart data, scroll horizontally if needed" style="--table-min-width:300px"><table class="report-table"><caption>精确数据 / Exact values</caption><thead><tr><th scope="col">worker 上限（实测点）</th><th scope="col" class="num">实测 p99</th><th scope="col" class="num">理想 makespan（103.4ms ÷ w）</th></tr></thead><tbody><tr><th scope="row">4</th><td class="num">79.7</td><td class="num">25.9</td></tr><tr><th scope="row">6</th><td class="num">61.0</td><td class="num">17.2</td></tr><tr><th scope="row">8</th><td class="num">43.3</td><td class="num">12.9</td></tr><tr><th scope="row">12</th><td class="num">48.1</td><td class="num">8.6</td></tr></tbody></table></div></details></figure>
+  <p>横轴是 worker 上限。实测 p99 在 w≤8 时近似按 1/w 下降，但整体比理想模型高 3.4 倍；w=12 时不再下降。</p>
+</section>
+
+<section>
+  <h2>6. 成本构成与热点</h2>
+  <p>没有任何单个 Op 是热点：最大的单 Op 是 <code>click_sim_first_industry_last_50_primary</code>，在 H=752 下也只有 0.93ms。成本分散在 790 个 item Op 上，按 class 聚合后才有清晰的量级：</p>
+
+  <figure class="report-chart" data-chart-spec="{&quot;categories&quot;:[&quot;Select_Trunc&quot;,&quot;S_Combine&quot;,&quot;GetItemIntFieldList&quot;,&quot;LongBehaviorView_GetInt&quot;,&quot;GetItemStringFieldList&quot;,&quot;S_If&quot;],&quot;id&quot;:&quot;dnw-top-classes&quot;,&quot;series&quot;:[{&quot;name&quot;:&quot;成本 ms&quot;,&quot;values&quot;:[14.34,8.62,8.21,8.02,5.6,3.81]}],&quot;source&quot;:&quot;统计 generation 按 op_type_name 聚合，item/user 两侧合计&quot;,&quot;title&quot;:&quot;成本最高的 Op 类（H=752）&quot;,&quot;type&quot;:&quot;bar&quot;,&quot;unit&quot;:&quot;ms&quot;}" id="dnw-top-classes"><h3>成本最高的 Op 类（H=752） <span class="muted">(ms)</span></h3><ul class="chart-legend" aria-label="Series legend"><li><span class="chart-key chart-series-1">A</span> A · 成本 ms</li></ul><svg class="data-chart" data-chart-type="bar" id="dnw-top-classes-plot" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 288" role="img" aria-labelledby="dnw-top-classes-title dnw-top-classes-desc"><title id="dnw-top-classes-title">成本最高的 Op 类（H=752）</title><desc id="dnw-top-classes-desc">共享零基线；系列字母对应图例。— 表示缺失，零值为细线。 精确数值见图后数据表。</desc><line x1="30" y1="24" x2="30" y2="263" stroke="var(--chart-grid)" stroke-width="1" stroke-dasharray="none"/><text x="4" y="16" text-anchor="start" font-size="12" fill="currentColor">#1 Select_Trunc</text><text x="5" y="35" text-anchor="start" font-size="12" fill="currentColor">A</text><rect x="30" y="24" width="240" height="12" fill="var(--chart-1)" data-series="A" data-index="0" data-value="14.34"/><text x="4" y="59" text-anchor="start" font-size="12" fill="currentColor">#2 S_Combine</text><text x="5" y="78" text-anchor="start" font-size="12" fill="currentColor">A</text><rect x="30" y="67" width="144.26778" height="12" fill="var(--chart-1)" data-series="A" data-index="1" data-value="8.62"/><text x="4" y="102" text-anchor="start" font-size="12" fill="currentColor">#3 GetItemIntFieldList</text><text x="5" y="121" text-anchor="start" font-size="12" fill="currentColor">A</text><rect x="30" y="110" width="137.40586" height="12" fill="var(--chart-1)" data-series="A" data-index="2" data-value="8.21"/><text x="4" y="145" text-anchor="start" font-size="12" fill="currentColor">#4 LongBehaviorView_GetInt</text><text x="5" y="164" text-anchor="start" font-size="12" fill="currentColor">A</text><rect x="30" y="153" width="134.22594" height="12" fill="var(--chart-1)" data-series="A" data-index="3" data-value="8.02"/><text x="4" y="188" text-anchor="start" font-size="12" fill="currentColor">#5 GetItemStringFieldList</text><text x="5" y="207" text-anchor="start" font-size="12" fill="currentColor">A</text><rect x="30" y="196" width="93.72385" height="12" fill="var(--chart-1)" data-series="A" data-index="4" data-value="5.6"/><text x="4" y="231" text-anchor="start" font-size="12" fill="currentColor">#6 S_If</text><text x="5" y="250" text-anchor="start" font-size="12" fill="currentColor">A</text><rect x="30" y="239" width="63.76569" height="12" fill="var(--chart-1)" data-series="A" data-index="5" data-value="3.81"/><line x1="30" y1="263" x2="270" y2="263" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><line x1="30" y1="263" x2="30" y2="267" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><text x="30" y="282" text-anchor="start" font-size="12" fill="currentColor">0</text><line x1="150" y1="263" x2="150" y2="267" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><text x="150" y="282" text-anchor="middle" font-size="12" fill="currentColor">7.17</text><line x1="270" y1="263" x2="270" y2="267" stroke="var(--muted)" stroke-width="1" stroke-dasharray="none"/><text x="270" y="282" text-anchor="end" font-size="12" fill="currentColor">14.34</text></svg><figcaption>共享零基线；系列字母对应图例。— 表示缺失，零值为细线。<br/>来源：统计 generation 按 op_type_name 聚合，item/user 两侧合计</figcaption><details><summary>查看精确数据</summary><div class="table-wrap scroll" tabindex="0" role="region" aria-label="Exact chart data, scroll horizontally if needed" style="--table-min-width:288px"><table class="report-table"><caption>精确数据 / Exact values</caption><thead><tr><th scope="col">分类</th><th scope="col" class="num">成本 ms</th></tr></thead><tbody><tr><th scope="row">#1 Select_Trunc</th><td class="num">14.34</td></tr><tr><th scope="row">#2 S_Combine</th><td class="num">8.62</td></tr><tr><th scope="row">#3 GetItemIntFieldList</th><td class="num">8.21</td></tr><tr><th scope="row">#4 LongBehaviorView_GetInt</th><td class="num">8.02</td></tr><tr><th scope="row">#5 GetItemStringFieldList</th><td class="num">5.6</td></tr><tr><th scope="row">#6 S_If</th><td class="num">3.81</td></tr></tbody></table></div></details></figure></p>
+  <table>
+    <thead><tr><th scope="col">Op 类</th><th scope="col">Op 数</th><th scope="col">H=752 成本</th></tr></thead>
+    <tbody>
+      <tr><td><code>OPT_S_Select_Trunc_ToRStr_GetListOrDefault</code></td><td>17</td><td>14.34ms</td></tr>
+      <tr><td><code>S_Combine</code></td><td>94</td><td>8.62ms</td></tr>
+      <tr><td><code>S_GetItemIntFieldList</code></td><td>24</td><td>8.21ms</td></tr>
+      <tr><td><code>U_UserLongBehaviorView_GetIntFea</code></td><td>9</td><td>8.02ms</td></tr>
+      <tr><td><code>S_GetItemStringFieldList</code></td><td>6</td><td>5.60ms</td></tr>
+      <tr><td><code>S_If</code></td><td>92</td><td>3.81ms</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>7. 候选解释（按证据强度）</h2>
+  <table>
+    <thead><tr><th scope="col">#</th><th scope="col">假设</th><th scope="col">证据状态</th></tr></thead>
+    <tbody>
+      <tr><td>H1</td><td>生产逐 Op 实际耗时高于统计投影（采样轮与并发执行的缓存/带宽差异）</td><td>支持：两个模型同一 3.4 倍系数；串行路径也有 1.6 倍；未直接测生产逐 Op</td></tr>
+      <tr><td>H2</td><td>1011 条 Path 的调度与 join 开销累积</td><td>部分反对：bthread 池 68 worker、使用 23，未饱和</td></tr>
+      <tr><td>H3</td><td>481–1024 桶按代表 H=752 低估大 H 请求</td><td>成立但量级不够：H=1024 时理想 17.5ms</td></tr>
+      <tr><td>H4</td><td>同请求 8 个模型 × 最多 8 worker 的并发争用</td><td>支持弱：CPU 25 核 / quota 62 核，池未饱和</td></tr>
+      <tr><td>H5</td><td>DAG 依赖或串行前缀限制并行</td><td>反对：关键路径 3.5ms，Path 均衡，makespan 12.9ms</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>8. 方案</h2>
+  <table>
+    <thead><tr><th scope="col">阶段</th><th scope="col">内容</th><th scope="col">验收</th><th scope="col">风险</th><th scope="col">工作量</th></tr></thead>
+    <tbody>
+      <tr><td>P0 观测</td><td>按 H 桶的延迟直方图 + 1% PV 逐 Op 生产采样</td><td>能指出 p99 落在哪个 H 桶；能按 Op 给出实测与投影的偏差</td><td>采样开销，需限流</td><td>1 周</td></tr>
+      <tr><td>P1 校准</td><td>用实测拟合每个模型的有效工作量，校准 optimizer 投影</td><td>投影与实测对齐；deadline 真正约束 p99</td><td>系数随流量漂移，需要随 generation 刷新</td><td>2–3 天</td></tr>
+      <tr><td>P2 桶细化</td><td>481–1024 拆成 481–768 / 769–1024</td><td>大 H 请求的 worker 与成本匹配</td><td>收益有限，仅作为配套</td><td>1 天</td></tr>
+      <tr><td>P3 结构减负</td><td>合并重复取数、拍平恒等分支，目标 item Op 减 10–20%</td><td>串行成本下降，8 worker makespan 下降</td><td>需要模型/特征 owner 配合</td><td>2–4 周</td></tr>
+      <tr><td>P4 兜底</td><td>若仍超 40ms，对该模型关闭 OP_FIRST latency 或限制 worker</td><td>p99 稳定在可接受区间（45–60ms）</td><td>放弃该模型收益</td><td>1 天</td></tr>
+    </tbody>
+  </table>
+
+  <h3>P0 的具体打点</h3>
+  <ol>
+    <li><code>cal_fea</code> / <code>async_cal_fea</code> 延迟直方图增加 H 桶维度，桶沿用 optimizer 的 1–100、101–164、…、481–1024。</li>
+    <li>对重模型开启 1% PV 的逐 Op 耗时采样（复用 replay 的 timing sink，生产只落聚合），持续 1 天。</li>
+    <li>对比实测 Op 成本与 statistics generation 投影，按 Op 给出偏差分布。</li>
+  </ol>
+
+  <h3>P1 的校准口径</h3>
+  <p>用 <code>p99 × workers</code> 的稳定性拟合有效工作量 C：w ≤ 8 时 C 稳定在 320–370ms，w=12 时跳到 577ms。校准只对偏差显著的模型启用，并跟随统计 generation 刷新；不改 cap。</p>
+</section>
+
+<section>
+  <h2>9. 验证计划</h2>
+  <ul>
+    <li>每项改动都在单 pod 上用同一流量窗口做前后对照：per-model p97/p99、worker 分布、pod 加权 p97/p99、120s CPU 采样。</li>
+    <li>通过标准：dnw p99 &lt; 40ms，且 pod 加权 p99 与 CPU 不回归（CPU 环比 ≤ 5%）。</li>
+    <li>P0 用 1 天数据；P1–P3 各用 10 分钟稳定窗口 + 配对模型统计。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>10. 边界与未决</h2>
+  <ul>
+    <li>所有数字来自单 pod（fine，deadline 10ms，cap 8）；全量推全前需要多 pod 复核。</li>
+    <li>成本统计为 2026-12-03 的 generation，投影复算与运行期一致，但统计会随新 generation 漂移。</li>
+    <li>仍未确定：dnw 的 p99 究竟落在哪个 H 桶、生产逐 Op 实测与投影的偏差分布。这两项是 P0 要关闭的问题，也是判断 H1 是否成立的前提。</li>
+    <li>公开版本已去除 pod 标识、分支名与 generation 哈希。</li>
+  </ul>
+</section>
 
 </main>
 <!-- to-pages:back-link:start -->

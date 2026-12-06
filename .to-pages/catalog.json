@@ -3700,15 +3700,15 @@
       "description": "",
       "id": "reports/hermes-op-first-p99-40ms",
       "project": "DaVinci",
-      "title": "OP_FIRST 大模型 p99 压不进 40ms 的归因与优化方案",
+      "title": "OP_FIRST 大模型 p99 压不进 40ms：归因与优化方案",
       "versions": [
         {
-          "digest": "eba40b5b0ad1b4f37f191cc5efef24664f65fb89b2122df4bea224e67cbd0c21",
+          "digest": "5783c2c85a5f060d876dce78c9a67fa55efcfd010ca1add8f6bfb8917b713b54",
           "label": "v1",
           "path": "reports/hermes-op-first-p99-40ms",
           "published_at": "2026-12-06T07:33:10.597584Z",
-          "summary": "单 pod 上 dnw/expa 的 p99 归因：DAG 关键路径 3.5ms、Path 装箱 12.9ms@8worker，实测有效工作量约为投影 3.4 倍；给出 P0-P4 方案",
-          "updated_at": "2026-12-06T07:33:10.597584Z"
+          "summary": "补充具体 Op/Path 例子、DAG 结构图与三张数据图；修正 cap 12 的实验结论表述",
+          "updated_at": "2026-12-06T07:44:24.123379Z"
         }
       ]
     },
