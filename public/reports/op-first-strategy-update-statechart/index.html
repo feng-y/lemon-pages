@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OP_FIRST 策略热更新状态机</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<header>
+  <h1>OP_FIRST 策略热更新状态机</h1>
+  <p class="subtitle">服务启动 · 模型加载 · 策略数据更新 · 新模型加入</p>
+  <p class="muted">技术方案 · 2026-12-05 · 实现基线 本次工作分支</p>
+</header>
+
+<div class="summary">
+  <p><strong>结论：</strong>新模型加入没有独立的“补更新”路径。模型在发布时注册一次，之后与存量模型走同一个 <code>RefreshStrategyIfStale</code> 对账入口；差别只在初始 snapshot 是空，还是已经带着当前 generation。</p>
+  <p>一次刷新只做三件事：比较输入键 <code>(statistics generation, worker deadline)</code>；键变化时 <code>Optimize</code> + <code>Compile</code>；编译成功后原子替换 pool 共享 slot。失败保留旧 snapshot。</p>
+</div>
+
+<nav class="report-toc" aria-label="章节目录"><ul>
+  <li><a href="#background">1. 背景与目标</a></li>
+  <li><a href="#structure">2. 总体结构</a></li>
+  <li><a href="#state-machine">3. 统一状态机</a></li>
+  <li><a href="#sequences">4. 关键时序</a></li>
+  <li><a href="#invariants">5. 失败语义与不变量</a></li>
+  <li><a href="#evidence">6. 验证证据</a></li>
+  <li><a href="#local">7. 本机生效步骤</a></li>
+  <li><a href="#risks">8. 风险与待办</a></li>
+</ul></nav>
+
+<section id="background">
+  <h2>1. 背景与目标</h2>
+  <p>op-first 计划过去只在模型加载时构建一次。运行中 statistics generation 更新后，已加载模型继续使用旧计划，必须 reload 才能生效；启动时统计尚未就绪的模型更拿不到 optimizer，之后也不会补计划。</p>
+  <table class="report-table"><caption>目标与非目标</caption>
+    <thead><tr><th scope="col">类别</th><th scope="col">内容</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">目标</th><td>模型不 reload 时，op-first 计划跟随 statistics generation 和 worker deadline 更新。</td></tr>
+      <tr><th scope="row">目标</th><td>冷启动模型在首轮统计到达后自动补计划；新加入模型与存量模型使用同一套更新策略。</td></tr>
+      <tr><th scope="row">非目标</th><td>不改模型图、slot 选择、runner 池大小；不改 statistics 采集与 effective 合并。</td></tr>
+      <tr><th scope="row">非目标</th><td>不支持运行期修改显式 <code>op_first_plan_set</code>；不覆盖 <code>HermesCurator</code> 的 pro runner 和序列 runner。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="structure">
+  <h2>2. 总体结构</h2>
+  <p>四个对象承担全部更新职责：稳定的 optimizer 句柄提供当前 generation；model 注册表保存已加载模型；manager 保存建池时冻结的输入并执行对账；pool 共享 slot 发布 immutable snapshot。</p>
+  <figure>
+    <svg class="engineering" viewBox="0 0 360 560" style="max-width:380px;margin:auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig-life-title fig-life-desc">
+      <title id="fig-life-title">从服务启动到请求执行的生命周期</title>
+      <desc id="fig-life-desc">服务启动、模型加载与注册、策略数据、统一对账、请求执行依次连接；注册只发生一次，新模型与存量模型共用对账入口。</desc>
+      <defs><marker id="arr-life" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--muted)"/></marker></defs>
+      <g>
+        <rect x="40" y="10" width="280" height="56" rx="8" fill="var(--muted)" fill-opacity=".07" stroke="var(--muted)" stroke-width="1.3"/>
+        <text x="180" y="34" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">服务启动</text>
+        <text x="180" y="52" text-anchor="middle" font-size="13.5" fill="currentColor">ServiceInfo.start()</text>
+      </g>
+      <g>
+        <rect x="40" y="100" width="280" height="56" rx="8" fill="var(--muted)" fill-opacity=".07" stroke="var(--muted)" stroke-width="1.3"/>
+        <text x="180" y="124" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">模型加载</text>
+        <text x="180" y="142" text-anchor="middle" font-size="13.5" fill="currentColor">RegisterModel</text>
+      </g>
+      <g>
+        <rect x="40" y="190" width="280" height="56" rx="8" fill="var(--muted)" fill-opacity=".07" stroke="var(--muted)" stroke-width="1.3"/>
+        <text x="180" y="214" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">策略数据</text>
+        <text x="180" y="232" text-anchor="middle" font-size="13.5" fill="currentColor">optimizer.current = G</text>
+      </g>
+      <g>
+        <rect x="40" y="280" width="280" height="56" rx="8" fill="var(--accent)" fill-opacity=".10" stroke="var(--accent)" stroke-width="1.6"/>
+        <text x="180" y="304" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">统一对账</text>
+        <text x="180" y="322" text-anchor="middle" font-size="13.5" fill="currentColor">RefreshStrategyIfStale</text>
+      </g>
+      <g>
+        <rect x="40" y="370" width="280" height="56" rx="8" fill="var(--muted)" fill-opacity=".07" stroke="var(--muted)" stroke-width="1.3"/>
+        <text x="180" y="394" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">请求执行</text>
+        <text x="180" y="412" text-anchor="middle" font-size="13.5" fill="currentColor">PinStrategy 每 lease</text>
+      </g>
+      <path d="M180 66 V100" fill="none" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arr-life)"/>
+      <path d="M180 156 V190" fill="none" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arr-life)"/>
+      <path d="M180 246 V280" fill="none" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arr-life)"/>
+      <path d="M180 336 V370" fill="none" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arr-life)"/>
+      <text x="192" y="88" text-anchor="start" font-size="13" fill="currentColor">启动对账线程</text>
+      <text x="192" y="178" text-anchor="start" font-size="13" fill="currentColor">注册 + 初始 snapshot</text>
+      <text x="192" y="268" text-anchor="start" font-size="13" fill="currentColor">(G,d) 变化</text>
+      <text x="192" y="358" text-anchor="start" font-size="13" fill="currentColor">Store 后下一 lease</text>
+      <text x="180" y="462" text-anchor="middle" font-size="13" fill="currentColor">注册只发生一次；新模型与存量模型</text>
+      <text x="180" y="486" text-anchor="middle" font-size="13" fill="currentColor">共用同一个对账入口</text>
+      <text x="180" y="520" text-anchor="middle" font-size="13" fill="currentColor">失败不写 slot；旧计划保持到下一次成功</text>
+    </svg>
+    <figcaption>图 1：生命周期总览。四个阶段首尾相接，统一对账是唯一的重建入口。</figcaption>
+  </figure>
+  <div class="table-wrap scroll" style="--table-min-width:600px" tabindex="0" role="region" aria-label="更新职责，可横向滚动"><table class="report-table"><caption>更新职责</caption>
+    <thead><tr><th scope="col">对象</th><th scope="col">职责</th><th scope="col">不持有</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>HermesStatisticsRuntime</code></th><td>启动时加载 bootstrap / 持久 effective；运行期合并成本 round；提供稳定 <code>Optimizer()</code> 句柄。</td><td>不持有计划消费者。</td></tr>
+      <tr><th scope="row"><code>OpFirstStrategyUpdate</code></th><td>注册已加载 manager；按 interval 对账；汇总日志和指标。</td><td>不读 statistics、不编译计划。</td></tr>
+      <tr><th scope="row"><code>HermesRunnerManager</code></th><td>冻结 <code>parsed_</code>、成本签名和 deadline；执行 <code>RefreshStrategyIfStale</code>。</td><td>不借用请求池 runner。</td></tr>
+      <tr><th scope="row"><code>OpFirstStrategySlot</code></th><td>pool 内共享的 atomic snapshot；一次 store 对所有 runner 可见。</td><td>不感知请求和租约。</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="state-machine">
+  <h2>3. 统一状态机</h2>
+  <p>状态机分四层：服务生命周期、模型注册、策略数据、对账刷新。前两层决定“谁参与”，后两层决定“用什么数据、什么时候生效”。</p>
+
+  <h3>3.1 服务启动</h3>
+  <div class="table-wrap scroll" style="--table-min-width:600px" tabindex="0" role="region" aria-label="服务层状态，可横向滚动"><table class="report-table"><caption>服务层状态</caption>
+    <thead><tr><th scope="col">状态</th><th scope="col">进入</th><th scope="col">动作</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Stopped</th><td>进程未启动或已停止</td><td>无对账线程；注册表存在但不会被扫描。</td></tr>
+      <tr><th scope="row">Running</th><td><code>ServiceInfo.start()</code></td><td><code>OpFirstStrategyUpdate::Start()</code> 启动常驻 bthread；每轮重读 flag。</td></tr>
+      <tr><th scope="row">Stopping</th><td><code>ServiceInfo.stop()</code></td><td><code>Stop()</code> 置停止位并 join；停止后不再访问 manager。</td></tr>
+    </tbody>
+  </table></div>
+  <p>启动顺序不要求固定：模块可以先启动线程、再等模型加载；也可以先加载模型、注册表里先有 entry。两种顺序下，第一轮对账都会处理全部已注册模型。</p>
+
+  <h3>3.2 模型加载与注册</h3>
+  <div class="table-wrap scroll" style="--table-min-width:620px" tabindex="0" role="region" aria-label="模型层状态，可横向滚动"><table class="report-table"><caption>模型层状态</caption>
+    <thead><tr><th scope="col">状态</th><th scope="col">进入条件</th><th scope="col">结果</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Absent</th><td>模型未加载</td><td>对账线程不可见。</td></tr>
+      <tr><th scope="row">Building</th><td><code>ModelCurator</code> 解析配置，建 runner pool</td><td>用当时的 <code>current()</code> 编译初始 snapshot；冷启动时为空 snapshot，但 slot 非空、<code>is_init_=true</code>。</td></tr>
+      <tr><th scope="row">Registered</th><td>generation 发布成功，调用 <code>EnableOpFirstStrategyUpdate</code></td><td>按 <code>base</code> / <code>slot_replace</code> 登记 manager；replay 和未就绪的 provider 跳过。</td></tr>
+      <tr><th scope="row">Expired</th><td>manager 析构（reload 或模型下线）</td><td><code>weak_ptr</code> 过期；下一轮清理 entry，四个指标写 0。</td></tr>
+      <tr><th scope="row">Registered (new)</th><td>reload 建出新 manager</td><td>新 entry 加入；与旧 entry 按 manager 指针去重，不按 model 名建 map。</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout warn"><strong>注册是一次性动作。</strong>模型发布时 <code>is_hermes_ready()</code> 不成立（建池失败）或处于 replay，就不会注册，之后也没有补注册。正常加载路径在发布前已完成建池，不触发这个分支。</div>
+
+  <h3>3.3 策略数据</h3>
+  <div class="table-wrap scroll" style="--table-min-width:620px" tabindex="0" role="region" aria-label="数据层状态，可横向滚动"><table class="report-table"><caption>数据层状态</caption>
+    <thead><tr><th scope="col">状态</th><th scope="col">进入</th><th scope="col">对 current() 的影响</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Bootstrap</th><td><code>Initialize()</code> 读取 <code>--hermes_statistics_bootstrap_path</code></td><td>文件可加载且 <code>optimizer_loadable</code> 时装入。</td></tr>
+      <tr><th scope="row">Restored effective</th><td><code>Initialize()</code> 读取 <code>--hermes_statistics_current_path</code></td><td>仅当配置了 bootstrap 且 effective 的 sources 被 bootstrap 包含时恢复；新 bootstrap 覆盖旧 Pod 本地状态。</td></tr>
+      <tr><th scope="row">Round ingested</th><td>成本 round 关闭，<code>IngestClosedRound</code></td><td>合并 facts、finalize、写 effective、<code>optimizer.Load</code>；generation 前进。</td></tr>
+      <tr><th scope="row">No statistics</th><td>未配置 bootstrap、加载失败，或 user-only round 使 <code>Load(nullptr)</code></td><td><code>current()==nullptr</code>；manager 保留旧 snapshot，每轮重查。</td></tr>
+    </tbody>
+  </table></div>
+  <p>启动时读取的文件只在 <code>Initialize()</code> 生效一次。替换 bootstrap 文件而不重启，运行中的进程读不到；运行期变化应来自成本 round 的 effective generation。</p>
+
+  <h3>3.4 对账刷新：唯一的重建入口</h3>
+  <figure>
+    <svg class="engineering" viewBox="0 0 360 510" style="max-width:380px;margin:auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig-refresh-title fig-refresh-desc">
+      <title id="fig-refresh-title">对账刷新的主更新路径</title>
+      <desc id="fig-refresh-desc">对账入口在输入键变化时进入 Stale，执行优化与编译，成功后原子写入新 snapshot，下一次请求租约读到新计划。</desc>
+      <defs><marker id="arr-ref" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--muted)"/></marker></defs>
+      <g><rect x="40" y="10" width="280" height="60" rx="8" fill="var(--accent)" fill-opacity=".12" stroke="var(--accent)" stroke-width="1.6"/>
+        <text x="180" y="36" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">对账入口</text>
+        <text x="180" y="56" text-anchor="middle" font-size="13.5" fill="currentColor">每个已注册 manager，每轮一次</text></g>
+      <g><rect x="40" y="100" width="280" height="60" rx="8" fill="var(--accent)" fill-opacity=".08" stroke="var(--accent)" stroke-width="1.3"/>
+        <text x="180" y="126" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">Stale</text>
+        <text x="180" y="146" text-anchor="middle" font-size="13.5" fill="currentColor">输入键与 snapshot 不同</text></g>
+      <g><rect x="40" y="190" width="280" height="60" rx="8" fill="var(--accent)" fill-opacity=".08" stroke="var(--accent)" stroke-width="1.3"/>
+        <text x="180" y="216" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">Optimize + Compile</text>
+        <text x="180" y="236" text-anchor="middle" font-size="13.5" fill="currentColor">parsed_paths, deadline</text></g>
+      <g><rect x="40" y="280" width="280" height="60" rx="8" fill="var(--ok)" fill-opacity=".10" stroke="var(--ok)" stroke-width="1.6"/>
+        <text x="180" y="306" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">Applied</text>
+        <text x="180" y="326" text-anchor="middle" font-size="13.5" fill="currentColor">atomic Store 新 snapshot</text></g>
+      <g><rect x="40" y="370" width="280" height="60" rx="8" fill="var(--ok)" fill-opacity=".08" stroke="var(--ok)" stroke-width="1.3"/>
+        <text x="180" y="396" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">下一 lease</text>
+        <text x="180" y="416" text-anchor="middle" font-size="13.5" fill="currentColor">PinStrategy 读新 slot</text></g>
+      <path d="M180 70 V100" fill="none" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arr-ref)"/>
+      <path d="M180 160 V190" fill="none" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arr-ref)"/>
+      <path d="M180 250 V280" fill="none" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arr-ref)"/>
+      <path d="M180 340 V370" fill="none" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arr-ref)"/>
+      <text x="192" y="90" text-anchor="start" font-size="13" fill="currentColor">key 不同</text>
+      <text x="192" y="180" text-anchor="start" font-size="13" fill="currentColor">键变化</text>
+      <text x="192" y="270" text-anchor="start" font-size="13" fill="currentColor">成功</text>
+      <text x="192" y="360" text-anchor="start" font-size="13" fill="currentColor">Store 完成</text>
+      <text x="180" y="462" text-anchor="middle" font-size="13" fill="currentColor">key 相同、current 空、Skipped</text>
+      <text x="180" y="486" text-anchor="middle" font-size="13" fill="currentColor">不走这条路径，见图 3</text>
+    </svg>
+    <figcaption>图 2：主更新路径。只有输入键变化才重新优化；成功后一次 atomic store。</figcaption>
+  </figure>
+  <figure>
+    <svg class="engineering" viewBox="0 0 360 500" style="max-width:380px;margin:auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig-fail-title fig-fail-desc">
+      <title id="fig-fail-title">刷新失败与重试状态</title>
+      <desc id="fig-fail-desc">优化或编译失败时保留旧 snapshot 并记录尝试键；同一键不重试，等 generation 或 deadline 变化后从下一轮对账入口重试。</desc>
+      <defs><marker id="arr-fail" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--muted)"/></marker></defs>
+      <g><rect x="40" y="10" width="280" height="60" rx="8" fill="var(--accent)" fill-opacity=".08" stroke="var(--accent)" stroke-width="1.3"/>
+        <text x="180" y="36" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">Optimize + Compile</text>
+        <text x="180" y="56" text-anchor="middle" font-size="13.5" fill="currentColor">从图 2 的 Stale 进入</text></g>
+      <g><rect x="40" y="100" width="280" height="60" rx="8" fill="var(--danger)" fill-opacity=".07" stroke="var(--danger)" stroke-width="1.3"/>
+        <text x="180" y="126" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">Failed</text>
+        <text x="180" y="146" text-anchor="middle" font-size="13.5" fill="currentColor">保留旧 snapshot</text></g>
+      <g><rect x="40" y="190" width="280" height="60" rx="8" fill="var(--danger)" fill-opacity=".07" stroke="var(--danger)" stroke-width="1.3"/>
+        <text x="180" y="216" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">Suppressed</text>
+        <text x="180" y="236" text-anchor="middle" font-size="13.5" fill="currentColor">记录 last_attempted_inputs_</text></g>
+      <g><rect x="40" y="280" width="280" height="60" rx="8" fill="var(--muted)" fill-opacity=".07" stroke="var(--muted)" stroke-width="1.3"/>
+        <text x="180" y="306" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">等 key 变化</text>
+        <text x="180" y="326" text-anchor="middle" font-size="13.5" fill="currentColor">generation 或 deadline 变化</text></g>
+      <g><rect x="40" y="370" width="280" height="60" rx="8" fill="var(--accent)" fill-opacity=".10" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="6 4"/>
+        <text x="180" y="396" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">下一轮对账入口</text>
+        <text x="180" y="416" text-anchor="middle" font-size="13.5" fill="currentColor">key 变化后才重试</text></g>
+      <path d="M180 70 V100" fill="none" stroke="var(--danger)" stroke-width="1.4" marker-end="url(#arr-fail)"/>
+      <path d="M180 160 V190" fill="none" stroke="var(--danger)" stroke-width="1.4" marker-end="url(#arr-fail)"/>
+      <path d="M180 250 V280" fill="none" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arr-fail)"/>
+      <path d="M180 340 V370" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arr-fail)"/>
+      <text x="192" y="90" text-anchor="start" font-size="13" fill="currentColor">失败</text>
+      <text x="192" y="180" text-anchor="start" font-size="13" fill="currentColor">同键</text>
+      <text x="192" y="270" text-anchor="start" font-size="13" fill="currentColor">不重试</text>
+      <text x="192" y="360" text-anchor="start" font-size="13" fill="currentColor">下一轮重试</text>
+      <text x="180" y="462" text-anchor="middle" font-size="13" fill="currentColor">Skipped / NoStatistics / Unchanged</text>
+      <text x="180" y="486" text-anchor="middle" font-size="13" fill="currentColor">直接返回，不写 slot</text>
+    </svg>
+    <figcaption>图 3：失败与重试。失败保留旧计划；同一输入键不重复尝试。</figcaption>
+  </figure>
+
+  <div class="table-wrap scroll" style="--table-min-width:720px" tabindex="0" role="region" aria-label="状态转移与守卫，可横向滚动"><table class="report-table"><caption>状态转移与守卫</caption>
+    <thead><tr><th scope="col">当前状态</th><th scope="col">守卫</th><th scope="col">动作</th><th scope="col">结果</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">入口</th><td><code>!is_init_</code>、无 slot、无 optimizer</td><td>直接返回</td><td><code>skipped</code></td></tr>
+      <tr><th scope="row">入口</th><td><code>op_first_plan_set</code> 或 snapshot <code>explicit_plan</code></td><td>直接返回</td><td><code>skipped</code>，永不刷新</td></tr>
+      <tr><th scope="row">入口</th><td>执行类型不是 <code>OP_FIRST_LATENCY</code></td><td>直接返回</td><td><code>skipped</code>；切回后下一轮补</td></tr>
+      <tr><th scope="row">入口</th><td><code>current()==nullptr</code></td><td>保留旧 snapshot</td><td><code>no_statistics</code>，每轮重查</td></tr>
+      <tr><th scope="row">Stale</th><td>snapshot <code>plan_inputs</code> 等于当前 <code>(G,d)</code></td><td>不调用 <code>Optimize</code></td><td><code>unchanged</code></td></tr>
+      <tr><th scope="row">Stale</th><td><code>last_attempted_inputs_</code> 等于 <code>(G,d)</code></td><td>不重试</td><td><code>unchanged</code>，<code>same_inputs_retry_suppressed</code></td></tr>
+      <tr><th scope="row">Stale</th><td>键不同</td><td><code>Optimize(parsed_paths_, d)</code></td><td>进入编译</td></tr>
+      <tr><th scope="row">编译</th><td>成功</td><td><code>Store</code> 新 snapshot</td><td><code>applied</code></td></tr>
+      <tr><th scope="row">编译</th><td><code>statistics_generation_missing</code></td><td>保留旧 snapshot</td><td><code>no_statistics</code></td></tr>
+      <tr><th scope="row">编译</th><td><code>no_valid_package_plan</code></td><td>保留旧 snapshot</td><td><code>failed</code>（transient），等新 generation</td></tr>
+      <tr><th scope="row">编译</th><td><code>invalid_worker_deadline</code> / <code>invalid_op_paths</code> / <code>empty_op_paths</code></td><td>保留旧 snapshot</td><td><code>failed</code>（permanent），等 key 变化</td></tr>
+      <tr><th scope="row">编译</th><td><code>Compile</code> 失败</td><td>保留旧 snapshot，告警一次</td><td><code>failed</code>（permanent），不重试</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>3.5 为什么新模型加入与后续更新同构</h3>
+  <p>两条路径只在“初始 snapshot 的初值”上不同，之后完全重合：</p>
+  <div class="table-wrap scroll" style="--table-min-width:620px" tabindex="0" role="region" aria-label="新模型加入 vs 存量模型更新，可横向滚动"><table class="report-table"><caption>新模型加入 vs 存量模型更新</caption>
+    <thead><tr><th scope="col">环节</th><th scope="col">新模型加入</th><th scope="col">存量模型遇到新 generation</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">进入注册表</th><td><code>ModelCurator</code> 发布时注册一次</td><td>已在注册表中</td></tr>
+      <tr><th scope="row">初始 snapshot</th><td>建池时用当时的 <code>current()</code> 编译；冷启动为空</td><td>保持上一次成功应用的 snapshot</td></tr>
+      <tr><th scope="row">第一次对账</th><td>snapshot 输入键等于当前键则 <code>unchanged</code>；不等或为空则 <code>applied</code></td><td>键不等则 <code>applied</code></td></tr>
+      <tr><th scope="row">后续每轮</th><td>同一个 <code>RefreshStrategyIfStale</code>、同一个 slot</td><td>同一个 <code>RefreshStrategyIfStale</code>、同一个 slot</td></tr>
+      <tr><th scope="row">失败</th><td>保留初始 snapshot，等 key 变化</td><td>保留旧 snapshot，等 key 变化</td></tr>
+    </tbody>
+  </table></div>
+  <p>因此新模型不需要“追赶”机制，也没有单独的更新队列。它加入时要么已经是最新（<code>unchanged</code>），要么在下一轮对账里和所有存量模型一起被同一次 generation 变化推动。</p>
+</section>
+
+<section id="sequences">
+  <h2>4. 关键时序</h2>
+  <div class="table-wrap scroll" style="--table-min-width:720px" tabindex="0" role="region" aria-label="四个场景的执行路径，可横向滚动"><table class="report-table"><caption>四个场景的执行路径</caption>
+    <thead><tr><th scope="col">场景</th><th scope="col">触发</th><th scope="col">路径</th><th scope="col">生效点</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">服务启动</th><td><code>ServiceInfo.start()</code></td><td><code>Initialize()</code> 加载 bootstrap / effective → <code>optimizer.Load</code> → 启动对账线程</td><td><code>current()</code> 就绪；线程开始按 interval 扫描</td></tr>
+      <tr><th scope="row">模型加载</th><td><code>ModelCurator</code> 发布 generation</td><td><code>BuildRunnerPool</code> 编译初始 snapshot → <code>EnableOpFirstStrategyUpdate</code> → <code>RegisterModel</code></td><td>模型自己的 pool slot 可用；下一次对账开始参与</td></tr>
+      <tr><th scope="row">策略数据更新</th><td>成本 round 关闭</td><td><code>IngestClosedRound</code> → 合并 / finalize → <code>optimizer.Load</code> → generation 前进</td><td>下一轮对账：所有 entry 的键变化 → 集中 <code>applied</code></td></tr>
+      <tr><th scope="row">新模型加入</th><td>新模型发布或 reload</td><td>与“模型加载”相同；注册后进入同一个对账入口</td><td>首轮 <code>unchanged</code> 或 <code>applied</code>；没有独立补更新</td></tr>
+      <tr><th scope="row">模型 reload</th><td>配置重新发布</td><td>旧 manager 过期 → 新 manager 建池并注册 → 旧 entry 被清理</td><td>新 pool 的 slot 从当前 generation 起步</td></tr>
+    </tbody>
+  </table></div>
+  <p>执行侧：每个 lease 只 <code>PinStrategy()</code> 一次，worker 数与执行计划读同一份 <code>active_strategy_</code>；worker 全部 join 后才 <code>release_runner</code>。因此在途请求不会被中途换计划。</p>
+</section>
+
+<section id="invariants">
+  <h2>5. 失败语义与不变量</h2>
+  <div class="table-wrap scroll" style="--table-min-width:560px" tabindex="0" role="region" aria-label="刷新失败时的行为，可横向滚动"><table class="report-table"><caption>刷新失败时的行为</caption>
+    <thead><tr><th scope="col">原因</th><th scope="col">判定</th><th scope="col">重试</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>statistics_generation_missing</code></th><td><code>no_statistics</code></td><td>每轮重查</td></tr>
+      <tr><th scope="row"><code>no_valid_package_plan</code></th><td>transient</td><td>同 key 不重试，等新 generation</td></tr>
+      <tr><th scope="row"><code>invalid_worker_deadline</code> / <code>invalid_op_paths</code> / <code>empty_op_paths</code></th><td>permanent</td><td>不重试，等 key 变化</td></tr>
+      <tr><th scope="row"><code>compile_failed</code></th><td>permanent</td><td>不重试，告警一次</td></tr>
+      <tr><th scope="row">显式计划 / 非 <code>OP_FIRST_LATENCY</code></th><td><code>skipped</code></td><td>不重试</td></tr>
+    </tbody>
+  </table></div>
+  <div class="table-wrap scroll" style="--table-min-width:620px" tabindex="0" role="region" aria-label="核心不变量，可横向滚动"><table class="report-table"><caption>核心不变量</caption>
+    <thead><tr><th scope="col">ID</th><th scope="col">不变量</th><th scope="col">保证方式</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">INV-1</th><td>snapshot 的 <code>plan_inputs</code> 与 plans 来自同一次 <code>Optimize</code></td><td><code>result.plan_inputs</code> 与编译结果一起写入</td></tr>
+      <tr><th scope="row">INV-2</th><td>刷新路径不写空计划；空 snapshot 只出现在冷启动</td><td>只有 <code>HasPlans()</code> 才编译，<code>Compile</code> 拒绝空 plan set</td></tr>
+      <tr><th scope="row">INV-3</th><td>刷新失败不改变 slot 和 worker 数</td><td>失败分支直接返回，不 <code>Store</code></td></tr>
+      <tr><th scope="row">INV-4</th><td>池内 runner 共享一个 slot；在途 lease 用旧 snapshot</td><td><code>PinStrategy</code> 每 lease 一次；immutable snapshot</td></tr>
+      <tr><th scope="row">INV-5</th><td>worker 数与执行计划来自同一份 snapshot</td><td><code>PlannedWorkerCount</code> 与 <code>SelectPlan</code> 同源</td></tr>
+      <tr><th scope="row">INV-6</th><td>同 key 失败不重试，且抑制可靠</td><td><code>Optimize</code> 对相同输入确定性</td></tr>
+      <tr><th scope="row">INV-7</th><td>注册表无重复 manager；过期 entry 不再刷新</td><td>锁内先清理再按指针去重</td></tr>
+      <tr><th scope="row">INV-12</th><td>显式 catalog 永不被刷新覆盖</td><td>两处显式 skip</td></tr>
+      <tr><th scope="row">INV-13</th><td>deadline 触发关闭时使用建池冻结值</td><td><code>load_deadline_ns_</code> 与运行期值分离</td></tr>
+      <tr><th scope="row">INV-16</th><td>generation 与 deadline 两个触发源互不影响</td><td>输入键结构相等比较</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">前提：lease 独占 runner；对账线程单实例；generation 哈希无碰撞；刷新与建池消费同一份 <code>parsed_</code> / 成本签名。</p>
+</section>
+
+<section id="evidence">
+  <h2>6. 验证证据</h2>
+  <div class="table-wrap scroll" style="--table-min-width:720px" tabindex="0" role="region" aria-label="已取得的证据与覆盖范围，可横向滚动"><table class="report-table"><caption>已取得的证据与覆盖范围</caption>
+    <thead><tr><th scope="col">证据</th><th scope="col">方法</th><th scope="col">结果</th><th scope="col">覆盖 / 缺口</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">状态穷举</th><td>从代码抽取微状态，枚举并发交错</td><td>565 个可达状态、2260 条边；A1–A4 违反 0；A5 有 8 条 <code>Load</code> 竞争边</td><td>证明不变量在抽象模型内成立；A5 是 ≤1 个对账周期的已知瞬态</td></tr>
+      <tr><th scope="row">Replay 同代</th><td>同 generation 跑两轮，比较 feature_result 与 worker</td><td>200/200 通过；2671 个 <code>(request, model)</code> 键，0 缺失、0 不一致</td><td>只证明 load/编译路径没有变化；不驱动 <code>RefreshStrategyIfStale</code></td></tr>
+      <tr><th scope="row">单 pod generation 刷新</th><td>fine 单 pod 上连续产生两代 effective statistics</td><td>194 个模型 <code>action=applied</code>，generation 从 G1 前进到 G2，再前进到 G3</td><td>健康路径；未覆盖 <code>cal_fea</code> p97/p99</td></tr>
+      <tr><th scope="row">单 pod deadline 触发</th><td>打开 deadline 触发，30ms → 15ms → 关回</td><td>同 generation 下 194 个模型 <code>applied</code>；worker 分布逐值变化并复原</td><td>CPU 无可测增量；两段 30ms 窗口自身差 8%，样本不足以归因</td></tr>
+      <tr><th scope="row">失败路径</th><td>单 pod 全程观测</td><td><code>action=failed</code> / <code>no_statistics</code> 计数 0</td><td>失败语义由状态穷举和单测覆盖，未在 pod 上制造</td></tr>
+      <tr><th scope="row">单元测试</th><td><code>op_first_strategy_update_test.cpp</code></td><td>541 行用例已随改动提交</td><td>本次会话未执行；第一层 gate 仍需在合入前跑通</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout warn"><strong>未覆盖：</strong><code>cal_fea</code> p97/p99、前台 worker p99；健康路径上 <code>op_first_plan_generation_mismatch</code> 的 1→0 中间态不可观测。以上不构成“收益已达标”的结论。</div>
+  <p class="muted">证据来自单 pod 观测与 replay 对照；公开副本已移除分支、pod 与 generation 标识。</p>
+</section>
+
+<section id="local">
+  <h2>7. 本机生效步骤</h2>
+  <p>要让本机进程里的模型用上更新后的策略数据，需要同时满足：新二进制、模型在本进程加载、数据 generation 变化、刷新开关打开、没有被排除。</p>
+  <ol>
+    <li><strong>运行含改动的二进制。</strong>当前 fine 配置依赖 <code>sub_tid_v2</code> 注册，master 基线构建的二进制启动会失败；本机运行使用 release train 基线构建。</li>
+    <li><strong>让模型经 <code>ModelCurator</code> 加载。</strong>注册是发布时的自动动作；旧进程里已加载的模型不会热升级，必须重启。replay 模式使用固定 optimizer，按设计跳过注册。</li>
+    <li><strong>提供新数据。</strong>启动替换 bootstrap 文件需要重启（<code>Initialize()</code> 只读一次）；运行期则让成本 round 关闭并发布 effective generation，模型无需 reload。</li>
+    <li><strong>确认没有被排除。</strong>显式 <code>op_first_plan_set</code>、非 <code>OP_FIRST_LATENCY</code> 执行类型、<code>HermesCurator</code> 的 pro/序列 runner 都不刷新。</li>
+    <li><strong>观察生效。</strong>日志出现 <code>HERMES_OP_FIRST_STRATEGY_UPDATE action=applied</code>；<code>op_first_strategy_refresh{result=applied}</code> 计数增加；<code>op_first_plan_workers</code> 跟随新计划变化。</li>
+  </ol>
+  <pre><code>--hermes_op_first_strategy_update_enabled=true
+--hermes_op_first_strategy_update_interval_ms=10000
+--hermes_cost_capture_enabled=true
+--hermes_cost_interval_sec=120
+--hermes_cost_warmup_sec=30
+--hermes_cost_window_sec=120
+--hermes_cost_sample_pvs=300
+--hermes_cost_boss_target=0</code></pre>
+  <p class="muted"><code>hermes_cost_interval_sec</code> 在 <code>Open()</code> 时锁定，改 flag 只影响下一次 Open。round 需要 <code>completed_pvs &gt; target/2</code> 才会发布有效 generation。</p>
+</section>
+
+<section id="risks">
+  <h2>8. 风险与待办</h2>
+  <div class="table-wrap scroll" style="--table-min-width:620px" tabindex="0" role="region" aria-label="风险与处置，可横向滚动"><table class="report-table"><caption>风险与处置</caption>
+    <thead><tr><th scope="col">风险</th><th scope="col">影响</th><th scope="col">处置</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>Load</code> 竞争窗口</th><td>刷新线程在比较后、Store 前遇到新 <code>Load</code>，可能短暂落后一代</td><td>下一轮修复；<code>mismatch</code> 短暂为 1 可解释，不当作永久失败</td></tr>
+      <tr><th scope="row">新 generation 集中重建</th><td>所有已注册 manager 在同一轮 recompile，形成一次 CPU 突发</td><td>规模是模型数 × 计划桶数；保留 <code>hermes_op_first_strategy_update_enabled</code> 回滚</td></tr>
+      <tr><th scope="row">注册去重按 manager 指针</th><td>同一 manager 若以两个 role 注册，第二个会被静默丢弃</td><td>当前接线 <code>base</code> 与 <code>slot_replace</code> 是两个 manager；未来改 <code>(manager, role)</code> 键</td></tr>
+      <tr><th scope="row"><code>strategy_deadline_ns_</code> 死字段</th><td>只写不读，状态图容易误读</td><td>删除或标注为观测用途</td></tr>
+      <tr><th scope="row">第一层单测未执行</th><td>状态穷举和 pod 证据不能替代真实 manager 单测</td><td>合入前跑通 <code>op_first_strategy_update_test.cpp</code></td></tr>
+      <tr><th scope="row">master 基线不能启动 fine 配置</th><td>本机构建与 pod 验证需要 train 基线</td><td>实现分支与运行基线分开；合入目标仍按仓库流程</td></tr>
+    </tbody>
+  </table></div>
+  <p>回滚手段：<code>hermes_op_first_strategy_update_enabled=false</code> 停止对账；<code>hermes_op_first_type=0</code> 让调度回到 <code>ITEM_SPLIT</code>。</p>
+</section>
+
+<section id="appendix">
+  <h2>附录：代码入口</h2>
+  <div class="table-wrap scroll" style="--table-min-width:620px" tabindex="0" role="region" aria-label="状态机对应的实现位置，可横向滚动"><table class="report-table"><caption>状态机对应的实现位置</caption>
+    <thead><tr><th scope="col">文件</th><th scope="col">作用</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>model_server/model_server/hermes_statistics_runtime.cpp</code></th><td><code>Initialize</code> / <code>IngestClosedRound</code> / 稳定 <code>Optimizer()</code></td></tr>
+      <tr><th scope="row"><code>model_server/model_server/data/model_curator.cpp</code></th><td>模型发布后触发注册；把稳定句柄传给建池</td></tr>
+      <tr><th scope="row"><code>model_server/model_server/feature/feature_extract_provider.cpp</code></th><td><code>EnableOpFirstStrategyUpdate</code>；replay 排除；<code>base</code> / <code>slot_replace</code> 注册</td></tr>
+      <tr><th scope="row"><code>model_server/model_server/feature/op_first_strategy_update/</code></th><td>注册表、对账线程、三个 flag、四个指标</td></tr>
+      <tr><th scope="row"><code>model_server/model_server/fea/hermes_runner.cpp</code></th><td><code>BuildRunnerPool</code> 初始 snapshot；<code>RefreshStrategyIfStale</code></td></tr>
+      <tr><th scope="row"><code>hermes/src/op_first_strategy.h</code></th><td><code>OpFirstStrategySnapshot</code> / <code>OpFirstStrategySlot</code> / <code>OpFirstPlanCompiler</code></td></tr>
+      <tr><th scope="row"><code>hermes/src/fea_runner_op_first.cpp</code></th><td><code>PinStrategy</code> / <code>SelectPlan</code> / snapshot 回退</td></tr>
+      <tr><th scope="row"><code>model_server/model_server/entry/server.cc</code></th><td><code>Start</code> / <code>Stop</code> 接入 service 生命周期</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<footer>本报告整理自当前实现、状态穷举与单 pod 验证记录。</footer>
+
+</main>
+<script data-to-pages-report-script="copy-code-v1">/* Optional enhancement; the code itself is already static and readable. */
+(()=>{"use strict";
+for(const pre of document.querySelectorAll(".report pre")){
+ const code=pre.querySelector(":scope > code");if(!code)continue;
+ let figure=pre.closest(".code-block");
+ if(!figure){figure=document.createElement("figure");figure.className="code-block";pre.before(figure);figure.append(pre);}
+ let header=figure.querySelector(".code-header");
+ if(!header){header=document.createElement("figcaption");header.className="code-header";
+  const label=document.createElement("span");label.textContent=(code.className.match(/(?:^|\s)language-([^\s]+)/)||[])[1]||"code";header.append(label);figure.prepend(header);}
+ let button=header.querySelector(".code-copy");
+ if(!button){button=document.createElement("button");button.type="button";button.className="code-copy";button.textContent="复制";header.append(button);}
+ let status=header.querySelector(".code-copy-status");
+ if(!status){status=document.createElement("span");status.className="code-copy-status";status.setAttribute("role","status");header.append(status);}
+ button.hidden=false;
+ button.addEventListener("click",async()=>{
+  const value=code.textContent;try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(value);status.textContent="已复制";}
+  catch{const range=document.createRange();range.selectNodeContents(code);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);status.textContent="已选中，请复制";}
+ });
+}
+})();
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
