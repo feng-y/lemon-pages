@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DaVinci：Hermes 输入数据与 GR 加工收敛方案</title><style>
+/* ============================================================================
+   report-html baseline
+   整段内联进报告的 <style>。不要 <link>，不要 @import，不要 web font。
+   ========================================================================= */
+
+:root {
+  color-scheme: light;
+
+  /* 纸感暖底 + 墨色文字；不要用纯白底配冷灰，长文阅读会发涩 */
+  --ground: #FAF8F4;
+  --surface: #FFFFFF;
+  --ink: #1B1C1A;
+  --ink-strong: #0E0F0E;
+  --muted: #6B6E6A;
+  --faint: #9A9C97;
+  --line: #E5E1D8;
+  --line-soft: #F0EDE6;
+
+  --accent: #0F6E75;
+  --accent-strong: #0A5257;
+  --accent-tint: #E2EFEF;
+
+  /* 多序列图：每条序列一个色相。
+     不要用同一色相的三档明度——1.8px 的细线上分不出来，等于没区分。 */
+  --series-1: #0F6E75;  /* 青 */
+  --series-2: #4A5BA8;  /* 靛 */
+  --series-3: #4B5563;  /* 中性灰：参考序列走灰；琥珀与 --warn 同族，会被读成告警 */
+  --series-4: #8C4A7A;  /* 紫 */
+
+  --ok: #2E7D4E;      --ok-tint: #E6F1E9;
+  --warn: #A9700F;    --warn-tint: #F8F0DE;
+  --danger: #B03A2E;  --danger-tint: #F9E8E5;
+
+  /* 事件窗高亮带（图内时间范围标记），不是状态色 */
+  --band: #FBF0D8;
+
+  --code-bg: #F1EEE7;
+
+  /* 只用系统字体栈。标题走 sans：中文 serif 回退（SimSun/Songti）在多数
+     环境里会明显掉档，英文 serif 标题搬到中文报告上不成立。
+     serif 只留给大号数字。 */
+  --serif: ui-serif, Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+          "Liberation Mono", monospace;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --border: 1.5px solid var(--line);
+  --measure: 880px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #141614;
+    --surface: #1C1F1D;
+    --ink: #E6E8E4;
+    --ink-strong: #F5F7F3;
+    --muted: #9BA09A;
+    --faint: #767B75;
+    --line: #2B302C;
+    --line-soft: #232823;
+    --accent: #5FC6CC;
+    --accent-strong: #8AD9DE;
+    --accent-tint: #12312F;
+    --ok: #6FCB96;     --ok-tint: #16301F;
+    --warn: #E0AC55;   --warn-tint: #33280F;
+    --danger: #E88A7D; --danger-tint: #3A1D19;
+    --code-bg: #232823;
+    --band: #33280F;
+    --series-1: #5FC6CC; --series-2: #9AA9E8;
+    --series-3: #9BA3AF; --series-4: #D79AC4;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #141614;
+  --surface: #1C1F1D;
+  --ink: #E6E8E4;
+  --ink-strong: #F5F7F3;
+  --muted: #9BA09A;
+  --faint: #767B75;
+  --line: #2B302C;
+  --line-soft: #232823;
+  --accent: #5FC6CC;
+  --accent-strong: #8AD9DE;
+  --accent-tint: #12312F;
+  --ok: #6FCB96;     --ok-tint: #16301F;
+  --warn: #E0AC55;   --warn-tint: #33280F;
+  --danger: #E88A7D; --danger-tint: #3A1D19;
+  --code-bg: #232823;
+  --band: #33280F;
+  --series-1: #5FC6CC; --series-2: #9AA9E8;
+  --series-3: #9BA3AF; --series-4: #D79AC4;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 56px 24px 120px;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 15px/1.75 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+main { max-width: var(--measure); margin: 0 auto; }
+
+a { color: var(--accent-strong); text-underline-offset: 3px; }
+
+code, kbd, samp {
+  font-family: var(--mono);
+  font-size: .88em;
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: .12em .38em;
+}
+
+/* ---------- header ---------- */
+header { margin-bottom: 36px; }
+.head-top {
+  display: flex; align-items: baseline; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 8px;
+}
+h1 {
+  margin: 0;
+  font-size: 30px; font-weight: 650;
+  letter-spacing: -.015em; line-height: 1.3;
+  color: var(--ink-strong);
+}
+.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+.subtitle code { font-size: 13px; }
+
+/* 明示读者这不是手写文档；按需改文案或删掉 */
+.pill-auto {
+  flex: none;
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  border: var(--border); border-radius: 999px;
+  padding: 5px 11px; white-space: nowrap;
+}
+
+/* ---------- TL;DR ---------- */
+/* 结论先说完。不要用「本文档介绍…」开头。 */
+.tldr {
+  background: var(--surface);
+  border: var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 18px 22px 16px;
+  margin-bottom: 44px;
+}
+.tldr-label {
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: .1em;
+  color: var(--accent); margin-bottom: 8px;
+}
+.tldr p { margin: 0; font-size: 15.5px; color: var(--ink-strong); }
+.tldr p + p { margin-top: 10px; }
+
+/* ---------- sections ---------- */
+section { margin-bottom: 52px; }
+h2 {
+  margin: 0 0 6px;
+  font-size: 21px; font-weight: 650;
+  letter-spacing: -.01em; color: var(--ink-strong);
+}
+hr.rule { border: none; border-top: 1px solid var(--line); margin: 0 0 22px; }
+h3 {
+  margin: 26px 0 8px;
+  font-size: 15px; font-weight: 650; color: var(--ink-strong);
+}
+p { margin: 0 0 12px; }
+.lede { color: var(--muted); font-size: 14px; margin: -2px 0 18px; }
+
+/* ---------- 指标带 ---------- */
+.stats {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.stat {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 18px 20px 16px;
+}
+.stat.mark-warn   { border-left: 4px solid var(--warn);   padding-left: 17px; }
+.stat.mark-danger { border-left: 4px solid var(--danger); padding-left: 17px; }
+.stat.mark-ok     { border-left: 4px solid var(--ok);     padding-left: 17px; }
+.stat-num {
+  font-family: var(--serif); font-size: 38px; font-weight: 500;
+  line-height: 1; color: var(--ink-strong); margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-num .unit { font-size: 18px; margin-left: 3px; color: var(--muted); }
+.stat-label {
+  font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted);
+}
+.stat-note { font-family: var(--mono); font-size: 11.5px; margin-top: 7px; color: var(--muted); }
+.stat-note.up   { color: var(--ok); }
+.stat-note.down { color: var(--danger); }
+
+/* ---------- 要点 ---------- */
+.points { list-style: none; margin: 0; padding: 0; }
+.points li {
+  position: relative; padding: 0 0 14px 26px; color: var(--ink);
+}
+.points li::before {
+  content: ""; position: absolute; left: 6px; top: 9px;
+  width: 7px; height: 7px; border-radius: 2px; background: var(--accent);
+}
+.points li strong { color: var(--ink-strong); font-weight: 650; }
+
+/* ---------- 表格 ---------- */
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+thead th {
+  text-align: left; font-size: 11px; font-weight: 650;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); background: var(--line-soft);
+  padding: 11px 16px; border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+tbody td {
+  padding: 12px 16px; font-size: 14px;
+  border-bottom: 1px solid var(--line-soft); vertical-align: top;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--ground); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; }
+
+/* ---------- 时间线 ---------- */
+.timeline { position: relative; margin: 0 0 0 4px; padding-left: 26px; border-left: 1.5px solid var(--line); }
+.tl-entry { position: relative; padding: 0 0 20px; }
+.tl-entry:last-child { padding-bottom: 0; }
+.tl-entry::before {
+  content: ""; position: absolute; left: -32.5px; top: 7px;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--line); border: 2px solid var(--ground);
+}
+.tl-entry.is-impact::before   { background: var(--danger); }
+.tl-entry.is-mitigated::before{ background: var(--ok); }
+.tl-entry.is-decision::before { background: var(--accent); }
+.tl-time {
+  display: block; font-family: var(--mono); font-size: 12px;
+  color: var(--muted); margin-bottom: 3px;
+}
+.tl-body { font-size: 14.5px; }
+
+/* ---------- 风险点 ---------- */
+.risk { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.risk::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.risk.low::before    { background: var(--ok); }
+.risk.medium::before { background: var(--warn); }
+.risk.high::before   { background: var(--danger); }
+
+/* ---------- 状态标签 ---------- */
+.tag {
+  display: inline-block; font-size: 11.5px; font-weight: 600;
+  padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+}
+.tag.ok      { color: var(--ok);     background: var(--ok-tint); }
+.tag.warn    { color: var(--warn);   background: var(--warn-tint); }
+.tag.danger  { color: var(--danger); background: var(--danger-tint); }
+.tag.neutral { color: var(--muted);  background: var(--line-soft); }
+.tag.accent  { color: var(--accent-strong); background: var(--accent-tint); }
+
+/* ---------- 提示块 ---------- */
+.callout {
+  border-radius: var(--radius); padding: 16px 20px;
+  background: var(--line-soft); font-size: 14.5px;
+}
+.callout.warn   { background: var(--warn-tint);   color: var(--ink-strong); }
+.callout.danger { background: var(--danger-tint); color: var(--ink-strong); }
+.callout.ok     { background: var(--ok-tint);     color: var(--ink-strong); }
+.callout p:last-child { margin-bottom: 0; }
+.callout-title { font-weight: 650; color: var(--ink-strong); margin-bottom: 5px; }
+
+/* ---------- 图标 ---------- */
+/* Lucide 的描边参数收在这里，片段只留 viewBox 和图形；颜色跟随父元素文字色 */
+.icon {
+  width: 1em; height: 1em; vertical-align: -0.125em; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- 图 ---------- */
+figure { margin: 0 0 18px; }
+.chart {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 20px 22px 14px;
+}
+.chart svg { display: block; width: 100%; height: auto; }
+/* 宽图（viewBox 横向超过 ~800 单位）：窄屏让它横向滚动，别缩到字看不清 */
+.chart.wide { overflow-x: auto; }
+.chart.wide svg { min-width: 680px; }
+figcaption { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+/* caption 要说出结论，不要写「上图为…」 */
+
+/* ---------- 代码块 ---------- */
+pre {
+  margin: 0 0 16px; padding: 14px 16px;
+  background: var(--code-bg); border-radius: var(--radius-sm);
+  overflow-x: auto; font-size: 13px; line-height: 1.6;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+
+/* ---------- 折叠块 ---------- */
+/* 证据附录、查询明细、原始数据、identity 放这里。
+   读者只读完一百行，摊在正文里的附录等于没有。 */
+.fold {
+  background: var(--surface); border: var(--border);
+  border-radius: var(--radius); padding: 14px 18px; margin-bottom: 12px;
+}
+.fold > summary {
+  cursor: pointer; font-weight: 650; font-size: 14px;
+  color: var(--ink-strong);
+}
+.fold > summary:hover { color: var(--accent-strong); }
+.fold[open] > summary { margin-bottom: 10px; }
+.fold .fold-body { font-size: 14px; color: var(--muted); }
+.fold .fold-body > :last-child { margin-bottom: 0; }
+
+/* ---------- 锚点 TOC（可选，长报告才用） ---------- */
+/* 断点要放得下 main(880) + 两侧留白 + TOC(160)。1180px 时 TOC 会压到正文，
+   header 右上角的 pill-auto 首当其冲，所以抬到 1320px。 */
+.toc { display: none; }
+@media (min-width: 1320px) {
+  .toc {
+    display: block; position: fixed; top: 72px;
+    right: max(24px, calc(50vw - var(--measure) / 2 - 190px));
+    width: 160px; font-size: 13px;
+  }
+  .toc-title {
+    font-family: var(--mono); font-size: 10px;
+    text-transform: uppercase; letter-spacing: .1em;
+    color: var(--faint); margin-bottom: 10px;
+  }
+  .toc a {
+    display: block; color: var(--muted); text-decoration: none;
+    padding: 5px 0 5px 12px; border-left: 1.5px solid var(--line);
+    line-height: 1.35;
+  }
+  .toc a:hover { color: var(--ink-strong); border-left-color: var(--accent); }
+}
+
+/* ---------- footer ---------- */
+footer {
+  margin-top: 60px; padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono); font-size: 12px; color: var(--faint);
+  line-height: 1.7;
+}
+
+@media (max-width: 640px) {
+  body { padding: 32px 18px 72px; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 19px; }
+  .stat-num { font-size: 32px; }
+  section { margin-bottom: 40px; }
+}
+
+main{min-width:0;} pre{overflow-x:auto;}
+</style></head><body><nav class="toc"><div class="toc-title">目录</div><a href="#1-dataid-的数据模型">1. DataId 的数据模型</a><a href="#2-基准需求完整的数据表达和处理过程">2. 基准需求：完整的数据表达和处理过程</a><a href="#3-加工逻辑明确数据消费不另建执行体系">3. 加工逻辑：明确数据消费，不另建执行体系</a><a href="#4-如何缩小新增需求的修改范围">4. 如何缩小新增需求的修改范围</a><a href="#5-旧代码迁移与实施安排">5. 旧代码迁移与实施安排</a><a href="#6-验收与-review">6. 验收与 Review</a></nav><main><section id="davincihermes-输入数据与-gr-加工收敛方案" class="level1">
+<header><h1>DaVinci：Hermes 输入数据与 GR 加工收敛方案</h1></header>
+<p><strong>V2 修订 · 2026-12-08 · 设计自审通过，允许分阶段原型及实施，未完成工程验收。</strong></p>
+<p>结论：DataId 是 Hermes 输入数据的身份；数据定义包含来源、格式、必要预处理和交付契约。Hermes 内部加工继续用现有 DAG、Operator 和普通 C++ 函数。Slot 是特征输出身份，与 DataId 不绑定。以 基准需求（Unified GR V3）衡量同类需求的接入范围；不提前建设新的 DataStore、Registry、DSL、调度器或统一 Event 类型。</p>
+<p>本版替代前版以模板登记和加工框架为中心的设计。代码基线：授权仓库内已固定 Master 与需求参考版本（实际版本见本地原件）。未刷新远端引用。基准 diff 为49个文件，其中21个已有生产源码文件（不含BUILD、部署配置和测试）；16处属于数据面/Getter接线，5处属于既有业务/公共算法，按职责人工分类。目标是消除机械接线和业务复制，而非以固定文件数替代真实语义验证。</p>
+<section id="1-dataid-的数据模型" class="level2">
+<h2>1. DataId 的数据模型</h2>
+<p>DataId 只标识<strong>交付至 Hermes 输入边界、可独立消费的逻辑数据</strong>。一个 DataId 对应一个稳定的数据语义及输入格式；同一语义可以由不同入口准备。源端格式、物理表、数据代际、请求查找 key 均不是 DataId。不同语义/不兼容输入格式必须独立定义；同一格式不能证明同一数据。DataId 不包含加工节点名、slot、feature signing、模型布局或 V2Index。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr class="header">
+<th>属性</th>
+<th>定义与要求</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>dataid</td>
+<td>输入资源的逻辑名字；表数据沿用 canonical table_name；其他现有 carrier 沿用权威名字，不建第二套别名</td>
+</tr>
+<tr class="even">
+<td>semantics</td>
+<td>数据的业务含义、粒度、字段/时间/排序约束、合法空值和错误语义</td>
+</tr>
+<tr class="odd">
+<td>source</td>
+<td>具体供给入口与选择条件，物理地址、环境及配置归已有 source owner</td>
+</tr>
+<tr class="even">
+<td>source_format</td>
+<td>原始请求 PB、KFC raw PB / entry wrapper、文件、DictSet 等；描述传输编码，不等同于输入格式</td>
+</tr>
+<tr class="odd">
+<td>preparation</td>
+<td>如何取 key、解析、校验、必要预处理；可以为空；由已有 Source/Adapter/codec 负责</td>
+</tr>
+<tr class="even">
+<td>input_format</td>
+<td>Hermes 实际看到的类型和形态：PB、typed KV table、prepared result 等；明确只读访问及 key/value 形态</td>
+</tr>
+<tr class="odd">
+<td>scope/lifetime</td>
+<td>user/item 等粒度、请求/执行/全局快照可见范围；owner、借用及保活、缺失与失败处理</td>
+</tr>
+</tbody>
+</table></div>
+<p>这是一份逻辑契约，不是新 DSL 或必须落成一个 C++ struct 的配置协议。每个属性尽量由已有权威源直接提供，不另复制一份元数据。源端的 schema、解析与 Hermes 可见结构独立；schema 变更需判断是否兼容，不用 dataid 偷渡格式变更。</p>
+<p><strong>三个身份空间：</strong> DataId（Hermes 输入） → Hermes 内部 op name / depend（计算节点、局部结果） → slot_id（签名输出）。没有一一映射；同一 DataId 可被多图、多算子复用。新增 slot 不改变 DataId；迁移 source 不改变已等价的 DataId。已有 KFC GetDataID() 是远端 revision，并非本设计 DataId。</p>
+<section id="11-数据定义落在当前已有-owner" class="level3">
+<h3>1.1 数据定义落在当前已有 owner</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr class="header">
+<th>输入资源种类</th>
+<th>当前权威定义</th>
+<th>本次处理</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Request / Specification</td>
+<td>canonical Specification protobuf、HermesInputBuilder；PB field path 定位子数据</td>
+<td>复用 PB；不为每个字段、fea_id 再登记全局 DataId</td>
+</tr>
+<tr class="even">
+<td>FeatureTable</td>
+<td>FeatureTableMeta + feature_table_source.json + table_key_mapping.h</td>
+<td>table_name 即 DataId；data_type、key_spec、entry_type、value_spec 表达现有格式/绑定</td>
+</tr>
+<tr class="odd">
+<td>请求级 prepared data</td>
+<td>FD Adapter 的类型/输出；FeaContext 已有准备结果</td>
+<td>沿用 typed result 的输入身份；不强制放进 FeatureTable</td>
+</tr>
+<tr class="even">
+<td>旧 GR 历史</td>
+<td>UserHstuIns + FeaContext 两个历史指针</td>
+<td>先定义 legacy/general 各自逻辑身份；保留绑定直到等价迁移</td>
+</tr>
+<tr class="odd">
+<td>执行控制事实</td>
+<td>HermesInput.indices()/Specification；Hermes 自建 V2Index</td>
+<td>不是新数据资源登记；不把私有索引暴露给供给层</td>
+</tr>
+</tbody>
+</table></div>
+<p>现有 model_server/ftable/feature_table_meta.h 已有 table_name、data_type、ownership、loader_name、kfc_table、entry_type、key_spec、key_prefix、value_spec、migration_state。FromRemoteKvJson 校验绑定组合、key 类型、prefix 和 log 名。此结构就是表数据的声明，不再新建 DataDefinition 重复持有这些字段。Request/Prepared Data 不必强制采用同一物理存储。</p>
+</section>
+</section>
+<section id="2-基准需求完整的数据表达和处理过程" class="level2">
+<h2>2. 基准需求：完整的数据表达和处理过程</h2>
+<section id="21-hermes-输入数据清单" class="level3">
+<h3>2.1 Hermes 输入数据清单</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr class="header">
+<th>DataId / 输入定位</th>
+<th>实际来源及选择条件</th>
+<th>来源格式 → Hermes 可见格式</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>user_unified_gr_model_seq_v3</td>
+<td>model_kfc_data；ModelKfcSource 按模型 kfc_tables 选择；KFC unified_v3_history_backend</td>
+<td>StrRawRemoteDictData / serialized V3 PB → ProtoLineMetaDict&lt;string, UnifiedUserGrModelSeqV3&gt;；MID 正数优先，否则 BUVID；无身份不取</td>
+</tr>
+<tr class="even">
+<td>Specification.user_context.user_realtime_profile</td>
+<td>Request/SpecPro 转 canonical Spec</td>
+<td>RealtimeProfile PB；Hermes 用 U_UserRp_Init/Get 选择 fea_id=13876，再解释 41 个 RI 字段及 ts；13876 选择不是新边界 DataId</td>
+</tr>
+<tr class="odd">
+<td>Specification.ad_units / user_context.user_info / location_info</td>
+<td>请求；由 HermesInputBuilder 准备共享 Spec 与每模型 SpecItemIndex</td>
+<td>现有 PB；候选选取及顺序由 Hermes 内部建立 V2Index；时间由 FeaContext 提供，ms 优先</td>
+</tr>
+<tr class="even">
+<td>sycpb_subtid_dict</td>
+<td>model_kfc_data；模型声明；逻辑 sub_tid_v2，物理 subtid_prefix_ 前缀</td>
+<td>StrBytesRemoteDictData / Base64 LongtermProfile → IntMaterialProfileData；读取 fea14293</td>
+</tr>
+<tr class="odd">
+<td>user_id_material_profile</td>
+<td>dict_data；RemoteDictSource；逻辑 ader_id，物理 account_prefix_ 前缀</td>
+<td>StrBytesRemoteDictData → IntMaterialProfileData；读取 fea12.s</td>
+</tr>
+<tr class="even">
+<td>avid_material_profile_hourly</td>
+<td>dict_data；RemoteDictSource；逻辑 avid，物理 video_prefix: 前缀</td>
+<td>StrRawRemoteDictData / raw LongtermProfile → IntMaterialProfileData；读取 fea6001</td>
+</tr>
+</tbody>
+</table></div>
+<p>以上配置分类经 reference 的 fine_ads/ordinary/feature_table_source.json 实际解析核对；V3 和 SubTid 不是 dict_data，不能被当成每次请求必取的公共表。V3 PB 中 packed field 到业务 event 的解码和 RT RI 的解释目前发生在 Hermes 内部，供给侧只解析 wire 至 typed PB，不提前执行候选加工。线上 KFC、JNI DictSet、Replay DictSet 向 Hermes 提供相同逻辑表身份；必须验证内容/版本/缺失语义，而不是根据名称猜测等价。</p>
+</section>
+<section id="22-现有配置即数据定义的执行入口" class="level3">
+<h3>2.2 现有配置即数据定义的执行入口</h3>
+<p>现有表配置的核心字段如下（省略 log_kv_key、客户端配置等非示例字段；不是新增配置格式）：</p>
+<pre class="json"><code>{
+  &quot;table_name&quot;: &quot;user_unified_gr_model_seq_v3&quot;,
+  &quot;data_type&quot;: &quot;UnifiedUserGrModelSeqV3&quot;,
+  &quot;kfc_table&quot;: &quot;unified_v3_history_backend&quot;,
+  &quot;entry_type&quot;: &quot;StrRawRemoteDictData&quot;,
+  &quot;key_spec&quot;: &quot;mid_or_buvid&quot;,
+  &quot;value_spec&quot;: &quot;unified_user_gr_model_seq_v3&quot;
+}
+</code></pre>
+<p>DataId 就是 table_name；data_type 是 Hermes 可见表的 value/type binding；entry_type/value_spec 是获取和解析契约。具体表类由既有 typed registration 决定。表数据交付 ContextTable 的 canonical name → type_index + shared_ptr<const table>，不是重新物化一次。Hermes Getter 根据 dataid 对应表名与运行时 key 查询 typed value，返回借用 PB 指针。现有 GetFeatureTableProto 已具备该行为。</p>
+<p>Online 路径：SessionData::resolve_request_model_kfc_tables → register_model_kfc_context_tables → ModelKfcSource → MakeRemoteDictProvider/ParallelDictFetcher → request FeatureTableDB → RequestTableFacts::BuildContextTable → HermesInputBuilder::PrepareContext → typed Getter。公共 dict_data 仍走 RemoteDictSource。JNI 走 DictFuncProcessor/ContextTableBuilder；Replay 走 RequestFeatureTables::RestoreDictSetFromCapture。三个入口有各自发布边界，但不改变 Hermes 输入身份/类型。缺失时不在 Hermes 内回落 global 或换 source；来源裁决留在构建期（ADR-0006）。</p>
+</section>
+</section>
+<section id="3-加工逻辑明确数据消费不另建执行体系" class="level2">
+<h2>3. 加工逻辑：明确数据消费，不另建执行体系</h2>
+<section id="31-区分两种加工" class="level3">
+<h3>3.1 区分两种加工</h3>
+<ul>
+<li><strong>输入准备</strong>：获取、解码传输、请求级且无模型候选差异的必要加工。沿现有 FD SOURCE/ADAPTER 或 FeatureTable codec。其交付结果可作为 Hermes DataId；例如 SequenceAdapter → sequence_preprocess_result，沿原 typed carrier 交付。</li>
+<li><strong>特征加工</strong>：消费 Hermes 输入，做 GR decode、候选增补、过滤、补曝光、排序归并、派生、截断和字段输出。仍在 Hermes 内部执行；中间结果没有新的 DataId。</li>
+</ul>
+<p>不因为逻辑上可拆成多个步骤就拆成多个 op。FeatureDependencyMgr 目前依 source/adapter 两阶段调度，TOML 的 reads/writes 并不构成自动 DataId DAG。本次不改调度、自动取数或全局缓存。模型候选相关加工不能移到请求共享层：FdHermesGrContract.EachModelUsesItsOwnOrderedDuplicateCandidateIndex 已覆盖同请求 [A,B] 和 [B,A,A] 的不同 GR 输出。不同模型共享历史不意味着共享组合后的序列。</p>
+</section>
+<section id="32-gr-最小组织方式" class="level3">
+<h3>3.2 GR 最小组织方式</h3>
+<p>现有 hermes/ops/gr/gr_unified_preprocess.cpp 的 Operator 类型只有 History PB* 和 RtFeaInfo 两个显式输入，Run 还取 origin_spec、request_time、V2Index 和三张字典；General v1/v2 和 DCVR 也重复读取候选与请求上下文。改造重点是把业务加工依赖明确化，而非强行将所有输入都变成 DAG 边。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr class="header">
+<th>职责</th>
+<th>落点及具体做法</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>绑定输入</td>
+<td>hermes/ops/gr：复用现有 Specification、request_table_access.h、Getter、runner 内 V2Index；提取候选与请求事实的公共读取（在已有 GrHisPreprocessCore 与新旧 op 中验证）；保留各族非法索引/空候选处理规则</td>
+</tr>
+<tr class="even">
+<td>数据表达</td>
+<td>gr_sequence：沿用各自 native type（V3 UnifiedGrEvent、旧 GrSequenceItem/PB）；明确字段布局、时间单位、缺失、事件来源及所有权；不构造跨版本万能 Row</td>
+</tr>
+<tr class="odd">
+<td>业务加工</td>
+<td>gr_sequence：保留 DecodeUnifiedHistoryItem、DecodeUnifiedRealtimeItem、DecodeUnifiedCandidate、ComposeUnifiedGrSequence；普通具名函数表达输入/输出；只抽已证实语义相同的算法（已有 GrLogTimeDiff、gr_candidate_fields 等）；General v1/v2 重复输入/候选逻辑优先共享</td>
+</tr>
+<tr class="even">
+<td>输出</td>
+<td>保持旧 GrSequenceVecType + U_GR_EXTRACT_FIELD 与 V3 map&lt;string,vector<string>&gt; + S_Map_LookUp；继续由现有 Hermes 图决定 slot 与签名</td>
+</tr>
+</tbody>
+</table></div>
+<p>推荐的最小接口形状（概念示例，不强制类名或统一模板）：绑定层构造具体 family 的 typed input；处理函数只消费数据值或只读 view，不感知 SessionData、runner、源端 KFC 和 slot。</p>
+<pre class="cpp"><code>// Hermes GR op: resolve selected candidates, request facts and tables.
+// Family-specific inputs, not a new universal carrier.
+struct UnifiedGrInputs {
+    const UnifiedGrSequenceProto* history;
+    const RtFeaInfo&amp; realtime;
+    // Selected candidates in original src_idx order, plus request facts
+    // and resolved enrichment facts, with backing kept alive by caller.
+    UnifiedGrCandidateFacts candidates;
+    int64_t request_time_seconds;
+};
+
+UnifiedGrSequenceResult ProcessUnifiedGr(
+    const UnifiedGrInputs&amp; inputs, int max_history_length);
+</code></pre>
+<p>当前 ComposeUnifiedGrSequence 已接收 decoded events；优先将绑定和 decode 组织清楚并直接调用它。不要求为示例接口再造一层 wrapper；若现有函数及局部结构就满足契约，直接使用。查表留 Hermes，传入已有 UnifiedGrCandidateEnrichment 或解析后的候选事实，不把请求级 FeatureTable、SessionData include 到 GR 算法。Legacy GrSequenceItem 借用 converter/PB，保留 GrPreprocessResult 和原 backing；V3 自持值，保留移动和 reserve，不额外复制 history 全量数据。</p>
+</section>
+<section id="33-必须保护的真实业务差异" class="level3">
+<h3>3.3 必须保护的真实业务差异</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr class="header">
+<th>规则</th>
+<th>General v1</th>
+<th>General v2</th>
+<th>Unified V3</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>实时准入</td>
+<td>历史尾时间 cutoff</td>
+<td>不按尾时间丢 RT，显式去重</td>
+<td>历史最后存储行 cutoff（不是 max）</td>
+</tr>
+<tr class="even">
+<td>补曝光</td>
+<td>保留原 v1 规则</td>
+<td>real show 精确匹配</td>
+<td>src_id+creative_id，包含 ±5s；EA32 可补 show 后移除</td>
+</tr>
+<tr class="odd">
+<td>排序 / 去重</td>
+<td>原 GrMasterSequence</td>
+<td>RT-first stable_sort + 相邻去重</td>
+<td>numeric cv_type 排序/归并，保留 exact ties；无全局 dedup</td>
+</tr>
+<tr class="even">
+<td>Candidate</td>
+<td>前部原顺序与旧容错</td>
+<td>前部原顺序与旧容错</td>
+<td>src_idx 顺序尾部追加；非法/重复 index 返回 FAILED</td>
+</tr>
+<tr class="odd">
+<td>时间与截断</td>
+<td>保留原派生/截断</td>
+<td>全序列派生再截断</td>
+<td>从原始 RT 先选 context；补曝光后过滤未来；全历史派生后截断；每候选以最后历史为前驱</td>
+</tr>
+</tbody>
+</table></div>
+<p>现有 V3 40 列事件 + 2 个单值 context 的 map 输出保持；MID/BUVID 由独立 U_MidOrUvid 产生。内部 kUnifiedGrFields 同时含 name、realtime_index 和 slot；源码核对发现生产 decode/投影仅用前两者，slot 用于 gr_unified_preprocess_test 的输出检查。建议将数据字段布局和 slot fixture 分离（独立的输出期望由 graph 契约测试持有），不改变 ops.conf/slot.json 或签名结果。这是字段定义去耦，不把 DataId 扩展到 slot。</p>
+</section>
+</section>
+<section id="4-如何缩小新增需求的修改范围" class="level2">
+<h2>4. 如何缩小新增需求的修改范围</h2>
+<p>不以“完全配置化”为目标。对新增已支持格式的表和新增真实格式分别处理。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr class="header">
+<th>场景</th>
+<th>应有修改</th>
+<th>不应修改</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>新表，既有 value_type/key/wire</td>
+<td>表来源配置、canonical identity 和必要 capture/日志角色；模型输入选择</td>
+<td>DB typed 实例化、通用 fetch/parse、Getter 实现</td>
+</tr>
+<tr class="even">
+<td>新 raw PB 类型，同一 wire/访问方式</td>
+<td>upstream PB、BUILD、typed table/value binding、确实必要的 codec/注册、表配置</td>
+<td>复制 transport、loader、export、restore、JNI 处理算法</td>
+</tr>
+<tr class="odd">
+<td>新来源或新编码</td>
+<td>该 Source/Codec 的局部实现与契约测试</td>
+<td>其他数据类型、GR 加工、模型输出</td>
+</tr>
+<tr class="even">
+<td>新 GR 需求</td>
+<td>该 family 的字段定义、业务加工、必要 op binding/配置、测试</td>
+<td>已有 GR family 或通用执行核心，除非引入经证明的新共性</td>
+</tr>
+</tbody>
+</table></div>
+<p>基准需求 中 GetFeatureTableProto、ProtoLineMetaDict、RemoteDictKfcTransport 已模板化；实际重复来自 DB typed ops、remote value binding/provider、context loader、startup check、export/restore 分派、JNI handler、Getter 注册及多份表身份。优先消除 <strong>相同接线事实的多处登记</strong>，保留不同职责。</p>
+<p>最小实施：在现有 typed registration/dispatch 中识别真正重复的类型清单，按需合并或由同一声明展开；必要的 key/value codec 与运行侧注册仍在原 owner，不预先冻结宏、type-erasure 或代码生成方案。可将现有 Getter 模板放到可复用的局部头，让新类型在自己的文件注册。Raw PB 共享解析；仅有相同 wire 语义才共用 strict codec。V3 的统一 wire helper 已被 JNI 和 replay 复用；legacy profile duplicate key 后写覆盖、错误行策略不可被严格 V3 规则覆盖。旧 raw GR 的 table_key_mapping 当前 wire name 为空，不自动新增 DictSet 能力。新类型如需真正新增实现，文件允许增长；记录机械登记数量下降，不用任意阈值迫使不安全的通用化。</p>
+</section>
+<section id="5-旧代码迁移与实施安排" class="level2">
+<h2>5. 旧代码迁移与实施安排</h2>
+<section id="51-当前真实旧路径不是同一-dataid" class="level3">
+<h3>5.1 当前真实旧路径不是同一 DataId</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr class="header">
+<th>输入数据</th>
+<th>现有物理来源/路径</th>
+<th>兼容要求</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Legacy GR</td>
+<td>legacy_gr_history_backend → UserHstuSource → UserHstuIns → _p_user_gr_seq</td>
+<td>以旧模型 kfc_tables 的物理表名 gating；mid/buvid；保留已有 status、错误降级及 capture</td>
+</tr>
+<tr class="even">
+<td>General GR</td>
+<td>general_gr_history_backend → UserHstuGeneralSource → UserHstuIns → _p_user_gr_general_seq</td>
+<td>以现有 abyss/flag gating；相同 PB 不等于相同语义</td>
+</tr>
+<tr class="odd">
+<td>V31</td>
+<td>user_gr_model_seq → v31_history_backend → ModelKfcSource/ContextTable</td>
+<td>已有 typed Getter；保留 presence mask</td>
+</tr>
+<tr class="even">
+<td>BaseAdd7</td>
+<td>user_gr_model_seq_base_add7 → base_add7_history_backend → ModelKfcSource/ContextTable</td>
+<td>同样 UserGrModelSeq PB，但与 V31 字段语义不同</td>
+</tr>
+<tr class="odd">
+<td>Unified V3</td>
+<td>user_unified_gr_model_seq_v3 → ModelKfcSource/ContextTable</td>
+<td>新 PB 独立身份</td>
+</tr>
+</tbody>
+</table></div>
+<p>旧数据在 client/user_hstu.h 中由 PetaHandle<UserGrModelSeq> 获取，UserHstuIns 区分 UNUSED/OK/NOT_FOUND/ERROR。不能仅因新 Raw transport 支持同一 PB 就直接替换旧客户端，需验证后端编码、超时与错误、空数据、版本及 key 语义。</p>
+<p><strong>已发现迁移门槛：</strong> LIVE_FACT_MATRIX.md 与 fea_context_input_surface_test.cpp 保护 11 个现有 <em>p</em>* 输入，删除或改变其 owner/lifetime 必须回原 Program 重判，不能改测试绕过。session_data.cpp 与 replay_capture.proto 当前能找到 legacy user_hstu 序列化/恢复，但未发现 General user_hstu_general 对应的 capture 字段/恢复链；不能使用未驱动 General 的 replay 宣称迁移等价。对 General 先做可核验的冻结输入/真实供给 fixture；若确需迁移至新表，再补齐该路径必要的 capture 能力。</p>
+</section>
+<section id="52-分阶段改造各阶段有可检查交付" class="level3">
+<h3>5.2 分阶段改造（各阶段有可检查交付）</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr class="header">
+<th>阶段</th>
+<th>实施范围</th>
+<th>完成判据</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>S1 数据契约</td>
+<td>对 V3、旧 GR、一个非 GR Dense table 和现有 prepared sequence 写数据契约；复用 FeatureTableMeta、Specification、现有 carrier；固定输入数据/来源/编码/输出格式，不新增运行层</td>
+<td>每个输入可沿真实配置、producer、Hermes consumer 追踪；同 PB 不同表语义有独立身份；DataId/slot 无绑定</td>
+</tr>
+<tr class="even">
+<td>S2 数据接入</td>
+<td>从已有 raw PB 表和 V3 diff 抽取最小可复用接线；身份、格式绑定及表 role 按实际 owner 消除重复；保留非同义失败策略和现有 capture/JNI 行为</td>
+<td>新同类表无需改通用执行；新 raw PB 不复制通用算法；同一 dataid 的 online/JNI/replay 输入等价</td>
+</tr>
+<tr class="odd">
+<td>S3 GR 加工</td>
+<td>保持现有 op ABI；先分离 Unified 绑定、字段定义、加工，提取 General/DCVR 的真实重复绑定或算法；以既有 GrHisPreprocessCore 作为兼容先例</td>
+<td>新旧输出逐字段及顺序一致；两族实际使用共享逻辑；不新增通用 stage 接口，不迁移模型布局</td>
+</tr>
+<tr class="even">
+<td>S4 旧路径迁移</td>
+<td>逐数据源确认语义；仅对已验证等价的旧源增加相应 table DataId/typed binding；旧 op wrapper 与旧 kfc_tables/flag 兼容；构建期选择供给，不在读侧隐式 fallback</td>
+<td>单请求不重复 RPC（compare 模式除外）；合法空与失败等价；候选/旧 capture 均通过；所有旧 consumer 退出且通过 Program 重判后才清理旧字段/source</td>
+</tr>
+<tr class="odd">
+<td>S5 需求重建</td>
+<td>在固定原 MR merge base 的隔离基础改造上重新接入 V3；基础改造和业务接入分别提交统计；第二个同类表或 PB fixture 做 holdout</td>
+<td>真实新增数据和业务 logic 成为主要 diff；原有通用执行和旧业务的机械改动减少；无 unexpected diff 和可重复实质性能回退</td>
+</tr>
+</tbody>
+</table></div>
+<p>S4 不要求先于 S5 完成所有旧路径退役：S1–S3 与 V3 重建可独立交付。S4 的高风险删除独立 MR，不以旧路径整体迁完作为当前方案的成功条件。旧模型配置保持；如果新表使用逻辑名字而旧模型声明物理表名，优先在现有需求解析/供给层按该确切 legacy 声明兼容，不新增全局 DataId alias 或 fallback。旧 Source 与新 Source 的开关、compare 与回滚使用 repo 已有 0/1/2 rollout 规则，默认旧路径，mode 1 线上结果不变，验证等价才切换，推全后清理。</p>
+</section>
+</section>
+<section id="6-验收与-review" class="level2">
+<h2>6. 验收与 Review</h2>
+<p>基准固定为 固定 Master → 参考实现。先完成可执行最小方案，再测需求接入成本。新增类型需要 PB/BUILD/真正格式实现是固有成本，不能把它们视为失败。禁止提前将 V3 特有字段、名字、加工语义放入基础 commit 以人为减少后续 diff。按 git diff --name-status / --numstat 分别记录基础建设、业务重建、既有通用执行、重复登记、既有其他业务、配置和测试；保留原测试覆盖，不设置未经原型证明的≤4文件硬门槛。核心指标是机械接线和不相关业务修改显著减少，若仍有必要接线，逐文件解释理由；若只是搬迁代码或引入更复杂的机制，判不通过。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr class="header">
+<th>Gate</th>
+<th>驱动与验收</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>数据供给</td>
+<td>用真实类型 fixture 比较 raw PB / ContextTable / JNI / capture restore；MID/BUVID、合法空历史、错误 PB、重复 key、version 冲突、请求命中 key、snapshot 保活；验证 model_kfc_data 未声明不取数/不注册，dict_data 行为不变</td>
+</tr>
+<tr class="even">
+<td>Hermes 输入/加工</td>
+<td>fd_hermes_supply_contract、gr_his_preprocess_reverse、gr_base_add7_contract、gr_unified_codec/sequence/preprocess；比较同请求两模型候选顺序/重复、缺表、缺历史/RT、无效输入、排序/截断和每字段输出</td>
+</tr>
+<tr class="odd">
+<td>完整图</td>
+<td>MR 的 test/data/unified_gr/ops.conf 和 qsv2_unified_gr_contract fixture；40 event 列长度 H+N、两 context 列长度1、独立 MID/BUVID、原有43-slot 签名及 tensor shape 不变；不把输出契约变成 DataId 定义</td>
+</tr>
+<tr class="even">
+<td>兼容与 replay</td>
+<td>保留 legacy capture（user_hstu）；General 若缺 capture 用直接冻结输入和供给 fixture 验证并补覆盖；changed owner → effective configuration → 实际命中的 replay app；0 unexpected diff；没有数据命中不能宣称 replay pass</td>
+</tr>
+<tr class="odd">
+<td>性能及范围</td>
+<td>同机同数据多轮 old/new 对照 CPU、P95/P99、内存、分配、RPC 次数；无额外全量拷贝或不必要 dispatch；真实基准与 holdout 文件分类 diff</td>
+</tr>
+<tr class="even">
+<td>仓库门禁</td>
+<td>./build.sh -C RemoteExecution -L local；定向 ./run_test_xx.sh；check_module_deps.py 与 check_abyss_boundary.py；保护 FeaContext surface 和 DSL op 名，新增精确文件级依赖按规则检查</td>
+</tr>
+</tbody>
+</table></div>
+<p>当前仅见参考分支 V3 完整 test graph、供给配置和 synthetic transport fixture；未确认真实部署模型图、live KFC hit、实时 41-ri producer 与真实模型 ABI，不能把 fixture 当生产验收。真实模型 39 heads、B=1/B&gt;1 forward 等属于上线门禁，不为架构实验虚构结果。</p>
+<p>多轮设计自审：</p>
+<ul>
+<li>R1 概念边界：删除把 DataId 扩展到中间结果和 slot 的设计；只定义输入资源，已有来源与格式 authority 直接复用。</li>
+<li>R2 复杂度：否决统一 Store、Registry、Schema Framework、Processing Engine、全量 Event、固定 stage；只基于现有重复及两个真实族实现共同函数。</li>
+<li>R3 迁移：发现 V3/SubTid 为 model_kfc_data，旧 GR 物理表不同；Legacy/General gating 不同；General capture 缺口、protected-active surface 必须保护。按数据源迁移，不全量替换。</li>
+<li>R4 验证：以原 MR 重建与 holdout 衡量 scope；分开基础改造成本；不得提前冻结复杂实现、宣称未执行的测试或上线状态。</li>
+</ul>
+<p><strong>设计结论：通过，S1/S2/S3 具备实施方向，S4 的实际源替换需等价证据及保护字段的 Program 重判后推进；S5 才决定目标是否达成。</strong> 自审不代表独立 reviewer 批准、代码已实现或合入。本次已完成代码读取和具体配置核查；未实施生产代码、未跑构建/UT/Replay/性能/重建实验。</p>
+<p>来源：当前 repo 的 AGENTS.md、rules.md、CODING_STANDARDS.md、ADR-0003/0006、VERIFICATION_POLICY；FeatureTableMeta、FeatureDependencyMgr、ModelKfcSource、SessionData、HermesInput、FeaContext、request_table_access、GR preprocess/codec/sequence、相关配置和测试（基线 SHA 如上）。本地原件包含实际内部源码与供给标识；发布副本只保留必要设计内容。</p>
+</section>
+</section>
+
+</main><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body></html>
