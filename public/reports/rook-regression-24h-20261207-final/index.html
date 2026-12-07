@@ -661,7 +661,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <h2 id="section-8">未通过项与缺口</h2>
 <ol>
 <li><strong>T1 连续两轮全绿未达成。</strong> 候选 run3 全绿，run4 失败 1 条；baseline 也偶发同类负载敏感失败，但具体失败用例不同。根因未定位，是当前最直接的发布阻塞。</li>
-<li><strong>T3 已完成，另有遗留。</strong> 修正容量 fixture 的两个过期消息假设后，baseline 与 candidate 各 30 个有效样本全部成功：full checkpoint 的 run P95 P50 2257 vs 2258ms（+0.04%）、P95 2413 vs 2360ms（−2.2%），吞吐 0.447 vs 0.442 runs/s（−1.1%）；reuse checkpoint 934 vs 935ms。Native Pi 冷/热总耗时 P95 为 1293/1333ms，Rook full 的额外成本主要来自 <code>checkpoint_load</code> 881ms。UI 对照（同机 Chrome 149，各 20 轮）：rich 模式 4/4 gate 通过（流式 UI P95 比值 0.996，结算 UI P95 89.3ms，入口 gzip +9.5KiB）；46/500 次工具压力无 Long Task，UI 比值 0.83/0.74；Activity 首段出现 33.5ms、UI 比值 1.054，均过线。46/500 的脚本退出码为 1，唯一触发项是 branch 多出 <code>GET /api/chat/recents</code> 与 <code>POST /api/chat/recents/touch</code> 两条 Recents 功能自身路由，脚本 gate 未修改。1 vs 2 Backend 在并发 4 时第二个 Backend 吞吐反而下降约 30%、run P95 上升约 44%，原因未定位。仓库内 <code>scripts/pi-capacity.ts</code> 已按同一补丁修复（2 行改动，未提交），并用 2 个 trial 的短轮验证通过：2/2 成功、<code>providerFailures</code> 0、退出码 0（<code>benchmark/repo-fix-validation.log</code>）。</li>
+<li><strong>T3 已完成，另有遗留。</strong> 修正容量 fixture 的两个过期消息假设后，baseline 与 candidate 各 30 个有效样本全部成功：full checkpoint 的 run P95 P50 2257 vs 2258ms（+0.04%）、P95 2413 vs 2360ms（−2.2%），吞吐 0.447 vs 0.442 runs/s（−1.1%）；reuse checkpoint 934 vs 935ms。Native Pi 冷/热总耗时 P95 为 1293/1333ms，Rook full 的额外成本主要来自 <code>checkpoint_load</code> 881ms。UI 对照（同机 Chrome 149，各 20 轮）：rich 模式 4/4 gate 通过（流式 UI P95 比值 0.996，结算 UI P95 89.3ms，入口 gzip +9.5KiB）；46/500 次工具压力无 Long Task，UI 比值 0.83/0.74；Activity 首段出现 33.5ms、UI 比值 1.054，均过线。46/500 的脚本退出码为 1，唯一触发项是 branch 多出 <code>GET /api/chat/recents</code> 与 <code>POST /api/chat/recents/touch</code> 两条 Recents 功能自身路由，脚本 gate 未修改。1 vs 2 Backend 在并发 4 时第二个 Backend 吞吐反而下降约 30%、run P95 上升约 44%，原因未定位。仓库内 <code>scripts/pi-capacity.ts</code> 已按同一补丁修复（2 行改动），提交 <code>a7376e9</code> 在 <code>release_fix/capacity-fixture-20261207</code>（未推送），并用 2 个 trial 的短轮验证通过：2/2 成功、<code>providerFailures</code> 0、退出码 0（<code>benchmark/repo-fix-validation2.log</code>）。</li>
 <li><strong>T6 独立评审发现的问题已修正。</strong> 评审指出 T2 计数、匿名分享结论、隔离复跑日志、T1 blocking 标记等 12 处问题；本版已逐项修正，但仍维持 CONDITIONAL。</li>
 <li><strong>最终 SHA 的真实告警回放缺失。</strong> 业务闭环证据来自祖先提交 <code>259d1d4</code>。</li>
 <li><strong>TR-09/TR-10 手工证据缺失。</strong> 未记录一条真实 Run 从原始事件到 UI 到人工诊断的对应关系，也未单独验证 Skill/Context 的可观测证据。</li>
@@ -678,7 +678,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <h2 id="section-10">后续动作</h2>
 <ol>
 <li>复跑并定位 SSO、feedback-problem、Codex app-server、offline-requeue 的并发失败；保留首次失败 TAP，不通过扩大超时或跳过用例获取绿灯。</li>
-<li>将已修复的 <code>scripts/pi-capacity.ts</code> 走 <code>release_fix/</code> 分支提交并合入；定位 1 vs 2 Backend 并发 4 的吞吐下降；把 Native 对照与 UI 三场景纳入长期基准，并在基准里把功能自身端点（如 Recents）与“新增非必要请求”区分开。</li>
+<li>推送 <code>release_fix/capacity-fixture-20261207</code> 并开 MR 合入容量脚本修复；定位 1 vs 2 Backend 并发 4 的吞吐下降；把 Native 对照与 UI 三场景纳入长期基准，并在基准里把功能自身端点（如 Recents）与“新增非必要请求”区分开。</li>
 <li>用最终 SHA 在授权窗口重跑一次真实告警回放。</li>
 <li>由独立评审者复核本证据包与发布边界。</li>
 <li>生产升级到包含 <code>fe67afd</code> 的版本后，再演练全集群升级、开关切换与回滚。</li>
