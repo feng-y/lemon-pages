@@ -4452,15 +4452,15 @@
       "description": "",
       "id": "reports/op-first-high-latency-models",
       "project": "特征执行引擎",
-      "title": "OP-FIRST 高耗时模型：怎样缩短整模型 DAG 完工时间",
+      "title": "OP-FIRST 长尾模型优化：怎么选、怎么测、结论与成本",
       "versions": [
         {
-          "digest": "a744048e6450fd39402330538b4cb7e400eb356bac5e232b3c1dc88216110404",
+          "digest": "d800582acda410d6486178357cc1059c9e5b7411978bc9b4c3164776bb185a3a",
           "label": "v1",
           "path": "reports/op-first-high-latency-models",
           "published_at": "2026-12-07T21:55:34.411752Z",
-          "summary": "终版：deadline 10 让高耗时模型 p99 减半；packing 8 pod 交叉 A/B q99 无收益，不上线",
-          "updated_at": "2026-12-07T21:55:34.411752Z"
+          "summary": "deadline 30→10 让长尾模型 p99 减半，CPU/请求 +6~8% 且集中在长尾；Task 划分线上无收益",
+          "updated_at": "2026-12-07T22:44:39.918045Z"
         }
       ]
     }

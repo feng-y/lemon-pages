@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OP-FIRST 高耗时模型：怎样缩短整模型 DAG 完工时间</title>
+<title>OP-FIRST 长尾模型优化：怎么选、怎么测、结论与成本</title>
 <style>
 /* Canonical report presentation. Inline unchanged into newly generated reports. */
 :root {
@@ -426,70 +426,111 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </head>
 <body>
 <main class="report">
-<h1 id="section-1">OP-FIRST 高耗时模型：怎样缩短整模型 DAG 完工时间</h1>
+<h1 id="section-1">OP-FIRST 长尾模型优化：怎么选、怎么测、结论与成本</h1>
 <blockquote>
-<p>2026-12-08（UTC+8）终版。范围：Slot Group → Sub-path → Task → Worker 的单边优化，不建 Evaluator 或双边反馈。源码实验都在隔离分支，不合入；线上只在授权的 X pod 上做限时验证，已全部恢复。本版已按独立审核意见修订。</p>
+<p>2026-12-08（UTC+8）终版第 2 稿。本稿按原方案的测试点重新组织，去掉了实验过程中的临时叫法。源码实验都在隔离分支，不合入；线上只在授权的 X 部署 pod 上做限时验证，已全部恢复。</p>
 </blockquote>
-<h2 id="section-2">核心发现</h2>
-<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<h2 id="section-2">结论</h2>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th scope="col">#</th>
 <th scope="col">结论</th>
-<th scope="col">证据强度</th>
-<th scope="col">主要依据</th>
+<th scope="col">证据</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>1</td>
-<td>高耗时模型的长尾由 Worker 数 P 决定。生产 deadline 30 下，重 PV 只拿到 1–2 个 Worker。</td>
-<td>线上 + replay</td>
-<td>fine 25pd5 deadline 10 对照；replay 长尾 matrix 的 Worker 数</td>
+<td>长尾的原因是重调用拿到的 Worker 太少。生产 deadline 30 下，重调用（Worker 累计执行时间 ≥40ms 的模型调用）平均只有 1.6～2 个 Worker。</td>
+<td>replay 真实执行</td>
 </tr>
 <tr>
 <td>2</td>
-<td>deadline 30→10：fine 上 p99 最高的 15 个模型，p97/p99 都下降约一半，峰值小时也一样（expa ctcvr 82.0→40.5ms）。CPU 成本约 +6%～+8%/请求。</td>
-<td>线上已确认（单 pod 横向对照）</td>
-<td>fine 25pd5（20h）；X 85xq8 同 pod 前后</td>
+<td>把 deadline 从 30 改为 10，Worker 数会随成本自动增加。广告精排 p99 最高的 15 个模型，p99 都下降约一半（例如 expa ctcvr 70.6→34.2ms）。</td>
+<td>线上：广告精排 1 个 pod 运行 20 小时，对照约 630 个 pod</td>
 </tr>
 <tr>
 <td>3</td>
-<td>P 固定时，换 Task 划分（小 θ packing）对高耗时模型的线上 q99 没有可测收益：8 pod 交叉 A/B（16 个周期）中 expa ctcvr q99 −0.7% [−1.9, +0.4]，均值 −2.9%，CPU/请求 −0.2%。</td>
-<td>线上已确认（无效）</td>
-<td>X 8 pod 交叉 A/B（低峰）</td>
+<td>成本：线上 CPU/请求 +6%～+8%。增加的 Worker 只给成本高的调用，所以成本集中在长尾模型上。重调用加到 4 个 Worker 时，replay 中 CPU 几乎不涨（+0%～+2%）；加到 8 个时 +7%～+13%。</td>
+<td>线上 2 个 pod；replay</td>
 </tr>
 <tr>
 <td>4</td>
-<td>replay 中 packing 在全体 H≥64 PV 上同 P 快 8%～13%（P4–P8），但在高耗时 PV 上只有 3%～7%，与噪声底同量级；线上结果与此一致。</td>
-<td>replay 已确认</td>
-<td>s4（10 个 pod capture）；replay 长尾 matrix</td>
-</tr>
-<tr>
-<td>5</td>
-<td>对所有 Slot Group 一律细拆（atoms、split_op、split_release_entry）会变慢；这只否定「无差别拆分」。按收益决定的贪心 Sub-path（Grob）离线与 replay 结论不一致，未定。</td>
-<td>replay 已确认 / 未定</td>
-<td>s1–s4；离线 gsum</td>
-</tr>
-<tr>
-<td>6</td>
-<td>Task Priority（R0/FIFO/REV）无可测影响；条件通知 B1 在低 P 下无效，高 P 未测。</td>
-<td>replay</td>
-<td>s1–s3；B1 trace</td>
+<td>Worker 数不变时，改 Task 划分（合并小 Task、贪心 Sub-path、拆分、改优先级）对长尾模型的线上 p99 没有可测收益，CPU 也不变。</td>
+<td>线上：X 部署 8 个 pod 交叉对照</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>一句话：对高耗时模型，有效的杠杆只有一个——给重 PV 足够的 Worker（deadline 10，已在 master 的 fine 模板，待部署）。Task 划分在 replay 里有收益，但落不到高耗时模型的线上 q99 上，不建议上线。</p>
-<h2 id="section-3">1. 高耗时模型与瓶颈</h2>
-<p>fine 部署的 89 个并行路径（<code>op_first_latency</code>）模型中，按 deadline 30 对照组 20h 平均 p99 排序的前 15：</p>
+<p><strong>建议</strong>：上线 deadline 10。master <code>09b4f32554</code> 已把广告精排模板改为 10，尚未部署；部署和推全需要人工决定。先多 pod 灰度，确认 p99 与 CPU。Task 划分的改动都不上线。</p>
+<p><strong>控成本的下一步（未验证）</strong>：重调用到 4 个 Worker 之后收益递减、成本上升。如果灰度后 CPU 超出预算，可以把 Worker 上限从 8 降到 4，只保留成本最低的那一段收益。</p>
+<h2 id="section-3">1. 用词</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">词</th>
+<th scope="col">含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>模型调用</td>
+<td>一个模型在一次请求里的一次特征计算（<code>cal_fea</code>）。</td>
+</tr>
+<tr>
+<td>串行成本</td>
+<td>一次模型调用的所有 OP 单线程依次执行的总耗时。</td>
+</tr>
+<tr>
+<td>重调用 / 轻调用</td>
+<td>生产计划下 Worker 累计执行时间 ≥40ms / &lt;40ms 的模型调用。长尾 p99 主要由重调用决定。</td>
+</tr>
+<tr>
+<td>Worker 数</td>
+<td>一次模型调用并行使用的 Worker 数（方案中的 P）。生产取 ceil(预测串行成本 / deadline)，上限 8。</td>
+</tr>
+<tr>
+<td>deadline</td>
+<td>flag <code>hermes_op_first_worker_deadline_ms</code>。生产为 30。值越小，同一调用分到的 Worker 越多。</td>
+</tr>
+<tr>
+<td>现有划分</td>
+<td>生产 Optimizer 按 Anchor Group 产出的 Task 划分（方案中的 S0）。expa 为 939 个 Task，dnw 为 1011 个 Task。</td>
+</tr>
+<tr>
+<td>合并小 Task</td>
+<td>把预测耗时低于阈值的相邻小 Task 合并，减少 Task 数。阈值 10us 时，expa 剩 333～440 个 Task。</td>
+</tr>
+<tr>
+<td>贪心 Sub-path 划分</td>
+<td>从整个 Slot Group 出发：先把前置依赖切出来，再把分支分箱。每一刀都要在模拟中变快才保留。</td>
+</tr>
+<tr>
+<td>Worker 累计执行时间</td>
+<td>一次模型调用中各 Worker 执行 OP 的时间之和。它是 replay 里的 CPU 代理，不含取锁和唤醒等待。</td>
+</tr>
+<tr>
+<td>候选数</td>
+<td>一次请求的候选个数。生产候选数 &lt;64 时走串行，不用并行 Task DAG（<code>hermes_op_first_min_parallel_batch=64</code>）。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-4">2. 怎么选出长尾模型</h2>
+<ol>
+<li><strong>范围</strong>：广告精排部署 <code>davinci-model-server-3047587</code> 中，走并行路径（<code>strategy=&quot;op_first_latency&quot;</code>）的 89 个模型。</li>
+<li><strong>指标</strong>：<code>biz_predict_latency{function=&quot;cal_fea&quot;,quantile=&quot;99&quot;}</code>。取约 630 个 deadline 30 pod 在 20 小时内的平均值。另外统计每个模型 p99 超过 40ms 的时间占比。</li>
+<li><strong>结果</strong>：89 个模型中有 31 个的 20 小时平均 p99 超过 40ms。前 15 个如下（单位 ms）。</li>
+</ol>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
 <th scope="col">#</th>
 <th scope="col">模型</th>
-<th style="text-align:right" scope="col">d30 p99</th>
-<th style="text-align:right" scope="col">d10 p99</th>
+<th style="text-align:right" scope="col">deadline 30 p99</th>
+<th style="text-align:right" scope="col">deadline 10 p99</th>
+<th style="text-align:right" scope="col">变化</th>
 </tr>
 </thead>
 <tbody>
@@ -498,292 +539,436 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <td>com_cvr_mmx_expa_trt_ctcvr_xj</td>
 <td style="text-align:right" class="num">70.6</td>
 <td style="text-align:right" class="num">34.2</td>
+<td style="text-align:right">−52%</td>
 </tr>
 <tr>
 <td>2</td>
 <td>com_cvr_mmx_dnw_add50_cvr_ht</td>
 <td style="text-align:right" class="num">60.7</td>
 <td style="text-align:right" class="num">26.1</td>
+<td style="text-align:right">−57%</td>
 </tr>
 <tr>
 <td>3</td>
 <td>com_cvr_v1a_exp_delay_ctcvr_xj</td>
 <td style="text-align:right" class="num">59.4</td>
 <td style="text-align:right" class="num">29.0</td>
+<td style="text-align:right">−51%</td>
 </tr>
 <tr>
 <td>4</td>
 <td>com_cvr_v1a_exp_storyc_ctcvr_xj</td>
 <td style="text-align:right" class="num">59.0</td>
 <td style="text-align:right" class="num">28.8</td>
+<td style="text-align:right">−51%</td>
 </tr>
 <tr>
 <td>5</td>
 <td>bx_roi_merge7d24h_fix_v1_p_24h_dzj</td>
 <td style="text-align:right" class="num">58.6</td>
 <td style="text-align:right" class="num">27.8</td>
+<td style="text-align:right">−53%</td>
 </tr>
 <tr>
 <td>6</td>
 <td>com_cvr_mmx_dnw_add50_ctcvr_ht</td>
 <td style="text-align:right" class="num">58.6</td>
 <td style="text-align:right" class="num">25.6</td>
+<td style="text-align:right">−56%</td>
 </tr>
 <tr>
 <td>7</td>
 <td>com_cvr_inline_model_name_ctcvr_rj</td>
 <td style="text-align:right" class="num">57.1</td>
 <td style="text-align:right" class="num">28.3</td>
+<td style="text-align:right">−50%</td>
 </tr>
 <tr>
 <td>8</td>
 <td>com_ctr_feav2_e1_infer_main_zxj</td>
 <td style="text-align:right" class="num">57.0</td>
 <td style="text-align:right" class="num">26.0</td>
+<td style="text-align:right">−54%</td>
 </tr>
 <tr>
 <td>9</td>
 <td>com_cvr_mmx_feat_key_delay_cvr_jy</td>
 <td style="text-align:right" class="num">56.6</td>
 <td style="text-align:right" class="num">27.3</td>
+<td style="text-align:right">−52%</td>
 </tr>
 <tr>
 <td>10</td>
 <td>com_ctr_feav2_e1_trt_infer_main_zxj</td>
 <td style="text-align:right" class="num">56.5</td>
 <td style="text-align:right" class="num">25.8</td>
+<td style="text-align:right">−54%</td>
 </tr>
 <tr>
 <td>11</td>
 <td>com_ctr_feav2_stream_e7_infer_main_yfs</td>
 <td style="text-align:right" class="num">56.5</td>
 <td style="text-align:right" class="num">25.8</td>
+<td style="text-align:right">−54%</td>
 </tr>
 <tr>
 <td>12</td>
 <td>com_cvr_v1a_exp_delay_cvr_xj</td>
 <td style="text-align:right" class="num">56.5</td>
 <td style="text-align:right" class="num">26.7</td>
+<td style="text-align:right">−53%</td>
 </tr>
 <tr>
 <td>13</td>
 <td>com_cvr_mmx_expa_trt_cvr_xj</td>
 <td style="text-align:right" class="num">56.4</td>
 <td style="text-align:right" class="num">27.0</td>
+<td style="text-align:right">−52%</td>
 </tr>
 <tr>
 <td>14</td>
 <td>com_cvr_v1a_exp_storyc_cvr_xj</td>
 <td style="text-align:right" class="num">56.4</td>
 <td style="text-align:right" class="num">26.7</td>
+<td style="text-align:right">−53%</td>
 </tr>
 <tr>
 <td>15</td>
 <td>com_cvr_inline_model_name_cvr_rj</td>
 <td style="text-align:right" class="num">56.0</td>
 <td style="text-align:right" class="num">26.9</td>
+<td style="text-align:right">−52%</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>单位 ms；<code>biz_predict_latency{function=&quot;cal_fea&quot;,strategy=&quot;op_first_latency&quot;,quantile=&quot;99&quot;}</code> 20h <code>avg_over_time</code>；d30 为同期约 630 个 deadline 30 pod 的平均，d10 为 pod 25pd5。</p>
-<p>瓶颈：生产 P = ceil(预测串行成本 / deadline)，上限 8。H&lt;64 的请求走串行（<code>hermes_op_first_min_parallel_batch=64</code>），但 H≥64 承担了大部分工作量（expa ctcvr 35% PV / 71% W，dnw 74% / 95%）。deadline 30 加上 M0 对重 PV 的低估，使重 PV 只得 1–2 个 Worker。replay 长尾 matrix（825 个 case）中：</p>
+<ol start="4">
+<li><strong>深入实验的对象</strong>：原方案指定了 dnw、expa ctcvr、expa cvr 三张图。它们分别排在第 2/6、第 1 和第 13 位，属于长尾模型。replay 与离线模拟只做这三张图。线上 Task 划分实验做的是 expa 图，manifest 按 OP 指纹命中共用这张图的 5 个模型。deadline 实验覆盖全部模型。</li>
+</ol>
+<h2 id="section-5">3. 怎么测</h2>
+<p>测试分三层。下一层用来确认上一层的结论能不能落到线上。</p>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
-<th scope="col">模型</th>
-<th scope="col">桶（prod busy）</th>
-<th style="text-align:right" scope="col">PV 数</th>
-<th style="text-align:right" scope="col">prod 完工</th>
-<th style="text-align:right" scope="col">prod Worker</th>
-<th style="text-align:right" scope="col">prod10 完工</th>
-<th style="text-align:right" scope="col">prod10 Worker</th>
+<th scope="col">层</th>
+<th scope="col">做法</th>
+<th scope="col">能证明什么</th>
+<th scope="col">不能证明什么</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>expa ctcvr</td>
-<td>≥40ms</td>
-<td style="text-align:right" class="num">5</td>
-<td style="text-align:right" class="num">50.4</td>
-<td style="text-align:right" class="num">1.6</td>
-<td style="text-align:right" class="num">18.9</td>
-<td style="text-align:right" class="num">4.4</td>
+<td>离线模拟</td>
+<td>用生产 pod 采集的 OP 耗时（7 天，expa ctcvr 1998 次、expa cvr 4526 次、dnw 1170 次模型调用），在 C++ 模拟器的 Python 镜像中对每个候选 × Worker 1–8 计算完工时间。</td>
+<td>候选能不能在理论上变快；Python 与 C++ 的预测逐桶相等。</td>
+<td>真实执行的调度开销和 CPU。</td>
 </tr>
 <tr>
-<td>dnw cvr</td>
-<td>≥60ms</td>
-<td style="text-align:right" class="num">70</td>
-<td style="text-align:right" class="num">42.6</td>
-<td style="text-align:right" class="num">1.9</td>
-<td style="text-align:right" class="num">18.7</td>
-<td style="text-align:right" class="num">4.6</td>
+<td>replay 真实执行</td>
+<td>Optimizer 生成固定计划 → manifest → 生产 Compiler 编译 → replay 执行。用广告精排 10 个 pod 的真实请求 capture。每个候选都与 golden 逐 case 比对输出。</td>
+<td>真实执行的完工时间、Worker 累计执行时间与正确性。</td>
+<td>线上并发与真实流量下的 p99。</td>
 </tr>
 <tr>
-<td>dnw ctcvr</td>
-<td>≥60ms</td>
-<td style="text-align:right" class="num">12</td>
-<td style="text-align:right" class="num">46.6</td>
-<td style="text-align:right" class="num">2.0</td>
-<td style="text-align:right" class="num">20.9</td>
-<td style="text-align:right" class="num">4.8</td>
+<td>线上</td>
+<td>X 部署：单 pod 前后对照；8 个 pod 交叉对照。广告精排：1 个 pod 以 deadline 10 运行 20 小时，对照其余 pod。</td>
+<td>线上 p97/p99 与 CPU/请求。</td>
+<td>全量后同宿主机的竞争（只在少数 pod 上测）。</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>完工为 DAG graph 时间中位（ms）。expa ctcvr 的重 PV 只有 5 个，只作方向参考。</p>
-<h2 id="section-4">2. 证据一：deadline 10（提高重 PV 的 P）</h2>
-<p><strong>fine 25pd5（20h，横向对照）</strong>。25pd5 自 2026-12-06 15:20 以 deadline 10 运行，对照同期约 630 个 deadline 30 pod：</p>
-<ul>
-<li>前 15 个高耗时模型 p99 全部下降 50%～57%（表见第 1 节）。p99 均值超过 40ms 的模型：对照 31/89，25pd5 0/89。</li>
-<li>峰值小时（对照组 p99 最高的小时）同样减半：expa ctcvr 82.0→40.5，dnw ctcvr 77.2→32.5，v1a exp_delay ctcvr 74.4→34.1，v1a storyc ctcvr 75.5→35.0（ms）。</li>
-<li>按时间占比，25pd5 仍有 16 个模型在部分时刻 p99&gt;40ms（expa ctcvr 4.6% 的时间，最高 <code>roi7d_sid484_a2_cyy_parpu_7d_cyy</code> 26.7%）。「0/89」是 20h 均值口径。</li>
-<li>低耗时模型有少量变差：<code>com_all_flexrec_gr_24hv5_hjt</code> 12.6→14.1（+12%），<code>com_dcvr_drop4card_1_hjt</code> 20.9→21.8（+5%）。</li>
-<li>CPU：25pd5 进程 CPU 与对照中位持平（16.94 vs 16.92 核），但请求数比对照中位低 6.5%（全体最低，原因未查），所以 CPU/请求 +7%。<code>async_cal_fea</code> 均值（各 Worker 耗时累加的代理，不是 CPU）在高耗时模型上 +10%～+19%（expa ctcvr +10.4%，dnw cvr +18.8%），串行路径 +2.4%（约为 pod 间底噪）。</li>
-<li>限制：25pd5 跑的是分支二进制（含运行期刷新），与对照不只差 deadline；X 上「固定 deadline 30，刷新前后」的对照为 ±3%，可作为这部分差异的量级参考。单 pod 改 deadline 也不反映全量后同宿主机的线程竞争。</li>
-</ul>
-<p><strong>X 85xq8（同 pod 前后，2026-12-06）</strong>。deadline 30 跑 300s 后切 10 跑 300s，再做一次 120s + 120s 复测：</p>
-<ul>
-<li>计划驱动模型 cal_fea p99 −36%，全部 cal_fea p99 −15%；同期串行对照组 +5%～+6%，降幅不是环境变好带来的。</li>
-<li>CPU/cal_fea 请求 +5.8%～+8.0%（cgroup <code>cpuacct.usage</code>，cal_fea 速率基本不变）。这是 CPU 成本的主要依据。</li>
-<li>单个高耗时模型（2 分钟窗口，噪声大）：expa ctcvr 81.4→70.9（−13%），feat_key_delay −4%，touch_resign −4%，v1a exp_delay cvr 0%。X 上没有出现 fine 那样的 −50%；原因未分离（窗口短、X 的模型与负载构成不同）。</li>
-</ul>
-<p>master <code>09b4f32554</code> 已把 <code>fine_ads</code>、<code>fine_trade</code> 模板的 <code>hermes_op_first_worker_deadline_ms</code> 改为 10，不含 X；尚未部署。部署与推全属于 rollout 决策。</p>
-<h2 id="section-5">3. 证据二：P 固定时的 Task 划分（replay）</h2>
-<p>路径：Optimizer 产出固定计划 → manifest → Compiler → replay 执行。每个候选都对 golden 逐 case 比对输出，全部通过。s4 用 10 个 fine pod 的真实 capture，H≥64，逐 PV 配对，分层 bootstrap 95% CI（文件 → 轮次 → PV）。<code>prod</code> 为生产计划（deadline 30），其 Worker 数 1.0–2.0，与生产一致。</p>
-<p>expa（ctcvr 与 cvr 共图），全体 H≥64 PV，相对同 P 的 S0：</p>
+<p><strong>上线前的正确性门槛</strong>：X 上 219 个 replay case 先全部对 golden 通过，exp 二进制才上线。线上每个 exp 进程打印 361 条固定计划日志，0 次被拒，0 次 Check failed。</p>
+<p><strong>线上 8 pod 交叉对照的设计</strong>：8 个 pod 分为 A、B 两组。每 5 分钟两组互换「合并小 Task」与「现有划分」，共 16 个周期（2026-12-08 00:16–01:37，低峰）。每个周期去掉前 60 秒，同一时刻的两组相互比较，并扣除两组 pod 固有的差异。同 pod 上没被改动的 v1a 模型作为对照。</p>
+<h2 id="section-6">4. 原方案测试点逐项完成情况</h2>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
-<th scope="col">P</th>
-<th scope="col">候选</th>
-<th scope="col">完工 vs S0 [95% CI]</th>
-<th scope="col">busy vs S0</th>
-<th style="text-align:right" scope="col">锁耗时 us</th>
+<th scope="col">方案章节</th>
+<th scope="col">测试点</th>
+<th scope="col">做了什么</th>
+<th scope="col">结果</th>
+<th scope="col">状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>§3 修证据缺口</td>
+<td>按 (capture, model, request_id) 关联候选数</td>
+<td>修正关联键；旧脚本有 5 个 key 被别的模型覆盖</td>
+<td>release cut 修正后重跑，收益仍为 0%</td>
+<td>完成</td>
+</tr>
+<tr>
+<td></td>
+<td>留出验证冻结划分与优先级</td>
+<td>优先级改为由训练日成本冻结；按天留一做交叉验证</td>
+<td>—</td>
+<td>完成</td>
+</tr>
+<tr>
+<td></td>
+<td>区分预测权重、实际权重诊断、真实测量</td>
+<td>分为三类：可部署的 generation 预测、训练日拟合、测试日实际（仅诊断）</td>
+<td>所有可部署候选只用 generation 预测</td>
+<td>完成</td>
+</tr>
+<tr>
+<td></td>
+<td>不用平均 M(P)≈W/P 排除优化</td>
+<td>改为每次调用每个 P 计算下界 max(串行成本/P, 最长 OP)</td>
+<td>见 §4 行</td>
+<td>完成</td>
+</tr>
+<tr>
+<td>§4 图结构</td>
+<td>三张图的 Slot Group、共享 OP、关键路径、并行度</td>
+<td>expa：1842 个 OP，64 个 Slot Group，最大的含 1654 个 OP；dnw：2056 个 OP，63 个 Slot Group，最大的含 1927 个 OP。可用并行度（串行成本 / 关键路径）为 15～27</td>
+<td>不计 Task 调度开销时，现有划分离下界 ≤0.4%</td>
+<td>完成</td>
+</tr>
+<tr>
+<td></td>
+<td>当前划分造成的额外等待</td>
+<td>同上，离线逐调用计算</td>
+<td>额外等待几乎全部来自每个 Task 的固定调度开销（P2 约 3us，P8 约 11.5us），不是图结构</td>
+<td>完成</td>
+</tr>
+<tr>
+<td>§5 候选</td>
+<td>1. 现有划分</td>
+<td>作为基线</td>
+<td>—</td>
+<td>完成</td>
+</tr>
+<tr>
+<td></td>
+<td>2. Release Cut、Entry Cut、分支拆分</td>
+<td>离线 + replay</td>
+<td>release cut 0%；release+entry cut 在 8 个 Worker 时 +7.4%；拆成单 OP 或按 OP 拆 +4%～+17%</td>
+<td>证伪（无差别拆分）</td>
+</tr>
+<tr>
+<td></td>
+<td>3. 合并小 Task</td>
+<td>离线 + replay + 线上</td>
+<td>离线 −8%～−15%；replay −5%～−13%；线上 p99 无变化</td>
+<td>replay 有效，线上无效</td>
+</tr>
+<tr>
+<td></td>
+<td>4. 关键路径拆分 + 小任务合并</td>
+<td>贪心 Sub-path 划分（离线 + replay + 线上单 pod）</td>
+<td>replay 在 4～8 个 Worker 时 −3%～−10%，弱于合并小 Task；离线结论相反；线上单 pod −1%</td>
+<td>未定；与合并小 Task 的组合未测</td>
+</tr>
+<tr>
+<td></td>
+<td>5. 其他高价值划分</td>
+<td>图结构分析没发现结构性空间（见 §4）</td>
+<td>—</td>
+<td>无新候选</td>
+</tr>
+<tr>
+<td></td>
+<td>Worker 1–8</td>
+<td>离线 1–8；replay 2/4/6/8</td>
+<td>见第 5 节</td>
+<td>完成</td>
+</tr>
+<tr>
+<td></td>
+<td>Task 优先级</td>
+<td>replay 比较 bottom-level、FIFO、反序</td>
+<td>差异在 ±3% 内，CI 都跨 0</td>
+<td>无效</td>
+</tr>
+<tr>
+<td>§6 真实执行</td>
+<td>打通固定计划入口</td>
+<td>隔离分支 <code>exp/op-first-joint-dag</code> 加 manifest 注入；记录计划 Worker 数与实际启动 Worker 数</td>
+<td>—</td>
+<td>完成</td>
+</tr>
+<tr>
+<td></td>
+<td>固定 DAG 比 Worker / 固定 Worker 比 DAG / 比优先级</td>
+<td>replay 4 批（每批多轮交错）</td>
+<td>见第 5 节</td>
+<td>完成</td>
+</tr>
+<tr>
+<td></td>
+<td>联合候选对比基线与最佳单项</td>
+<td>贪心 Sub-path 与合并小 Task 分别对比</td>
+<td>两者的组合未测</td>
+<td>部分</td>
+</tr>
+<tr>
+<td></td>
+<td>正确性</td>
+<td>所有 replay 运行都与 golden 逐 case 比对</td>
+<td>全部通过（如重调用实验 825/825，X 上线前 219/219）</td>
+<td>完成</td>
+</tr>
+<tr>
+<td></td>
+<td>记录 DAG 耗时、cal_fea、CPU/请求、Task 数、调度开销</td>
+<td>replay 记录完工时间、Worker 累计执行时间、取锁时间、Task 数；线上记录 cal_fea 与 cgroup CPU</td>
+<td>replay 的进程 CPU 受宿主机噪声影响，不可用</td>
+<td>完成</td>
+</tr>
+<tr>
+<td></td>
+<td>隔离 replay 与多模型负载</td>
+<td>隔离 replay 完成；多模型负载用线上真实流量代替</td>
+<td>没做并发 replay</td>
+<td>部分</td>
+</tr>
+<tr>
+<td>后续补充</td>
+<td>长尾优先、线上观察</td>
+<td>deadline 10 线上对照；X 上合并小 Task 单 pod 与 8 pod 对照</td>
+<td>见第 5 节</td>
+<td>完成</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-7">5. 结果</h2>
+<h3 id="section-8">5.1 Worker 数：deadline 30→10（线上）</h3>
+<p><strong>广告精排 pod 25pd5</strong>：2026-12-06 15:20 起以 deadline 10 运行。对照同期约 630 个 deadline 30 pod，统计 20 小时：</p>
+<ul>
+<li>p99 最高的 15 个模型，p99 下降 50%～57%（见第 2 节）。平均 p99 超过 40ms 的模型从 31 个降到 0 个。</li>
+<li>对照组最差的那一小时也减半：expa ctcvr 82.0→40.5，dnw ctcvr 77.2→32.5（ms）。</li>
+<li>按时间占比看，仍有 16 个模型在部分时刻 p99 超过 40ms（expa ctcvr 占 4.6% 的时间）。</li>
+<li>低耗时模型有少量变差：<code>com_all_flexrec_gr_24hv5_hjt</code> 12.6→14.1（+12%）。</li>
+<li>限制：25pd5 跑的是分支二进制，与对照组不只差 deadline。</li>
+</ul>
+<p><strong>X 部署 pod 85xq8</strong>：同一 pod 上 deadline 30 运行 300 秒后切到 10 运行 300 秒，之后再复测一次。</p>
+<ul>
+<li>使用并行计划的模型 cal_fea p99 −36%；串行路径的对照 +5%～+6%，说明降幅不是环境变好带来的。</li>
+<li>CPU/请求 +5.8%～+8.0%（cgroup <code>cpuacct.usage</code>）。</li>
+<li>单个模型的窗口只有 2 分钟，噪声大：expa ctcvr −13%，v1a exp_delay cvr 0%。</li>
+</ul>
+<h3 id="section-9">5.2 成本：花在哪里，怎么控制</h3>
+<p>replay 中 dnw 的重调用最多（dnw cvr 167 次、dnw ctcvr 25 次），下表用它们对比不同 Worker 配置。基线是生产计划（deadline 30）。</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">配置</th>
+<th style="text-align:right" scope="col">实际 Worker 数</th>
+<th style="text-align:right" scope="col">重调用完工（dnw cvr）</th>
+<th style="text-align:right" scope="col">重调用 Worker 累计执行时间</th>
+<th style="text-align:right" scope="col">轻调用完工（dnw cvr，293 次）</th>
+<th style="text-align:right" scope="col">轻调用 Worker 累计执行时间</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>生产（deadline 30）</td>
+<td style="text-align:right" class="num">1.7</td>
+<td style="text-align:right" class="num">37.2ms</td>
+<td style="text-align:right">基线</td>
+<td style="text-align:right" class="num">23.2ms</td>
+<td style="text-align:right">基线</td>
+</tr>
+<tr>
+<td>deadline 10</td>
+<td style="text-align:right" class="num">4.1</td>
+<td style="text-align:right">−57%</td>
+<td style="text-align:right" class="num">+2.3%</td>
+<td style="text-align:right">−57%</td>
+<td style="text-align:right" class="num">+0.5%</td>
+</tr>
+<tr>
+<td>固定 4 个 Worker</td>
+<td style="text-align:right" class="num">4</td>
+<td style="text-align:right">−57%</td>
+<td style="text-align:right" class="num">+0.2%</td>
+<td style="text-align:right">−70%</td>
+<td style="text-align:right" class="num">+2.7%</td>
+</tr>
+<tr>
+<td>固定 4 个 Worker + 合并小 Task</td>
+<td style="text-align:right" class="num">4</td>
+<td style="text-align:right">−58%</td>
+<td style="text-align:right" class="num">+1.1%</td>
+<td style="text-align:right">−72%</td>
+<td style="text-align:right" class="num">+3.7%</td>
+</tr>
+<tr>
+<td>固定 8 个 Worker</td>
+<td style="text-align:right" class="num">8</td>
+<td style="text-align:right">−75%</td>
+<td style="text-align:right" class="num">+12.7%</td>
+<td style="text-align:right">−82%</td>
+<td style="text-align:right" class="num">+15.9%</td>
+</tr>
+<tr>
+<td>固定 8 个 Worker + 合并小 Task</td>
+<td style="text-align:right" class="num">8</td>
+<td style="text-align:right">−77%</td>
+<td style="text-align:right" class="num">+8.4%</td>
+<td style="text-align:right">−84%</td>
+<td style="text-align:right" class="num">+9.7%</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li>dnw ctcvr 的重调用结论相同：deadline 10 为 −59% / +4.3%，固定 8 个 Worker 为 −77% / +11.7%。</li>
+<li>同一配置跑两份，Worker 累计执行时间会相差约 3%，所以 3% 以内的差异是噪声。</li>
+<li><strong>成本主要来自第 5～8 个 Worker</strong>。从 1～2 个加到 4 个，完工时间减半，CPU 几乎不变。从 4 个加到 8 个，完工再降约 40%，CPU 涨 7%～13%。</li>
+<li><strong>deadline 10 的成本只落在长尾上</strong>。线上的 Worker 累计耗时在长尾模型上 +10%～+19%（expa ctcvr +10.4%，dnw cvr +18.8%），串行路径只有 +2.4%，与 pod 间的差异同量级。</li>
+<li><strong>线上成本比 replay 高</strong>：线上 CPU/请求 +6%～+8%，replay 只有 +0%～+4%。replay 一次只执行一个请求，而且 Worker 累计执行时间不含取锁与唤醒，这部分差距没有拆分。</li>
+<li>合并小 Task 在 replay 中会让 8 个 Worker 时的 CPU 少涨约 4%，但线上 CPU/请求只有 −0.2% [−0.5, +0.1]，没有可测的节省。</li>
+</ul>
+<h3 id="section-10">5.3 Task 划分：replay 有收益，线上没有</h3>
+<p><strong>replay</strong>（广告精排 10 个 pod 的 capture，候选数 ≥64 的全部 expa 调用，与同 Worker 数的现有划分比较）：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">Worker 数</th>
+<th scope="col">合并小 Task（最佳阈值）</th>
+<th scope="col">贪心 Sub-path 划分</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>2</td>
-<td>S0+pack50us</td>
-<td>−4.7% [−6.9, −2.6]</td>
-<td>−2.6%</td>
-<td style="text-align:right" class="num">39</td>
-</tr>
-<tr>
-<td>2</td>
-<td>Grob2</td>
+<td>−4.7% [−6.9, −2.6]（50us）</td>
 <td>+1.7% [−0.7, +4.5]</td>
-<td>−1.6%</td>
-<td style="text-align:right" class="num">13</td>
 </tr>
 <tr>
 <td>4</td>
-<td>S0+pack10us</td>
-<td>−8.0% [−9.7, −6.1]</td>
-<td>−3.3%</td>
-<td style="text-align:right" class="num">185</td>
-</tr>
-<tr>
-<td>4</td>
-<td>Grob4</td>
+<td>−8.0% [−9.7, −6.1]（10us）</td>
 <td>−3.4% [−5.9, −0.9]</td>
-<td>−2.7%</td>
-<td style="text-align:right" class="num">63</td>
 </tr>
 <tr>
 <td>6</td>
-<td>S0+pack5us</td>
-<td>−9.9% [−12.1, −7.5]</td>
-<td>−4.0%</td>
-<td style="text-align:right" class="num">451</td>
-</tr>
-<tr>
-<td>6</td>
-<td>Grob6</td>
+<td>−9.9% [−12.1, −7.5]（5us）</td>
 <td>−6.1% [−8.2, −4.0]</td>
-<td>−8.1%</td>
-<td style="text-align:right" class="num">149</td>
 </tr>
 <tr>
 <td>8</td>
-<td>S0+pack10us</td>
-<td>−12.5% [−15.7, −9.6]</td>
-<td>−4.8%</td>
-<td style="text-align:right" class="num">375</td>
-</tr>
-<tr>
-<td>8</td>
-<td>Grob8</td>
+<td>−12.5% [−15.7, −9.6]（10us）</td>
 <td>−9.6% [−12.2, −7.3]</td>
-<td>−5.3%</td>
-<td style="text-align:right" class="num">184</td>
-</tr>
-<tr>
-<td>8</td>
-<td>S0（基准）</td>
-<td>—</td>
-<td>—</td>
-<td style="text-align:right" class="num">2627</td>
-</tr>
-<tr>
-<td>8</td>
-<td>S0dup（噪声底）</td>
-<td>+1.0% [−1.1, +3.3]</td>
-<td>+1.2%</td>
-<td style="text-align:right" class="num">2553</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>dnw（s4，PV 少，CI 更宽）方向一致：P8 pack10us −13.0% [−16.7, −8.7]，pack5us −13.7% [−17.6, −9.1]，Grob8 −6.4% [−11.6, −2.0]。</p>
-<ul>
-<li>这些是固定 P 的结果。deadline 10 下重 PV 实际只有 2.6～4.8 个 Worker，对应 P2–P4 的 packing 收益为 −4.7%～−8%。</li>
-<li>机制：每个 Task 有固定调度开销（取锁、唤醒），随 P 增长（s1–s3 实测 P2 约 3us、P8 约 11.5us）。S0 有 939 个 Task；pack10us 合并为 333–440 个（按桶）。锁耗时（全部 Worker 求和）P8 从 2627us 降到 375us，完工与 busy 同时下降。</li>
-<li>最优 θ 随 P 减小：P2 约 50–100us，P4 10–20us，P6/P8 5–10us；θ≥50us 在 P≥4 明显变慢（s1–s3：P8 pack50us +36.6%）。</li>
-</ul>
-<p><strong>高耗时 PV 上收益变小。</strong> replay 长尾 matrix 只看重 PV，同 P 下 packing 与 S0 的差距落在噪声底附近：</p>
-<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
-<thead>
-<tr>
-<th scope="col">模型（桶，PV 数）</th>
-<th style="text-align:right" scope="col">S0 P8</th>
-<th style="text-align:right" scope="col">S0dup P8</th>
-<th style="text-align:right" scope="col">pack10us P8</th>
-<th style="text-align:right" scope="col">Grob P8</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>dnw cvr（≥60ms，70）</td>
-<td style="text-align:right" class="num">11.8</td>
-<td style="text-align:right" class="num">11.4</td>
-<td style="text-align:right" class="num">11.0</td>
-<td style="text-align:right" class="num">12.2</td>
-</tr>
-<tr>
-<td>expa ctcvr（≥40ms，5）</td>
-<td style="text-align:right" class="num">12.3</td>
-<td style="text-align:right" class="num">11.5</td>
-<td style="text-align:right" class="num">11.2</td>
-<td style="text-align:right" class="num">12.9</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>重 PV 的 OP 本身更重，固定调度开销占比更小，packing 能省的部分也就更少。</p>
-<p><strong>贪心 Sub-path（Grob）未定。</strong> Grob 从整个 Slot Group 出发，前置依赖先行，分支分箱，每一刀在 M0 稳健打分下变快才接受。replay 中它在 P≥4 快于 S0，但不如同 P 的 packing。离线模拟（<code>gsum_h64.txt</code>）在 τ=10us（接近 P8 实测）下结论相反：Grob 不弱于 packing（expa ctcvr P8 −17.6% vs −16.5%，expa cvr P8 −24.4% vs −20.5%）。分歧未解释；Grob + packing 组合未测。只按中点 M0 打分的版本（G）会过拟合，P6/P8 退化。</p>
-<h2 id="section-6">4. 证据三：Task 划分在线 A/B（X）</h2>
-<p>上线前 replay gate：X 的 219 个 case，base golden 0 失败，s0、pack10、grob 各 219/219 通过。exp 二进制运行期通过 flag 切换 manifest；P 仍由 deadline 10 决定，只换 Task 划分与 rank。manifest 按 op 指纹命中 5 个同图模型：expa cvr/ctcvr、flexrec_list_drop cvr/ctcvr、touch_resign cvr。</p>
-<p><strong>8 pod 交叉 A/B（主证据）</strong>。X 的 8 个 pod 分为 A、B 两组各 4 个，每 5 分钟两组互换 pack10 / none，共 16 个周期（2026-12-08 00:16–01:37，低峰）。每周期去掉前 60s，同时刻组间配对，再按交叉设计分离组效应。<code>cal_fea</code> <code>op_first_latency</code>，pack10 相对 none：</p>
+<p>同一计划跑两份的差异是 +1.0% [−1.1, +3.3]。合并小 Task 有效的原因：每个 Task 有固定的调度开销，Worker 越多开销越大。8 个 Worker 时，取锁时间（所有 Worker 合计）从 2627us 降到 375us。</p>
+<p><strong>但只看重调用时收益变小</strong>：8 个 Worker 下，dnw cvr 重调用 11.8→11.0ms，expa ctcvr 重调用 12.3→11.2ms，与噪声同量级。重调用的 OP 本身更重，调度开销占比更小。</p>
+<p><strong>线上 8 pod 交叉对照</strong>（合并小 Task vs 现有划分，Worker 数仍由 deadline 10 决定）：</p>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
 <th scope="col">模型</th>
-<th scope="col">none 均值 / q97 / q99（ms）</th>
+<th scope="col">现有划分 均值 / p97 / p99（ms）</th>
 <th scope="col">均值</th>
-<th scope="col">q97</th>
-<th scope="col">q99</th>
+<th scope="col">p97</th>
+<th scope="col">p99</th>
 </tr>
 </thead>
 <tbody>
@@ -802,114 +987,108 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <td>−1.2% [−2.0, −0.3]</td>
 </tr>
 <tr>
-<td>touch_resign cvr</td>
-<td>12.1 / 22.0 / 25.5</td>
-<td>−1.9% [−2.5, −1.3]</td>
-<td>−0.1% [−1.5, +1.3]</td>
-<td>−0.1% [−1.9, +1.7]</td>
-</tr>
-<tr>
-<td>命中的 5 个模型合计</td>
+<td>被改动的 5 个模型合计</td>
 <td>13.4 / 23.8 / 27.3</td>
 <td>−2.8% [−3.1, −2.5]</td>
 <td>−0.9% [−1.4, −0.3]</td>
 <td>−0.9% [−1.6, −0.1]</td>
 </tr>
 <tr>
-<td>阴性对照：v1a 4 个模型（未命中）</td>
+<td>对照：v1a 4 个模型（未改动）</td>
 <td>13.0 / 22.7 / 26.0</td>
-<td>+0.1% [−0.2, +0.3]</td>
-<td>−0.2% [−0.6, +0.2]</td>
+<td>+0.1%</td>
+<td>−0.2%</td>
 <td>+0.1% [−0.6, +0.8]</td>
 </tr>
 </tbody>
 </table>
 </div>
 <ul>
-<li>
-<p>CPU/cal_fea 请求（cgroup <code>cpuacct.usage</code>）：−0.2% [−0.5, +0.1]。</p>
-</li>
-<li>
-<p>每组每周期 pack10 侧约 1.6 万个目标模型请求（expa ctcvr 约 3 千个）；串行路径（H&lt;64，不受 packing 影响）的 q97/q99 均在 ±1% 内。</p>
-</li>
-<li>
-<p>阴性对照（同 pod 上未命中 manifest 的 v1a 高耗时模型）为 0，CI ±1%：测量足够灵敏，q99 无效果是真实结论，不是噪声掩盖。</p>
-</li>
-<li>
-<p>均值下降约 3%、q99 不变：packing 省下的是中等 PV 的调度开销，长尾 PV 由 P 决定。</p>
-</li>
-<li>
-<p>限制：低峰时段；高峰多请求并发下锁竞争更重，收益可能更大，未测。</p>
-</li>
+<li>对照模型的变化为 0，CI 在 ±1% 内，说明测量能分辨 1% 的变化。p99 不变是真实结论，不是噪声掩盖。</li>
+<li>均值降 3%、p99 不变：合并小 Task 省下的是中等调用的调度开销，长尾由 Worker 数决定。</li>
+<li>限制：只在低峰测了；高峰时锁竞争更重，收益可能更大，未测。</li>
 </ul>
-<p><strong>单 pod 轮换（2026-12-07 21:30–22:30，高峰）</strong>。2mmsk 上 none → s0 → pack10 → grob，每窗 300s，3 轮。目标组 q99 以同 pod 其他并行模型 q99 归一，逐轮与 none 配对：</p>
-<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<h2 id="section-11">6. 原方案要求回答的 8 个问题</h2>
+<div class="table-wrap"><table>
 <thead>
 <tr>
-<th scope="col">候选</th>
-<th style="text-align:right" scope="col">原始 q99 vs none</th>
-<th scope="col">归一后逐轮</th>
-<th style="text-align:right" scope="col">归一均值</th>
+<th scope="col">问题</th>
+<th scope="col">回答</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>s0</td>
-<td style="text-align:right">−2.7%</td>
-<td>+0.1% +0.2% +0.7%</td>
-<td style="text-align:right" class="num">+0.3%</td>
+<td>当前 Task DAG 的主要性能限制是什么？</td>
+<td>生产上是重调用的 Worker 太少（deadline 30 下 1.6～2 个）。图结构本身不是瓶颈：不计调度开销时，现有划分离下界 ≤0.4%。</td>
 </tr>
 <tr>
-<td>pack10</td>
-<td style="text-align:right">−1.0%</td>
-<td>−2.9% −3.9% +0.2%</td>
-<td style="text-align:right">−2.2%</td>
+<td>不同 Sub-path 划分和 Task 组合实际改变了什么？</td>
+<td>只改变了 Task 数，也就是调度开销。拆分会增加 Task 数，所以变慢；合并会减少 Task 数，所以在 replay 中变快。</td>
 </tr>
 <tr>
-<td>grob</td>
-<td style="text-align:right">−1.5%</td>
-<td>−1.3% +0.3% −2.7%</td>
-<td style="text-align:right">−1.2%</td>
+<td>不同 Worker 数下，最优 Task DAG 是否不同？</td>
+<td>不同。合并阈值要随 Worker 数变小：2 个 Worker 用 50～100us，4 个用 10～20us，6～8 个用 5～10us。阈值 ≥50us 时，8 个 Worker 会变慢 37%。</td>
+</tr>
+<tr>
+<td>相同 CPU 预算下，哪种方案延迟最短？</td>
+<td>CPU 基本不涨时，4 个 Worker（deadline 10 的平均水平）最快，重调用 −57%。Task 划分在线上不改变这个结论。</td>
+</tr>
+<tr>
+<td>相同延迟下，哪种方案 CPU 最低？</td>
+<td>在重调用 −57% 这一档，现有划分和合并小 Task 的 CPU 差异在噪声内（+0.2% vs +1.1%）。</td>
+</tr>
+<tr>
+<td>当前可行的延迟与 CPU 前沿是什么？</td>
+<td>生产计划（基线）→ 4 个 Worker（−57%，CPU +0～2%）→ 8 个 Worker（−75%，CPU +7～13%）。三点均来自 replay 重调用；线上 deadline 10 的整体成本为 +6～8%/请求。</td>
+</tr>
+<tr>
+<td>哪些候选已被充分证伪，哪些仍有空间？</td>
+<td>证伪：无差别拆分（release cut、entry cut、单 OP、按 OP）、合并阈值 ≥50us、改优先级。线上无效：合并小 Task。未定：贪心 Sub-path 划分，以及它与合并小 Task 的组合。</td>
+</tr>
+<tr>
+<td>最终推荐的执行策略及最小生产改动是什么？</td>
+<td>deadline 30→10，只改配置（master 已改模板，待部署）。不改 Optimizer、Compiler 或 runtime。</td>
 </tr>
 </tbody>
 </table>
 </div>
-<ul>
-<li>s0 与 none 计划相同（生产分包器在这张图上产出的就是 S0），原始 q99 却差 −2.7%：单 pod 窗口漂移大于效应。</li>
-<li>expa ctcvr 只有约 4 rps；与 none 同计划的 s0 单模型配对差为 −3.7%～+3.9%，pack10 三轮 −7.4%、−6.5%、+6.9%。单 pod 分辨不了单个模型。</li>
-<li>运行期约 450 行固定计划日志（S0 180、pack10 135、Grob 135），0 次拒绝。</li>
-</ul>
-<h2 id="section-7">5. 适用性与建议</h2>
+<h2 id="section-12">7. 建议</h2>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
 <th scope="col">方向</th>
-<th scope="col">对高耗时模型的效果</th>
+<th scope="col">长尾 p99 效果</th>
 <th scope="col">成本</th>
 <th scope="col">建议</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>deadline 10（提高重 PV 的 P）</td>
-<td>fine 单 pod：前 15 模型 p97/p99 约 −50%，峰值小时同样减半；X 单 pod 单模型 0%～−13%</td>
+<td>deadline 30→10</td>
+<td>线上 −50%～−57%（广告精排单 pod）</td>
 <td>CPU/请求 +6%～+8%</td>
-<td>部署 master 的 fine 模板（rollout 决策，需人工确认）；先灰度多 pod，确认全量后的线程竞争与 CPU</td>
+<td>上线；先多 pod 灰度（需人工决定）</td>
 </tr>
 <tr>
-<td>小 θ packing（θ 随 P）</td>
-<td>replay 全体 −8%～−13%，重 PV 3%～7%；线上 8 pod：q99 无可测收益，均值 −3%</td>
-<td>生成期离线计算，CPU 不变</td>
+<td>Worker 上限 8→4</td>
+<td>未测；replay 推算重调用仍有约 −57%</td>
+<td>推算比 deadline 10 更低</td>
+<td>灰度后如果 CPU 超预算再测</td>
+</tr>
+<tr>
+<td>合并小 Task</td>
+<td>线上 p99 无变化</td>
+<td>线上 CPU 不变</td>
 <td>不上线</td>
 </tr>
 <tr>
-<td>贪心 Sub-path（Grob）</td>
-<td>replay 弱于 packing，离线不弱于；线上单 pod −1%</td>
-<td>生成期离线计算</td>
-<td>未定，不投入</td>
+<td>贪心 Sub-path 划分</td>
+<td>replay 弱于合并小 Task</td>
+<td>—</td>
+<td>不投入</td>
 </tr>
 <tr>
-<td>无差别细拆、大 θ packing、Priority、B1</td>
+<td>拆分、大阈值合并、改优先级、条件通知</td>
 <td>变慢或无效</td>
 <td>—</td>
 <td>不做</td>
@@ -917,25 +1096,19 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<p>会改变建议的证据：</p>
+<p>会改变建议的情况：</p>
 <ul>
-<li>deadline 10 灰度多 pod 后，高耗时模型 q99 降幅明显小于单 pod，或整体 CPU 增量超出容量预算：改为按模型或按桶限制 P，不做全局回退。</li>
-<li>高峰时段的多 pod A/B 中，packing 对高耗时模型 q99 的收益 CI 不跨 0 且 ≥5%：重新评估 packing。</li>
+<li>多 pod 灰度时，长尾 p99 的降幅明显小于单 pod，或 CPU 增量超出容量预算：改为限制 Worker 上限，或只对长尾模型调整 deadline，不整体回退。</li>
+<li>高峰期多 pod 对照中，合并小 Task 让长尾 p99 降幅 ≥5% 且 CI 不跨 0：重新评估合并小 Task。</li>
 </ul>
-<p>覆盖缺口：</p>
+<h2 id="section-13">8. 覆盖缺口与限制</h2>
 <ul>
-<li>Task 划分的 replay 只覆盖 expa、dnw 两张图（前 15 中的 4 个）；在线 A/B 只覆盖 expa 同图的 5 个模型，dnw 无在线数据。</li>
-<li>未覆盖的高耗时模型：v1a（exp_delay、storyc）、bx_roi_merge、inline_model_name、feav2 ctr ×3、feat_key_delay。它们的 deadline 10 收益已在 fine 25pd5 上覆盖。</li>
+<li>replay 只覆盖 expa、dnw 两张图（前 15 中的 4 个模型）。线上 Task 划分对照只覆盖 expa 图的 5 个模型。v1a、bx_roi_merge、inline_model_name、feav2 等长尾模型只有 deadline 10 的线上数据。</li>
+<li>deadline 10 的线上证据来自单 pod，不反映全量后同宿主机的线程竞争。</li>
+<li>replay 一次执行一个请求，没有跨请求竞争；宿主机有其他负载，靠交错轮次、逐调用配对和同计划双份测噪声底控制。</li>
+<li>候选只用可部署的 generation 预测生成。replay 没有严格的留出日；严格留出只在离线评估的按天留一中成立。</li>
 </ul>
-<h2 id="section-8">6. 方法与限制</h2>
-<ul>
-<li>replay 宿主机有其他负载。用交错轮次、逐 PV 配对、同 P 的 S0 与 S0 副本噪声底控制。busy 是活跃 CPU 代理，不含锁与唤醒等待；进程级 CPU 噪声过大，未采用。</li>
-<li>replay 一次执行一个请求，没有跨请求竞争。</li>
-<li>离线候选与 rank 只用 M0（可部署的 generation 预测）；没有严格留出日，严格留出只在离线生产样本的按天留出中成立。</li>
-<li>「replay 长尾 matrix」是 replay 真实执行（825 个 case，12 个配置 × 3 轮，全部 825/825 通过），不是离线模拟。</li>
-<li><code>replay_runner</code> 原先把线上已不读取的 <code>fea_runner_threads</code> 当作 op_first 模式参数；已在 <code>fix/remove-dead-fea-runner-threads</code> 修正。本报告的 <code>prod</code> 基线走生产 runtime 路径，Worker 数 1.0–2.0，与生产 deadline 30 一致。</li>
-</ul>
-<h2 id="section-9">产物</h2>
+<h2 id="section-14">产物</h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -949,12 +1122,12 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <td><code>.scratch/op-first-subpath-task/JOINT_PLAN.md</code></td>
 </tr>
 <tr>
-<td>s4 replay 分析</td>
-<td><code>joint/s4_strat_expa_trt.txt</code>、<code>joint/s4_strat_dnw_add50.txt</code></td>
+<td>图结构分析</td>
+<td><code>joint/graph_analysis.json</code>、<code>joint/gap.json</code></td>
 </tr>
 <tr>
-<td>replay 长尾 matrix</td>
-<td><code>joint/tail_monitor/tailcmp_st_tail.txt</code></td>
+<td>replay 分析</td>
+<td><code>joint/s4_strat_expa_trt.txt</code>、<code>joint/s4_strat_dnw_add50.txt</code>、<code>joint/tail_monitor/tailcmp_st_tail.txt</code></td>
 </tr>
 <tr>
 <td>离线贪心 Sub-path</td>
@@ -962,15 +1135,11 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tr>
 <tr>
 <td>deadline 10 线上对照</td>
-<td><code>joint/tail_monitor/d10_*.json</code>、<code>hr_*.json</code>、<code>acf_*.json</code>、<code>p97p99_exceed.json</code></td>
+<td><code>joint/tail_monitor/d10_*.json</code>、<code>acf_*.json</code>、<code>p97p99_exceed.json</code></td>
 </tr>
 <tr>
-<td>X 单 pod A/B</td>
-<td><code>joint/x-online-20261207.md</code></td>
-</tr>
-<tr>
-<td>X 8 pod 交叉 A/B</td>
-<td><code>joint/x-multi-20261208.md</code></td>
+<td>X 单 pod / 8 pod 对照</td>
+<td><code>joint/x-online-20261207.md</code>、<code>joint/x-multi-20261208.md</code></td>
 </tr>
 <tr>
 <td>固定计划注入</td>
