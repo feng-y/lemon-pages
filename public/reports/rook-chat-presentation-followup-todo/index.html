@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Chat 后续 TODO · 合入后的验证与改进</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="rook-chat-后续-todo--合入后的验证与改进">Rook Chat 后续 TODO · 合入后的验证与改进</h1>
+<blockquote>
+<p>状态：本轮修复已合入；以下为未开始的独立后续任务（非当前合入阻塞项）。登记日期：2026-12-07，北京时间。任务由后续 Session 分别执行，不要求使用原有 worktree。</p>
+</blockquote>
+<h2 id="1-已关闭的工作与基线">1. 已关闭的工作与基线</h2>
+<p>本轮 Chat 公开输出呈现改造及异常终态的两个缺陷已经关闭，不再重复立项。当前远端 main 合入提交为 <code>6d4f152</code>，包含修复提交 <code>297d308</code>（此次登记时通过 git ls-remote 确认）。</p>
+<table>
+<thead>
+<tr class="header">
+<th>已完成事项</th>
+<th>已取得证据</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>执行说明、待分类公开输出、明确阶段性回答和保存正文分离</td>
+<td>AssistantPresentation 统一展示决策；已合入</td>
+</tr>
+<tr class="even">
+<td>多段阶段性富回答 Stop 后退化为 JSON</td>
+<td>预发构建回放：两个指标卡、两张表正常展示，原始 rook-view 代码块为零；共用 dataRef 一次请求</td>
+</tr>
+<tr class="odd">
+<td>早期 Final 后的未完成公开输出不可默认阅读</td>
+<td>预发构建回放：A、B 按序各出现一次，分别标已完成和未完成，空 start 不清除 B</td>
+</tr>
+<tr class="even">
+<td>核心回归</td>
+<td>独立复跑 78/78；开发验收报告记录流水线 1003 项通过、33 项跳过、0 失败</td>
+</tr>
+<tr class="odd">
+<td>预发</td>
+<td>验收报告记录两个实例健康就绪；真实 SSO 浏览器验证 Pi 保存回答、工具调用和 Stop</td>
+</tr>
+</tbody>
+</table>
+<p>独立评审核查了源码、合入状态及核心测试；预发、全量流水线和具体浏览器结果来自已提交的验收报告，并非本次重新执行。Claude Code、Codex 的真实 Provider 环境仍有覆盖缺口。当前不把缺少验收证据等同于已经发现缺陷。</p>
+<p>关联材料：<a href="https://pages.lemonyhn.top/reports/rook-chat-output-presentation-fix/">原修复方案</a> · <a href="https://pages.lemonyhn.top/reports/rook-chat-output-presentation-prototype/">原 UI 原型</a> · <a href="https://pages.lemonyhn.top/reports/rook-ui-design-standard/">长期 UI 规范及第一轮实施</a>。</p>
+<h2 id="2-后续-todo">2. 后续 TODO</h2>
+<table>
+<thead>
+<tr class="header">
+<th>ID</th>
+<th>优先级</th>
+<th>任务</th>
+<th>当前状态</th>
+<th>启动条件</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>CHAT-FOLLOW-01</td>
+<td>P1</td>
+<td>Claude Code、Codex 真实 Provider 异常终态验收</td>
+<td>待执行</td>
+<td>具备已授权的测试环境与 Provider</td>
+</tr>
+<tr class="even">
+<td>CHAT-FOLLOW-02</td>
+<td>P2</td>
+<td>Claude 多文本块覆盖关系的精确识别</td>
+<td>待取证</td>
+<td>真实样本证明保守展示产生有价值的改进空间</td>
+</tr>
+<tr class="odd">
+<td>CHAT-FOLLOW-03</td>
+<td>P2</td>
+<td>复杂插话、重试、多阶段输出组合验证</td>
+<td>待执行</td>
+<td>优先复用 01 获得的真实执行记录；独立 Session</td>
+</tr>
+</tbody>
+</table>
+<h3 id="chat-follow-01--补齐真实-provider-的验收">CHAT-FOLLOW-01 · 补齐真实 Provider 的验收</h3>
+<p><strong>目的：</strong> 证明已合入的呈现契约在 Claude Code、Codex 实际模型服务下仍成立。此前真实 CLI 使用合成 Provider；预发的真实模型验证覆盖 Pi，而两个精确异常序列使用回放。本任务首先是补证据，不预设 Runtime 存在缺陷，不重写 adapter。</p>
+<p>行动：基于任务启动时最新 main，沿用现有 SSO 和获准测试会话，在两个 Runtime 各执行至少一轮正常工具后回答，以及一轮工具运行或有可读输出时的 Stop；以真实事件为依据，补一项实际出现的失败或中断样本。多阶段富回答、插话等特定序列若自然出现则纳入证据；若未出现，记录未触发，使用合成回放验证设计，不冒充真实复现。保持测试数据和 Provider 凭据隔离，不使用生产业务数据构造样本。</p>
+<p>通过标准：每个 Runtime 分别提供实际版本、Provider（脱敏）、Run 终态、相关输出 identity/phase/outcome/覆盖标记、真实页面与刷新后结果；正常回答仅一个权威副本，Stop 保留有效公开输出，撤回内容不复活，未确认工具可见，富组件不重复挂载。真实 Provider 未获授权或无法使用则记为阻塞，不能用 Pi 或固定 Provider 替代。仅当实际复现缺陷时才提交相应最小修复。</p>
+<p>交付：两 Runtime 的独立验收结论、脱敏事件回放、关键状态真实截图及失败证据（如有）。建议沿用现有 <code>scripts/check-chat-presentation.py</code> 与 Runtime 专项测试入口；不新增平台。</p>
+<h3 id="chat-follow-02--claude-多文本块覆盖关系">CHAT-FOLLOW-02 · Claude 多文本块覆盖关系</h3>
+<p><strong>目的：</strong> 减少已保存回答与执行记录的重复文本，同时不丢失未覆盖的真实中间输出。</p>
+<p>现有 <code>matchingClaudeResponse</code> 在同 Run、完整回放、唯一明确候选且全文匹配时才确认覆盖。此前 Claude Code CLI 双文本块样本产生两条 unknown，保存正文只包含第二条。公开 outputId 不携带足以确定原生消息分组的证据。因此当前保守保留两块原文是经过评审的合理降级，不是本次遗留的 P0 Bug。</p>
+<p>行动：先从获准真实 Claude CLI 样本核对 message/block 与 result 的实际关系，区分单 block、多 block、插话后多 Turn、相同文本不同 identity、重试与失败。用实际证据判断现有公开字段能否证明哪一块被保存正文覆盖。只有确认可稳定识别且重复内容确实影响使用时，才设计最小覆盖改进；若必须扩大原生采集或改变 RunEvent，先单独评审必要性、兼容性及采集边界，不直接扩大当前任务。</p>
+<p>通过标准：每个被抑制的输出有明确可复查的同 Run 覆盖依据；已覆盖正文不再重复显示；未覆盖或不确定原文可访问；不同 identity 的相同文本不被误删；重连、旧记录、多 Turn、截断、撤回及失败时不误判。若现有证据无法支持更精细识别，保持现状并记录边界，也可关闭本次研究任务，不为追求覆盖率强制修改 Runtime。</p>
+<p>交付：真实事件与保存正文的对应表、可行性结论；必要时提供实现差异及针对性回归。</p>
+<h3 id="chat-follow-03--复杂执行组合验证">CHAT-FOLLOW-03 · 复杂执行组合验证</h3>
+<p><strong>目的：</strong> 在已完成异常终态修复基础上，发现多输出生命周期组合中尚未覆盖的正确性问题。不是再次修改整体 Activity 或重复运行已有性能矩阵。</p>
+<p>优先取证场景：</p>
+<table>
+<thead>
+<tr class="header">
+<th>场景</th>
+<th>验收条件</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>多次插话、多个已完成结果和后来未完成输出</td>
+<td>首事件顺序正确；有效结果可读；空 start 不清除原文</td>
+</tr>
+<tr class="even">
+<td>多个 partial 富回答与共享或独立 dataRef</td>
+<td>各有效输出有正确 owner，组件实例符合输出身份；共享 dataRef 无额外重复请求</td>
+</tr>
+<tr class="odd">
+<td>retry 与 output_discarded 交错、迟到帧</td>
+<td>已撤回输出不复活；非撤回、相关内容按契约保留；结果未知不标成功</td>
+</tr>
+<tr class="even">
+<td>保存正文、终态、回放分页与网络中断交错</td>
+<td>从原 cursor 续接；可确定覆盖才抑制原文；恢复入口可达；换 Session 不串状态</td>
+</tr>
+<tr class="odd">
+<td>阅读、展开及键盘焦点跨终态</td>
+<td>阅读位置与焦点合理保留；同一输出不挂载两份；关闭后收回执行记录</td>
+</tr>
+</tbody>
+</table>
+<p>行动：先比较现有 browser fixture 和 01 的真实事件，选出尚未被覆盖且有现实依据的组合。对每个新增组合制作最小事件夹具，先记录现有行为、预期与证据，再决定是否需要改代码。真实 Runtime 未触发的组合只能标注合成验证，不推断生产发生率。</p>
+<p>通过标准：受影响的场景有可复现证据和明确断言；发现缺陷时优先最小修复并复跑相关既有回归，按影响决定是否增加性能测量；未发现缺陷时提交已验证范围与未覆盖边界，不制造改造工作。</p>
+<h2 id="3-执行和验收约束">3. 执行和验收约束</h2>
+<p>三项后续 TODO 分别在独立 Session 推进；不重新打开本轮已合入的两个缺陷。先验证 01，再根据 01 的事实决定 02 的改进是否值得实施；03 可复用同一证据，避免重复采集。任务启动时核对最新 main、项目 AGENTS.md、UI_DESIGN.md、CHAT_UI_BASELINE.md 与 DESIGN.md，不限定开发目录。保持 Runtime Agent Loop、权限、持久化和 Observer 采集边界，除非另有经评审的必要改动。</p>
+<p>每项实际产物必须给出具体可审查结果：已验证、发现缺陷、已修复或无法验证（写明原因）。仅发现新的严重正确性缺陷时才进入新的修复任务；本页不是发布门禁，也不要求先完成这些 TODO 才使用当前已合入版本。后续报告使用同一专题登记，并将任务 ID 和证据关联到本页。</p>
+<p><strong>当前登记结论：</strong> 已合入工作关闭；三个非阻塞 TODO 待后续执行。本页不代表已启动测试、已建立新的 Runtime 采集能力或已完成生产验收。</p>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
