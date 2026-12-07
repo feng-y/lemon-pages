@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Native Performance Parity：按一致性粒度收敛执行路径</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="rook-native-performance-parity按一致性粒度收敛执行路径">Rook Native Performance Parity：按一致性粒度收敛执行路径</h1>
+<p><strong>方案评审：通过，允许进入实施。不是开发完成或性能验收。</strong> 核心决策：普通 RunEvent 后台有序持久化；执行风险按安全区间而不是逐工具提交；Checkpoint 在运行期间增量准备、在必要边界原子确认。继续使用 MySQL 和原生 Runtime，不增加分布式消息队列、持久卷或 Runtime fork。</p>
+<p>本方案接受异常情况下部分过程事件缺失及自动恢复精度适度下降的 trade-off，但正常执行、滚动发布和正常结束仍尽量完整保留事件。最终回复、执行权、授权和业务回执不降级。不得用提前返回 ACK 掩盖仍然存在的结算延迟。</p>
+<h2 id="1-证据与目标">1. 证据与目标</h2>
+<p>代码基线：Rook 当前已合入 Runtime 收敛的 main。性能来源：前一轮 Runtime 收敛验收与开发验证报告；不是本次新测量。三种实际 Runtime（Pi 1.7.0、Claude Code 2.1.332 / SDK 0.3.332、Codex 0.169.0），固定 Provider、本地 MySQL、同任务；每版本一个冷 Turn、普通及 Bash 热 Turn 各 30 个。</p>
+<table>
+<thead>
+<tr class="header">
+<th>Runtime</th>
+<th style="text-align: right;">普通热 p95 原生 → Rook</th>
+<th style="text-align: right;">配对附加 p95</th>
+<th style="text-align: right;">Bash 热 p95 原生 → Rook</th>
+<th style="text-align: right;">配对附加 p95</th>
+<th style="text-align: right;">冷 Turn 原生 → Rook</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Pi</td>
+<td style="text-align: right;">22 → 191 ms</td>
+<td style="text-align: right;">177 ms</td>
+<td style="text-align: right;">59 → 262 ms</td>
+<td style="text-align: right;">230 ms</td>
+<td style="text-align: right;">1232 → 6711 ms</td>
+</tr>
+<tr class="even">
+<td>Claude Code</td>
+<td style="text-align: right;">76 → 281 ms</td>
+<td style="text-align: right;">232 ms</td>
+<td style="text-align: right;">284 → 525 ms</td>
+<td style="text-align: right;">238 ms</td>
+<td style="text-align: right;">749 → 2239 ms</td>
+</tr>
+<tr class="odd">
+<td>Codex</td>
+<td style="text-align: right;">71 → 152 ms</td>
+<td style="text-align: right;">106 ms</td>
+<td style="text-align: right;">173 → 229 ms</td>
+<td style="text-align: right;">89 ms</td>
+<td style="text-align: right;">86 → 1178 ms</td>
+</tr>
+</tbody>
+</table>
+<p>注意：配对附加耗时来自逐样本差值再取 p95，不等于两个 p95 相减。冷启动只有单次样本。独立真实 Provider 九个热 Turn 的阶段 p95：平台准备 18/25/18 ms，事件持久化 205/174/169 ms，Checkpoint 准备 91/8/4 ms。阶段计时独立且存在重叠，不能直接相加为端到端收益。</p>
+<p>更重要的长历史证据：20 MiB 历史时，三个 Runtime 的候选热 Turn p50 为 2695/2088/2612 ms；原生为 522/247/709 ms。各格仅 3 个热样本，不作为可靠分位数，但足以证明长 Session 必须纳入本轮关键路径优化。</p>
+<h3 id="目标与边界">目标与边界</h3>
+<ul>
+<li>普通热 Turn 的平台开销趋近两次必要的业务提交加轻量 IPC；普通 Event、工具数量、历史总大小不得成为同步开销的主要线性变量。</li>
+<li>Chat、Automation、Bot、Agent Task 复用同一执行机制；保留 SSO、Workspace、Provider、权限、租约和原生 Session 语义。</li>
+<li>不削弱原生容量，不裁剪最终回复，不把所有 Bash 默认为只读，不新增平台自定义的工具执行限制。</li>
+<li>不重做 Skill 装载、Runtime adapter 或 SuperAgent；冷启动只治理实际证据发现的重复准备。</li>
+<li>当前生产 RTT、锁等待和目标可达性尚未测量。实施开始先冻结原生基线与必要业务提交的真实成本。</li>
+</ul>
+<h2 id="2-调研与选择">2. 调研与选择</h2>
+<table>
+<thead>
+<tr class="header">
+<th>参考</th>
+<th>已核实机制</th>
+<th>采用及边界</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="https://github.com/openai/codex/blob/main/codex-rs/rollout/src/recorder.rs">Codex RolloutRecorder</a> 与 <a href="https://github.com/openai/codex/blob/main/codex-rs/thread-store/src/local/live_writer.rs">live writer</a></td>
+<td>后台 Writer，区分 AddItems、Persist、Flush、Shutdown；Writer 保持所有权至排空</td>
+<td>采用接收/提交/排空分离；本地文件语义不能直接替代 Rook 跨 Pod 租约</td>
+</tr>
+<tr class="even">
+<td><a href="https://github.com/pingdotgg/t3code/blob/main/docs/internals/01_architecture.md">t3code Architecture</a></td>
+<td>业务事件和投影事务提交，外部 I/O 后置；Provider 结束与 checkpoint 结算分离</td>
+<td>分开显示 RuntimeComplete 与 DurableComplete；不照搬事件溯源或 outbox 框架，不假定其部署与 Rook 相同</td>
+</tr>
+<tr class="odd">
+<td>内部 Sage 固定参考源码 session-manager.ts:766–841、session-turn-drain.ts</td>
+<td>有序异步队列、入队捕获 Lease、停止准入和排空；关键会话保存失败仍可能使 Lease 失效</td>
+<td>采用所有权和 Drain；普通展示事件不继承其会话保存失败语义</td>
+</tr>
+<tr class="even">
+<td>Rook 原生 Pi / Claude Code / Codex</td>
+<td>已有 resident process、原生 Context 文件/JSONL、共享 MySQL checkpoint、恢复和 handoff</td>
+<td>保持原生权威数据和恢复路径；不再额外强一致保存每个展示事件</td>
+</tr>
+</tbody>
+</table>
+<p>选择现有进程内有序队列加 MySQL：部署简单、历史兼容、跨 Pod 读取无需新增组件。暂不选择 Redis/Kafka 或共享文件系统；进程崩溃允许丢失尚未提交的过程尾部。跨 Pod UI 先保留数据库游标，优化提交后通知及轮询，而不是先建设另一个可靠事件总线。</p>
+<h2 id="3-当前关键路径源码证据">3. 当前关键路径：源码证据</h2>
+<table>
+<thead>
+<tr class="header">
+<th>代码位置</th>
+<th>已核实行为</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>native-worker.ts:149；isolated.ts:636–675</td>
+<td>events_saved 在 onEvents 写入后才发；普通事件失败可能 stop</td>
+<td>DB RTT 进入 IPC ACK 与 Agent Loop</td>
+</tr>
+<tr class="even">
+<td>manager.ts:838–850；store.ts:759–777,971–982</td>
+<td>appendEvents 每批 mutateRun；锁 Session、Run、查询尾序号、插入；ownedRun 还读取 prompt/response 分片</td>
+<td>每批多 SQL，长输入读放大，与 Stop/Lease 竞争</td>
+</tr>
+<tr class="odd">
+<td>pi-rpc.ts:286–319；native.ts:810–815；store.ts:1209–1218</td>
+<td>Pi tool start、等待展示事件持久化、tool complete 分别确认</td>
+<td>每工具多次远端提交；Claude Code/Codex 也有开始计数</td>
+</tr>
+<tr class="even">
+<td>api.ts:255–265,317–345；web/run-events.ts:36–45</td>
+<td>SSE 查询 RunEvent，50/200 ms 轮询，客户端要求连续 seq</td>
+<td>展示延迟与 SQL 查询放大；不可直接发送未持久化 seq</td>
+</tr>
+<tr class="odd">
+<td>context.ts:375–415,448–477；native-context-format.ts</td>
+<td>prepare 读 Head、校验完整 JSONL/前缀；write 再读 Head、计算 hash、遍历全部分块</td>
+<td>增量存储仍有全量处理，历史越长越重</td>
+</tr>
+<tr class="even">
+<td>manager.ts:515–561,620–705；store.ts:613–661</td>
+<td>准入与执行准备多次读取配置、Session 和 Lease</td>
+<td>保留必要校验，合并重复读取；不绕过鉴权</td>
+</tr>
+<tr class="odd">
+<td>manager.ts:1132–1147；server.ts:840–871</td>
+<td>已有停止准入、等待活跃 Run、关闭 DB；默认总宽限 60 秒，尾部预留 5 秒</td>
+<td>直接接入 Drain 生命周期，不另建 Shutdown 服务</td>
+</tr>
+</tbody>
+</table>
+<p>所有位置以实施开始 HEAD 复核为准。不得依据报告行号机械重构。</p>
+<h2 id="4-一致性契约粒度由业务风险决定">4. 一致性契约：粒度由业务风险决定</h2>
+<table>
+<thead>
+<tr class="header">
+<th>数据</th>
+<th>权威状态/提交粒度</th>
+<th>Runtime 等待规则</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>用户输入、requestId、Run、Lease、Queue、授权</td>
+<td>已有 MySQL 事务</td>
+<td>受理和必要控制边界同步；续租独立进行</td>
+</tr>
+<tr class="even">
+<td>工具执行风险、外部业务回执</td>
+<td>每个风险区间、真实业务操作</td>
+<td>首次风险前可靠确认；外部业务结果沿用原契约</td>
+</tr>
+<tr class="odd">
+<td>最终正文、Checkpoint Head、终态</td>
+<td>可靠原子结算；安全 checkpoint 点提交</td>
+<td>Agent Loop 期间预准备；完成时确认</td>
+</tr>
+<tr class="even">
+<td>公共 RunEvent、工具摘要、独立阶段回答</td>
+<td>单 Run 有序、最终一致</td>
+<td>接收校验后 ACK，后台保存</td>
+</tr>
+<tr class="odd">
+<td>Observer、Usage、Trace</td>
+<td>可辨认覆盖范围、最终一致</td>
+<td>无同步 DB 依赖；独立错误与资源预算</td>
+</tr>
+</tbody>
+</table>
+<p>严格区分三个时间点：RuntimeComplete（原生结束）、VisibleComplete（用户已看到结果）、DurableComplete（最终正文、恢复点和终态可靠提交）。Web 可显示已结束、正在保存；Queue、下一轮、Bot/Automation 交付完成仍以可靠结算为准。不能虚构最终成功或以显示完成代替持久完成。</p>
+<h2 id="5-p0异步-runevent-journal-与轻量-db-写入">5. P0：异步 RunEvent Journal 与轻量 DB 写入</h2>
+<h3 id="51-单-run-所有者序号和接收语义">5.1 单 Run 所有者、序号和接收语义</h3>
+<p>复用现有 Backend/Worker IPC；新增最小 RunEvent Journal 模块（建议 src/chat/event-journal.ts），由 ChatManager 管理生命周期。所有普通事件路径（含 rebuild 事件）进入同一 Run 的有序队列；Steering 走同一排序域中的可靠 barrier，禁止双 writer 争抢序号。</p>
+<ul>
+<li>worker ACK 改为 events_accepted（可在兼容协议中保留旧名字但不得继续误称 saved）；仅完成协议校验、凭据脱敏、归属和本地 deadline 检查及入队。不得 await MySQL。非法协议、失租仍按原契约停止；数据库普通事件异常不传播为 Runtime 失败。</li>
+<li>Event 在采集时记录 at，不能用落库时刻冒充实际工具/模型时刻。前端 seq 仍以 durable stream 为准；数据库 Writer 在候选批次分配固定连续 seq，单 Run 单批 in-flight，重试复用相同 seq、内容、采集时间。</li>
+<li>使用现有 rook_chat_run_content_v2 和唯一键 uk_run_content(run_id, content_kind, chunk_index)。轻量方法只查归属、activeRun、lease 和必要元数据；不读 prompt/response 分片，不通过完整 ownedRun。锁顺序仍 Session → Run，提交沿用现有 DB 时钟 fence；不允许旧执行者在失租或终态后写回。</li>
+<li>后台在首事件或状态变更尽快 flush，普通批次建议 20 ms、100 events 或现有字节分块边界先到为准；依据实测调节。有限并发、每 Run 公平调度、独立连接预算，不能耗尽控制事务连接。已有脱敏、ToolDetailBudget 与原生输出容量保持不变；新增预算仅用于待写缓存。</li>
+<li>SQL 超时、事务回滚和 Commit ACK 丢失不同处理：对未知提交，持有该 Run 的写入顺序直到用 DB 固定 seq 范围和内容核对；相同数据已存在即确认，未提交才重试，冲突则停止该普通事件流并标 partial。禁止重新分配序号重复写入；不使用 INSERT IGNORE 掩盖差异。限时取消 DB 操作后须完成事务释放/对账再进入结算。</li>
+</ul>
+<h3 id="52-正常降级终态与-graceful-shutdown">5.2 正常、降级、终态与 Graceful Shutdown</h3>
+<p><img src="event-state.svg" alt="TLC 派生：普通事件状态机" /></p>
+<table>
+<thead>
+<tr class="header">
+<th>转换</th>
+<th>事务/状态边界</th>
+<th>异常结果</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Accept → queued</td>
+<td>内存，属于已受理 Run</td>
+<td>可继续执行；进程丢失允许未提交尾部缺失</td>
+</tr>
+<tr class="even">
+<td>Batch → durable</td>
+<td>轻量租约事务，单 writer</td>
+<td>失败重试；未知 ACK 对账；无重复序号</td>
+</tr>
+<tr class="odd">
+<td>Runtime 结束/Stop → closing</td>
+<td>禁止新的普通事件进入，等待当前生产者关闭</td>
+<td>迟到事件仅计异常，不修改结果</td>
+</tr>
+<tr class="even">
+<td>closing → terminal</td>
+<td>排空正常尾部，可靠提交最终正文、checkpoint、终态及覆盖信息</td>
+<td>普通事件持续异常/预算耗尽可 partial，不阻止可靠业务结算</td>
+</tr>
+<tr class="odd">
+<td>Lease lost/强制退出 → recovered</td>
+<td>旧 writer 失去写入权；恢复侧只使用已提交前缀</td>
+<td>缺失覆盖标记不视为完整；不重放外部操作</td>
+</tr>
+<tr class="even">
+<td>SIGTERM → drain</td>
+<td>停止新 Run；现有 Run 可继续；关生产者、排空 Writer、关数据库</td>
+<td>使用原绝对终止 deadline；超时优先业务结算，再记录剩余事件缺失</td>
+</tr>
+</tbody>
+</table>
+<p>关键选择：第一版不允许普通事件在 Run 终态后补写。原因是旧 SSE 在终态且无下一页时关闭，事后追加会使历史与已展示内容不一致。所有正常 Run 在活跃期间积极 Flush；关闭时有界等待。建议先用 25 ms 的正常尾部等待目标，异常上界以当前租约/退出 deadline 和必要结算预算确定，健康负载下不得主动丢弃。必要时将小尾批与结算合并，但必须评估失败回滚，普通事件不能变成最终正文保存的硬前提。</p>
+<p>覆盖信息优先复用现有 content_kind（字段 VARCHAR(16)）：run_capture_v1 在受理事务内声明新版采集语义；event_seal_v1 表达 complete/partial、已持久化 seq 和缺失原因。具体编码不影响旧事件格式；正常 seal 与终态一致提交，若 seal 写入异常但业务结算能成功，新版读取者依据采集声明及缺 seal 推导 partial，历史无声明为 legacy_unknown。恢复路径亦能推导 partial。不要让旧客户端按不存在的覆盖状态宣称完整。</p>
+<p>缓冲高水位先合并尚未分配 seq 的相邻同 output text delta、累计 tool_progress 与可覆盖 usage；不得改变 output/attempt/snapshot 归属，不合并独立阶段输出、开始/完成状态。若短时 DB 故障无法赶上且内存达到预算，按 Run 进入显式降级：普通持久化保留已确认前缀，停止继续写可能缺失前置状态的可选事件，记录丢失字节/事件/原因；关键 steering 回执仍走业务提交，作为可辨识的例外。最终回复和原生 Context 不受缓存预算限制。正常负载零新增事件丢失；不把事故时部分历史当作完整历史。实施时验证已有独立 public output 在 Stop/失败情况下的正常保存不退化。</p>
+<h3 id="53-sse-与跨-pod">5.3 SSE 与跨 Pod</h3>
+<p>仍只把已提交的事件作为前端 Last-Event-ID。提交后唤醒同 Pod SSE，跨 Pod 复用短周期增量读；有活跃输出时不要因空轮询进入 200 ms 的慢路径。可以合并同一 Run 多订阅者的读请求，但权限检查、owner 和 backpressure 隔离不变。不得把进程内未持久化序号直接复用为历史游标。</p>
+<p>先测跨 Pod 真实浏览器首段输出和事件交付延迟。如果超标，才评估执行 Pod 路由或独立 liveSeq/durableSeq（需要重连对账），不预建跨 Pod 事件总线。</p>
+<h2 id="6-p0工具风险一致性从-tool-粒度收敛到-epoch">6. P0：工具风险一致性从 Tool 粒度收敛到 Epoch</h2>
+<p>源码消费者：ChatStore.startedTools、checkpointDecision、hasPendingTools、Queue.followUp/clearFollowUp，以及 automation/service.ts、bot-conversations.ts、agent-tasks.ts 的自动重投判断。其主要恢复决策是是否能证明工具未执行、是否有未确认的结果，而非要求每一步的精确计数强一致。</p>
+<p><img src="tool-state.svg" alt="TLC 派生：工具风险区间状态机" /></p>
+<h3 id="61-推荐协议">6.1 推荐协议</h3>
+<ul>
+<li>Pi 的首次工具门控及每个已关闭区间之后的首次工具，先提交 durable risk marker；同区间内 subsequent tools 使用本地精确计数、检查当前 Lease deadline 和 Stop，保留所有工具展示事件异步记录。所有子代理、特殊工具通路纳入同一风险边界；无法证明受门控的路径采用保守预标记或保留旧逐工具方案。</li>
+<li>Claude Code 若当前 SDK 的 pre-tool hook 可证明发生在副作用之前，则按同一协议；Codex 等仅有事后通知或任何无法证明完整前置门控的路径，在允许工具执行的 Run 受理时原子预登记 risk。禁用工具只有在 Runtime 原生保证时才可豁免。</li>
+<li>每次安全 checkpoint 必须满足本地所有工具已完成且原生 context 捕获覆盖这些结果。冻结新的工具门控，原子提交 checkpoint、工具统计及区间关闭；下一工具前重新登记 risk。正常结算同样关闭区间。异常/Stop 无法证明安全时保持 risk open；严禁为了保存 checkpoint 把未知工具强行标为已完成。</li>
+<li>最终工具计数作为可靠结算中的已知事实；运行中精确计数可以异步。异常回收时有 risk 的 Run 不得走“已证明从未执行工具”的原样重发。缺事件摘要不能证明工具没发生；Handoff 需注明区间状态及结果未知，不自动重放可能有副作用的操作。</li>
+<li>Rook 自有定时、任务操作、外部业务回执继续走现有独立事务和幂等语义，不因通用工具区间而取消。Steering 的送达与 Queue 删除、必要 checkpoint 仍原子；控制事务走 barrier，先对账此前已发批次，再按连续 seq 提交可靠回执，不等无限普通事件重试。</li>
+</ul>
+<p>Trade-off：一个提前登记风险但实际未执行工具的异常 Run，可能不再自动重投或转为需核对的恢复。这是允许的保守退化，不是正常任务失败。现有用户 Stop、自动恢复窗口、Bot 权限、外部写回规则不变。</p>
+<h3 id="62-兼容性与字段契约">6.2 兼容性与字段契约</h3>
+<p>不要直接把 started_tools、pending_tools 改成无定义的异步统计。首选无需新增表的兼容方案：run_capture_v1 声明 tool tracking mode；existing started_tools 在风险已登记后保留正数下界/保守标记，绝不被旧读者解释为零；pending_tools 在区间开放时持久为至少 1（结果尚不能确认），在安全 checkpoint/结算同事务清零。新代码对该 mode 不把正数解释为精确统计；精确计数在可靠结束时写回或显式未知。旧模式逐工具计数语义不改。</p>
+<p>复用 content_kind 前必须核对 RDS 规则、所有消费者和旧版本测试；若现有字段被任何消费者要求精确计数，则采用加性版本化元数据并保留旧兼容门控，不能默默改变语义。切换 epoch writer 前，新旧版本都必须能保守解释正数风险；新版本不能接管仍持旧逐工具协议的 active Run。建议先部署兼容读取和模式声明，再启用新版 writer；混合集群和回滚测试通过才开启。旧 backend 不理解新 coverage 字段时，保留已有事件前缀与终态语义。</p>
+<h2 id="7-p1checkpoint-增量准备与可靠提交">7. P1：Checkpoint 增量准备与可靠提交</h2>
+<p>当前 context.ts 已使用内容寻址分块，但仍在 worker / Backend 传输、JSONL 验证、hash、前缀校验和分块遍历上处理完整历史。需要将优化下沉到原生 Context 读取起点，而不是仅将 MySQL INSERT 改成异步。</p>
+<table>
+<thead>
+<tr class="header">
+<th>阶段</th>
+<th>目标设计</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Resident 热路径</td>
+<td>复用已确认 Native Session ID、文件身份、Head revision、内容状态；不重复加载完整 checkpoint</td>
+</tr>
+<tr class="even">
+<td>原生增量</td>
+<td>从上次已确认安全边界读取 append delta、重建最后不完整分块；按 Runtime 实际文件/协议确认 append-only 证明</td>
+</tr>
+<tr class="odd">
+<td>安全校验</td>
+<td>连续 JSONL、身份、凭据检查及跨边界字节；不得只凭 mtime/size/inode 宣称前缀正确；凭据或文件世代变化须重新校验</td>
+</tr>
+<tr class="even">
+<td>后台准备</td>
+<td>增量解析/hash、加密、分块 staging 与 Agent Loop 并行；不可变分块可在引用前准备</td>
+</tr>
+<tr class="odd">
+<td>结算</td>
+<td>同一事务重核 owner/lease/base revision，将准备好的 manifest、最终正文、工具区间和终态一起推进</td>
+</tr>
+<tr class="even">
+<td>冷恢复</td>
+<td>完整验证、旧格式读取、必要 handoff/重建；未引用分块不能成为可恢复 checkpoint</td>
+</tr>
+</tbody>
+</table>
+<p>Pi 优先利用明确的 JSONL 安全边界；Claude Code/Codex 先核实原生追加或 flush 的版本契约，遇到文件被重写、compaction、截断、恢复、分支、凭据变化或无法证明时回退完整路径。不得削弱已有凭据隔离、原生内容完整性和提交未知对账。</p>
+<p>若预写不可变分块，明确 staging 所有权、完整性、可重试及垃圾回收保护；任何 manifest 只能引用已提交分块，旧 Head 在事务失败后仍完整可读。先复用已有 manifest 及 SHA-256 格式，增量 hash 状态在已验证驻留对象中维护；必要的格式演进只能加性兼容。若未证明原生增量或清理安全，先优化可确认的重复读/复制/hash，不以未经证明的增量跳过验证。</p>
+<p>不将最终 checkpoint Head 默认延迟到 Run 终态之后；下一 Pod 或下一 Turn 必须看到一致的恢复点。可以提前显示 provider 已结束而 durable settlement 尚在进行，不允许下一次执行绕过该确认。现有“回复已结算但 checkpoint 保存失败后标记重建”的明确降级路径保留。</p>
+<h2 id="8-p1受理与冷启动收敛">8. P1：受理与冷启动收敛</h2>
+<p>beginRun 必须可靠保存用户输入、requestId、Lease 与业务受理信息。优化不以取消受理事务换取数字：减少已知 Session/config 的重复读取，合并独立查询，复用受控配置 revision，避免新 Run 再次读出已知的 prompt 分片。失租、撤权、Provider/Skill 配置变化仍按真实边界验证。</p>
+<p>冷启动拆为 Workspace/Skill/HOME、配置绑定、Spawn、Handshake、原生 Session Ready、Dispatch；在既有安装/Workspace 生命周期提前完成可确认的不变量。首先测各段，消除重复准备，不预建通用预热池。常驻 Runtime、Native Session ID 与原有三 Runtime 装载机制保持不变。</p>
+<h2 id="9-性能验收不是只测-ack">9. 性能验收：不是只测 ACK</h2>
+<p>先复用现有真实 Runtime 对照工具（scripts/pi-capacity.ts、前一轮 Runtime 对照脚本 及已有回归），补齐其他 Runtime 及数据维度。基线与候选同机器、同版本、同 Provider、同输入、相同边界，交错运行。原生与 Rook 样本按位置/任务配对，报告 p50/p95/p99、原始样本、固定种子、SQL/事务次数和阶段重叠；原生与 Rook 都从发送到各自实际完成，不能仅测更早的 ACK。另用真实 Provider 做体感验证。</p>
+<table>
+<thead>
+<tr class="header">
+<th>指标</th>
+<th>目标 / 通过条件</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>热普通 Turn 配对附加 p95</td>
+<td>≤30 ms</td>
+</tr>
+<tr class="even">
+<td>热 Bash Turn 配对附加 p95</td>
+<td>≤50 ms</td>
+</tr>
+<tr class="odd">
+<td>普通 Event 接收 ACK p95</td>
+<td>≤2 ms（不含原生生成时间），普通 event DB 同步等待 = 0</td>
+</tr>
+<tr class="even">
+<td>Event SQL</td>
+<td>读取 prompt/response 分片次数 = 0；同步事务数量不随 Event 数量增长</td>
+</tr>
+<tr class="odd">
+<td>Tool SQL</td>
+<td>除风险区间、周期 checkpoint、必要业务控制外，不随工具数线性增长</td>
+</tr>
+<tr class="even">
+<td>增量 checkpoint</td>
+<td>常规小增量准备 p95 ≤10 ms；固定增量下总历史 1→20 MiB 不应呈线性放大</td>
+</tr>
+<tr class="odd">
+<td>Event durable lag</td>
+<td>正常负载 p95 ≤100 ms；正常历史事件零新增丢失</td>
+</tr>
+<tr class="even">
+<td>用户 TTFT / event delivery</td>
+<td>正常同 Pod 和跨 Pod 附加 p95 ≤100 ms；分别测首段文字与增量</td>
+</tr>
+<tr class="odd">
+<td>冷启动配对附加 p95</td>
+<td>≤500 ms，冷样本至少 30 个，分段解释</td>
+</tr>
+<tr class="even">
+<td>可靠性</td>
+<td>最终正文、正常退出、权限、续聊、跨 Pod、Stop、Queue、Bot/Automation 无回归</td>
+</tr>
+</tbody>
+</table>
+<p>上述是设计目标，不是已达成数据。实施 T0 必须测 MySQL RTT、最小受理与结算事务 p95、租约争用以及可消除的 SQL。如果必要事务本身已超过预算，提交证据、优化 SQL 往返/合并或解释物理下限，不能把目标改为只测 RuntimeComplete。若无法达到目标，性能专项不关闭，输出剩余毫秒级瀑布和明确的下一步取舍。</p>
+<h3 id="验证矩阵及失败注入">验证矩阵及失败注入</h3>
+<table>
+<thead>
+<tr class="header">
+<th>维度</th>
+<th>最小验收</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>普通短 Turn</td>
+<td>三 Runtime，各 ≥200 热样本，多个 resident Session，前后交错</td>
+</tr>
+<tr class="even">
+<td>工具密度</td>
+<td>0、1、10、50 次固定工具；确认 sync SQL 斜率、风险区间和正常结果</td>
+</tr>
+<tr class="odd">
+<td>历史</td>
+<td>1、5、20 MiB；100 MiB 仅在 Runtime 原生支持时测试，拒绝时记录原生原因</td>
+</tr>
+<tr class="even">
+<td>并发</td>
+<td>1、5、20 活跃 Session；单/双 Pod；比较吞吐、排队与连接池等待</td>
+</tr>
+<tr class="odd">
+<td>故障</td>
+<td>DB 延迟/短断/长期失败；commit ACK 丢失；缓冲高水位；失租；Stop；SIGTERM/SIGKILL</td>
+</tr>
+<tr class="even">
+<td>读取与恢复</td>
+<td>SSE 刷新、重复页、跨 Pod、旧客户端、新旧 Backend 滚动升级及回滚</td>
+</tr>
+<tr class="odd">
+<td>业务</td>
+<td>Chat、Automation、Bot、Agent Task；有/无工具、外部副作用、插话、结果未知</td>
+</tr>
+<tr class="even">
+<td>原生历史</td>
+<td>真实恢复后的 ID 与 provider 历史标识、最终回复一致；检查完整性和凭据不泄漏</td>
+</tr>
+</tbody>
+</table>
+<p>关键故障判据：普通事件失败不使 Runtime 失败；成功终态不会后补普通事件；未知 ACK 不重复 seq；丢失事件不触发错误自动重投；旧持有者写入被拒绝；正常 SIGTERM 在实际宽限内完成可保存事件，强制退出仅丢失未确认尾部且标记 partial；Checkpoint 失败保留可恢复旧 Head。</p>
+<p>扩展现有 chat-store/chat-manager/chat-events、web-run-events、turn-resend、pi-lease-cluster-steering/checkpoint/automation、pi-lease-settlement-recovery、runtime-limits 等测试；将受影响状态不变量加入现有 lint:state 或等价可重复检查；实际入口验证比单独模型更重要。遵循项目 RDS、测试库与发布约定，不直接运行生产 DDL。</p>
+<h2 id="10-实施交付与依赖">10. 实施交付与依赖</h2>
+<table>
+<thead>
+<tr class="header">
+<th>交付</th>
+<th>代码范围与完成判据</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>T0：复测和关键路径预算</td>
+<td>保留可复现基线、每阶段累计/等待、SQL 计数、原生完成/可靠完成、现有测试；明确 RTT 下限</td>
+</tr>
+<tr class="even">
+<td>T1：Async Event Writer</td>
+<td>event-journal、manager、isolated、native-worker、store、api、server；正常完整、异常 partial、跨 Pod 续接、轻量写入和 shutdown</td>
+</tr>
+<tr class="odd">
+<td>T2：Tool Epoch</td>
+<td>pi-rpc、native、manager、store、context、queue、handoff 及 Automation/Bot/Agent Task 消费者；工具斜率与异常恢复正确</td>
+</tr>
+<tr class="even">
+<td>T3：Incremental Checkpoint</td>
+<td>native/context/native-context-format/isolated；三 Runtime 热/冷、长历史、凭据轮换、重写 fallback 和 commit 对账</td>
+</tr>
+<tr class="odd">
+<td>T4：剩余平台成本与最终验收</td>
+<td>SSE、admission、启动准备中经测量确认的瓶颈；重复 T0 全矩阵、验证生产小流量和真实 Provider</td>
+</tr>
+</tbody>
+</table>
+<p>T1 保持旧工具计数、checkpoint 协议，先独立验证公共收益；T2 再切换一致性粒度，T3 复用工具安全边界；T4 只处理仍显著的成本。不要重新建设完整执行环境框架。每阶段合入前独立验证对应故障与性能，滚动发布时先兼容读再启用新写；旧写路径保留回退直至混合集群验证完成。发布后先核对版本与小流量实际证据，再扩大范围。</p>
+<h3 id="给实施-agent-的目标">给实施 Agent 的目标</h3>
+<p>以当前 Rook main 为基线完成 Native Performance Parity；持续推进至目标行为和验收证据闭合。先确认本方案代码事实与必要一致性边界，在相同负载对照测量，不为实现任意性能数值删掉真实业务语义。优先把事件数据库等待移出 Agent Loop，按风险区间优化普通工具，增量处理 checkpoint，再治理剩余关键路径。对不能达到的目标给出实测下限和具体阻塞，不以“旧版本不回退”替代 Native Parity。保留三 Runtime、多用户、跨 Pod、所有入口、正常与故障恢复验证；完成后输出实际 diff、可复现命令、各指标原始数据、风险及合入判断。</p>
+<h2 id="11-多轮设计评审与模型证据">11. 多轮设计评审与模型证据</h2>
+<table>
+<thead>
+<tr class="header">
+<th>轮次</th>
+<th>审核发现</th>
+<th>已纳入最终决策</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>R1 · 执行路径</td>
+<td>仅把 appendEvents 改成 fire-and-forget 仍会读完整 prompt、竞争锁并在终态丢尾</td>
+<td>单 Run Writer、轻量 SQL、固定 seq、提交未知核对、终态封口</td>
+</tr>
+<tr class="even">
+<td>R2 · 一致性/恢复</td>
+<td>逐工具计数改为异步会产生“零工具”错误推断；插话是业务回执不是普通展示</td>
+<td>先可靠风险标记；安全 checkpoint 原子关闭；独立 steering barrier；旧读者保守解释</td>
+</tr>
+<tr class="odd">
+<td>R3 · 性能与跨 Pod</td>
+<td>后台写入可能把成本转移到结算，直接内存 SSE 导致游标领先持久状态，长历史仍全量处理</td>
+<td>真实完成与可靠完成分开测；DB 游标不变；增量准备/原子 Head；限制后台竞争</td>
+</tr>
+<tr class="even">
+<td>R4 · 发布与降级</td>
+<td>正常退出需显式 Drain，长期故障不能无限重试；新旧版本混合不能误读字段</td>
+<td>绝对退出 deadline、正常零新增丢失、故障 partial、兼容读取先行与回滚</td>
+</tr>
+<tr class="odd">
+<td>R5 · 状态审计</td>
+<td>核对模型不变量、代码入口、可实施性与目标指标</td>
+<td>两个独立有限模型通过；真实实现仍须故障注入、集群回归及性能验证</td>
+</tr>
+</tbody>
+</table>
+<p>本次实际执行 pstack statechart / TLC（非伪造渲染）：</p>
+<ul>
+<li>EventJournal：69 个状态、184 条步骤，Prefix、CompleteIsHonest、NoLateAppend、TerminalHasSeal、ResultAtomic、PartialNeedsFault、NoDeadlock 均通过。图合并 103 个不改变展示状态的步骤。</li>
+<li>ToolEpoch：25 个状态、48 条步骤，SafeReplay、DurableRisk、PendingCovered、UncheckpointedCovered、SettledCheckpoint、NoDeadlock 均通过。图合并 13 个同状态步骤。</li>
+<li>模型限制：每 Run 至多两条普通事件或两个工具、工具串行、DB 事务原子及 lease fence 为假设，未建模实际 SQL 锁、IPC、并发工具、Steering、凭据、网络或调度公平性。有效 coverage 可由缺 seal 推导，模型以 seal 抽象表达。NoDeadlock 不代表在永久数据库故障下必然完成。图中的“可重发”只表示满足无工具必要条件，仍受真实 Queue/权限/时间规则限制。</li>
+<li>两模型验证的是抽象规则，不是当前或未来代码已满足规则。实施必须将反例可能性绑定真实入口测试；Checkpoint 增量有效性尚未实测。</li>
+</ul>
+<p>本地模型及 TLC 原始输出保留于本方案工作目录的 models/、event-model/、tool-model/。复跑：加载已安装 pstack statechart 环境，分别对 EventJournal.tla / ToolEpoch.tla 使用相同 .cfg 和 view.mjs、指定新的 --out。</p>
+<p><strong>最终设计审批：PASS（进入实施）。</strong> 未决的是实测性能下限、每个 Runtime 的原生增量证明与工具前置门控能力；无法证明时采用本方案明确的兼容回退，不作为先行 T1 的阻塞。新 writer、epoch 和增量 checkpoint 是否达到目标只能由实现、真实性能与故障验证决定。方案没有批准生产发布或 DDL。</p>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
