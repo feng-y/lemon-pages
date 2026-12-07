@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Pi 执行链路优化方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<header>
+  <h1>Rook Pi 执行链路优化方案</h1>
+  <p class="subtitle">基于当前代码与一次慢会话证据的优化候选 · 2026-12-06</p>
+</header>
+
+<div class="summary">
+  <p><strong>结论：</strong>Pi 链路的慢不在模型步进（实测 2–6 秒）。主要成本来自前台长工具、每次工具启动一次带锁事务、流式事件与租约争用同一行，以及检查点对整份会话文件的全量读取与校验。建议先补分段计时，再做低风险的进度心跳与中断产出保留，随后把事件追加改为无锁写入、把检查点改为增量传输；门控轻量化涉及租约语义，必须单独设计并过状态评审。</p>
+</div>
+
+<nav class="report-toc" aria-label="章节目录">
+  <ul>
+    <li><a href="#background">1. 背景、目标与约束</a></li>
+    <li><a href="#current">2. 现状与证据</a></li>
+    <li><a href="#design">3. 优化设计与关键决策</a></li>
+    <li><a href="#plan">4. 实施顺序与交付物</a></li>
+    <li><a href="#acceptance">5. 验收与验证</a></li>
+    <li><a href="#open">6. 待决策与风险</a></li>
+  </ul>
+</nav>
+
+<section id="background">
+  <h2>1. 背景、目标与约束</h2>
+  <p>一次每 30 分钟运行的任务在 Pi Runtime 上被判断为“变慢”。会话证据显示：模型步进稳定在 2–6 秒，前 10 个 bash 工具在约 70 秒内完成；随后单个前台 bash 工具持续 1,171,640 毫秒（约 19.5 分钟），期间只有 1 次进度更新，最终由用户停止。被停止的 Turn 没有可用的回复内容，重试从更旧的检查点开始。</p>
+  <p><strong>目标：</strong>缩短 Pi 链路的固定开销与可见卡顿，降低中断后的重做成本。具体包括：工具启动到真正执行的等待、流式输出落库的锁竞争、长会话检查点随体积增长的成本，以及长工具执行期间的用户可见性。</p>
+  <p><strong>非目标：</strong>不改 Provider 与模型选择；不改 Pi 的工具语义；不为 Rook 引入新的模型输入/输出容量上限；不修改 Pi 或 Claude Code、Codex 的 harness 源码。</p>
+  <p><strong>约束：</strong>每个 Session 同时只有一个执行器持有租约；状态写入必须保持现有 fence 语义；崩溃时 <code>pending_tools</code> 与 <code>execution_tool_result_unknown</code> 的含义不能改变；所有涉及状态机的改动按 <code>STATE_DESIGN.md</code> 评审。</p>
+</section>
+
+<section id="current">
+  <h2>2. 现状与证据</h2>
+  <p>Pi 进程、Rook 扩展、worker 与 server 的关系如下。每个工具调用都会经过扩展的 <code>tool_call</code> 拦截至 server 落库确认；流式文本与检查点同样要经过 server 写入 MySQL。</p>
+
+  <figure>
+    <svg class="engineering" style="max-width:380px;margin:auto" viewBox="0 0 340 400" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pi-chain-title pi-chain-desc">
+      <title id="pi-chain-title">Pi 执行链路</title>
+      <desc id="pi-chain-desc">Pi Runtime 与 Rook extension 位于 worker 内，工具启动经 server 落库确认；事件与检查点写 MySQL。</desc>
+      <defs>
+        <marker id="pi-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="var(--soft)"/></marker>
+      </defs>
+      <rect x="10" y="8" width="320" height="176" rx="8" fill="none" stroke="var(--muted)" stroke-dasharray="5 4" stroke-width="1.2"/>
+      <text x="20" y="28" font-size="12" fill="var(--soft)">worker 进程（execution UID）</text>
+      <g data-role="node">
+        <rect x="30" y="40" width="280" height="48" rx="6" fill="var(--accent)" fill-opacity=".08" stroke="var(--accent)" stroke-width="1.3"/>
+        <text x="170" y="60" font-size="14" text-anchor="middle" fill="currentColor">Pi Runtime</text>
+        <text x="170" y="78" font-size="12" text-anchor="middle" fill="var(--soft)">模型循环 · 工具执行 · 原生会话文件</text>
+      </g>
+      <g data-role="node">
+        <rect x="30" y="116" width="280" height="48" rx="6" fill="var(--soft)" fill-opacity=".10" stroke="var(--muted)" stroke-width="1.3"/>
+        <text x="170" y="136" font-size="14" text-anchor="middle" fill="currentColor">Rook RPC extension</text>
+        <text x="170" y="154" font-size="12" text-anchor="middle" fill="var(--soft)">tool_call 门控 · 进度 · 子 agent</text>
+      </g>
+      <path d="M130 88 V112" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#pi-arrow)"/>
+      <path d="M210 112 V92" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#pi-arrow)"/>
+      <text x="170" y="104" font-size="11" text-anchor="middle" fill="var(--soft)">tool_call / ack</text>
+
+      <g data-role="node">
+        <rect x="30" y="206" width="280" height="44" rx="6" fill="var(--soft)" fill-opacity=".10" stroke="var(--muted)" stroke-width="1.3"/>
+        <text x="170" y="224" font-size="13" text-anchor="middle" fill="currentColor">supervisor · worker 协议</text>
+        <text x="170" y="240" font-size="11" text-anchor="middle" fill="var(--soft)">native.ts：事件 · 检查点 · 工具计数</text>
+      </g>
+      <path d="M170 164 V202" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#pi-arrow)"/>
+
+      <g data-role="node">
+        <rect x="30" y="270" width="280" height="52" rx="6" fill="var(--accent)" fill-opacity=".08" stroke="var(--accent)" stroke-width="1.3"/>
+        <text x="170" y="290" font-size="13" text-anchor="middle" fill="currentColor">Rook server（manager / store）</text>
+        <text x="170" y="308" font-size="11" text-anchor="middle" fill="var(--soft)">准入 · 租约 · 事件落库 · 检查点</text>
+      </g>
+      <path d="M120 250 V266" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#pi-arrow)"/>
+      <path d="M220 266 V254" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#pi-arrow)"/>
+      <text x="170" y="262" font-size="11" text-anchor="middle" fill="var(--soft)">events / checkpoint / ack</text>
+
+      <g data-role="node">
+        <rect x="30" y="342" width="280" height="44" rx="6" fill="var(--soft)" fill-opacity=".10" stroke="var(--muted)" stroke-width="1.3"/>
+        <text x="170" y="360" font-size="13" text-anchor="middle" fill="currentColor">MySQL</text>
+        <text x="170" y="377" font-size="11" text-anchor="middle" fill="var(--soft)">租约 · Run 状态 · 事件 · 加密检查点</text>
+      </g>
+      <path d="M170 322 V338" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#pi-arrow)"/>
+    </svg>
+    <figcaption>Pi 执行链路：工具启动必须先落库确认，事件与检查点共用 server 与 MySQL。</figcaption>
+  </figure>
+
+  <table class="report-table fixed">
+    <caption>当前成本点与代码位置</caption>
+    <colgroup><col style="width:22%"><col style="width:40%"><col style="width:38%"></colgroup>
+    <thead><tr><th scope="col">成本点</th><th scope="col">当前行为</th><th scope="col">成本模型</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">工具启动门控</th><td><code>onToolStart</code> 调用 <code>noteTool</code>，经 <code>withLease</code> 开启事务，对 session 行与租约行加锁，再更新 Run 计数，确认后工具才执行（<code>src/chat/store.ts:1169-1179, 1207-1217</code>）。</td><td>每个工具一次带锁事务与两次行锁；工具越碎，累计等待越多。</td></tr>
+      <tr><th scope="row">事件落库</th><td>文本按 100 毫秒批量，每批走 <code>mutateRun</code>：session 行 <code>FOR UPDATE</code>、租约校验、Run 行读取，再批量 INSERT（<code>src/chat/store.ts:759-777, 971-983</code>）。</td><td>流式输出期间最多每秒 10 次带锁事务，与 5 秒一次的租约刷新争用同一行。</td></tr>
+      <tr><th scope="row">上下文检查点</th><td>每次检查点读取整份 <code>native-session.jsonl</code>，worker 与 server 两端逐行 <code>JSON.parse</code>，并做两次全量 SHA-256；存储侧已按 part 去重（<code>src/chat/native.ts:715-728, 760-790</code>；<code>src/chat/context.ts:440-470</code>）。</td><td>每轮 O(会话总长)，长会话下呈平方级累计。</td></tr>
+      <tr><th scope="row">长工具进度</th><td>只在 Pi 产生 <code>tool_execution_update</code> 时发送 <code>tool_progress</code>（<code>src/chat/pi-events.ts:75-77</code>）。</td><td>静默的长时间工具没有可见更新，界面看起来像卡死。</td></tr>
+      <tr><th scope="row">中断语义</th><td>非成功 Turn 发送 <code>output_discarded</code>（<code>src/chat/native.ts:549-551</code>），Web 端隐藏该输出（<code>web/chat-activity.ts:144</code>）；存在 pending tool 时检查点被拒（<code>src/chat/context.ts:420-423</code>）。</td><td>用户看不到部分产出，重试从更旧检查点重做。</td></tr>
+      <tr><th scope="row">热进程复用</th><td>resident key 包含项目描述、runContext 是否存在、定时工具、时区与 guard（<code>src/chat/native.ts:805-807</code>）。</td><td>聊天与自动化交替、项目描述变化时重建进程。</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <p><strong>已排除：</strong>模型步进不是原因（实测 2–6 秒）；租约刷新失败在 22 小时窗口内出现 92 次、涉及 75 个会话，均通过 <code>inspectLease</code> 恢复，未观察到租约丢失或截止超时，因此不是本次“慢”的因果主因，但它与事件落库共用行锁，属于并发背景。</p>
+  </div>
+</section>
+
+<section id="design">
+  <h2>3. 优化设计与关键决策</h2>
+
+  <h3>3.1 P0 · 分段计时</h3>
+  <p>当前没有按链路段落的耗时，任何优化都无法验证。在 manager 与 isolated 中按 Run 记录 JSON 日志：工具启动确认耗时、事件批次确认耗时、检查点读取/校验/落库耗时与字节数、单轮模型与工具耗时分布。验收以 <code>p95</code> 与长会话体积分桶比较，不以单次样本下结论。</p>
+
+  <h3>3.2 P1 · 进度心跳与中断产出保留</h3>
+  <p>进度心跳：Rook 扩展在 <code>tool_execution_start</code> 起一个 30 秒定时器，发送带 elapsed 的 <code>tool_progress</code>，工具结束即停止。不改工具语义，只解决长工具期间的可见性。</p>
+  <p>中断保留：停止或失败时保留已产生的 partial reply 并标记 <code>incomplete</code>，不再对用户隐藏；检查点允许带“存在未确认工具结果”的标记保存，下一轮提示模型先复核该步。该改动符合“报错前先保存 Runtime 已产出的内容和原生 context”的既有约束，但必须按状态设计检查评审恢复路径。</p>
+
+  <h3>3.3 P2 · 事件落库无锁化</h3>
+  <p>事件是 Run 内追加写，不具备状态变更语义。目标是把追加改为无锁 INSERT，用 <code>INSERT ... SELECT</code> 顺带校验 <code>active_run_id</code>，不再走 <code>mutateRun</code> 与租约行锁；只有 finish、stop、检查点提交保留强 fence。文本批量窗口是否从 100 毫秒放宽到 250 毫秒作为可选项，代价是 UI 粒度变粗。</p>
+
+  <h3>3.4 P3 · 检查点增量传输与增量校验</h3>
+  <p>worker 记住上次检查点的 offset 与 sha，只读取并发送新增后缀；server 只校验新增行，把后缀追加到已存 context。现有 manifest 已按 part 去重，天然支持前缀追加。首次绑定、compaction 重写文件、恢复异常时回退全量，作为兜底。</p>
+  <p>收益是长会话每轮从 O(总长) 降到 O(新增)。风险在校验语义：需要“前缀 sha 确认 + 新行逐行校验”，并保留全量回退测试。</p>
+
+  <h3>3.5 P4 · 工具启动门控轻量化</h3>
+  <table class="report-table fixed">
+    <caption>门控方案对比</caption>
+    <colgroup><col style="width:16%"><col style="width:42%"><col style="width:42%"></colgroup>
+    <thead><tr><th scope="col">方案</th><th scope="col">做法</th><th scope="col">代价与风险</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">A（推荐）</th><td>确认前只做一条 <code>UPDATE rook_chat_run_v2 ... WHERE active_run_id=? AND state='running'</code>，租约改为普通 SELECT 加 worker 本地 deadline。</td><td>租约过期的短暂窗口内可能多记一次 start，但不会漏记；需要并发测试。</td></tr>
+      <tr><th scope="row">B</th><td>完全本地判定，数据库写异步排队，失败时终止 Run。</td><td>崩溃时可能丢失 tool start，<code>pending_tools</code> 语义改变，必须过状态机评审。</td></tr>
+      <tr><th scope="row">不采用</th><td>合并 start 与 complete 为一次写入。</td><td>破坏 <code>execution_tool_result_unknown</code> 的崩溃语义，不可接受。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>3.6 P5 · 热进程 key 与 Skill 体积</h3>
+  <p>把不影响进程形状的字段移出 resident key（例如项目描述只做每轮注入）。Skill 方面，非限制 Run 当前会把全部系统 Skill 传给 <code>--skill</code>，描述全部进入请求；是否按项目或常用集合收窄，要先测量 Skill 元数据占请求的比例，再决定。</p>
+</section>
+
+<section id="plan">
+  <h2>4. 实施顺序与交付物</h2>
+  <p>按“先测量、后低速改动、再结构性改动”的顺序推进。开发分支使用 <code>release_fix/pi-timing-&lt;日期&gt;</code> 起步，每阶段独立可回退。</p>
+  <div class="task-list">
+    <div>
+      <h3>P0 · 计时</h3>
+      <dl>
+        <dt>交付</dt><dd>四类分段耗时日志，按 Run 可检索。</dd>
+        <dt>依赖</dt><dd>无，先于其他改动合入。</dd>
+        <dt>状态</dt><dd class="warn">待实施</dd>
+      </dl>
+    </div>
+    <div>
+      <h3>P1 · 心跳与中断保留</h3>
+      <dl>
+        <dt>交付</dt><dd>30 秒工具心跳；非成功 Turn 保留 partial reply；带 pending 标记的检查点。</dd>
+        <dt>依赖</dt><dd>P0 的可见性数据；状态设计检查。</dd>
+        <dt>状态</dt><dd class="warn">待实施</dd>
+      </dl>
+    </div>
+    <div>
+      <h3>P2 · 事件无锁追加</h3>
+      <dl>
+        <dt>交付</dt><dd>事件 INSERT 去掉 session 行锁与租约 fence；状态提交保留强 fence。</dd>
+        <dt>依赖</dt><dd>并发与迟到事件测试。</dd>
+        <dt>状态</dt><dd class="warn">待实施</dd>
+      </dl>
+    </div>
+    <div>
+      <h3>P3 · 检查点增量</h3>
+      <dl>
+        <dt>交付</dt><dd>offset + sha 增量协议，server 端后缀校验与追加，全量回退路径。</dd>
+        <dt>依赖</dt><dd>长会话与 compaction 重写测试；状态设计检查。</dd>
+        <dt>状态</dt><dd class="warn">待实施</dd>
+      </dl>
+    </div>
+    <div>
+      <h3>P4 · 门控轻量化</h3>
+      <dl>
+        <dt>交付</dt><dd>方案 A 的事务裁剪，或经评审后的替代方案。</dd>
+        <dt>依赖</dt><dd>P0 数据显示门控确实是主要成本；状态机评审。</dd>
+        <dt>状态</dt><dd class="warn">待决策</dd>
+      </dl>
+    </div>
+    <div>
+      <h3>P5 · key 与 Skill</h3>
+      <dl>
+        <dt>交付</dt><dd>resident key 收窄；Skill 可见范围策略（若测量支持）。</dd>
+        <dt>依赖</dt><dd>P0 的重建次数与请求体积数据。</dd>
+        <dt>状态</dt><dd class="warn">待测量</dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section id="acceptance">
+  <h2>5. 验收与验证</h2>
+  <table class="report-table fixed">
+    <caption>可观察结果与取证方式</caption>
+    <colgroup><col style="width:26%"><col style="width:40%"><col style="width:34%"></colgroup>
+    <thead><tr><th scope="col">目标行为</th><th scope="col">预期结果</th><th scope="col">证据</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">工具启动等待</th><td>P2 前后同一工具集的启动确认 p95 明显下降，且无漏记。</td><td>P0 日志分桶对比；崩溃注入测试。</td></tr>
+      <tr><th scope="row">流式落库争用</th><td>长输出期间租约刷新失败次数下降；迟到事件仍被拒绝。</td><td>并发压测与日志计数。</td></tr>
+      <tr><th scope="row">检查点成本</th><td>同一会话体积增长时，每轮检查点耗时由线性增长转为近似常数；5 MB 级会话验证。</td><td>P0 计时与字节分桶。</td></tr>
+      <tr><th scope="row">长工具可见性</th><td>静默运行 10 分钟的工具至少每 30 秒出现一次进度。</td><td>UI 事件序列与截图。</td></tr>
+      <tr><th scope="row">中断恢复</th><td>Stop 后 partial reply 可见；重试从最近检查点继续，不重复已完成步骤。</td><td>中断用例、恢复用例与状态断言。</td></tr>
+      <tr><th scope="row">崩溃语义</th><td>存在未确认工具结果时仍得到 <code>interrupted</code>，不会误判为成功。</td><td><code>tests/turn-resend.test.ts</code> 同类故障注入。</td></tr>
+    </tbody>
+  </table>
+  <p>性能验收在测试环境与真实会话样本上分别执行；不以夹具结果代替真实任务验收。涉及持久化或 Worker 的变更在预发环境按共享数据兼容性核对后再观察。</p>
+</section>
+
+<section id="open">
+  <h2>6. 待决策与风险</h2>
+  <table class="report-table fixed">
+    <caption>待决策项</caption>
+    <colgroup><col style="width:30%"><col style="width:44%"><col style="width:26%"></colgroup>
+    <thead><tr><th scope="col">问题</th><th scope="col">影响</th><th scope="col">关闭方式</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">门控选 A 还是 B</th><td>A 保守但收益有限；B 收益更大但改变崩溃时的计数语义。</td><td>先用 P0 数据判断门控占比，再做状态机评审。</td></tr>
+      <tr><th scope="row">检查点是否允许带 pending 工具保存</th><td>决定 Stop 后能否从最近状态恢复，而不是回到更旧检查点。</td><td>按 <code>STATE_DESIGN.md</code> 明确合法转换与迟到事件。</td></tr>
+      <tr><th scope="row">单次 Run 的 60 分钟上限</th><td>长扇出任务会撞上限；是否提高或按任务配置需要依据。</td><td>统计真实任务时长分布后决定，不先放宽。</td></tr>
+      <tr><th scope="row">Skill 可见范围是否收窄</th><td>影响模型发现能力与请求体积的取舍。</td><td>测量 Skill 元数据占比，并由产品确认。</td></tr>
+    </tbody>
+  </table>
+  <p><strong>主要风险：</strong>P1、P2、P3、P4 都触及租约 fence 或状态机。任何一项都不能作为纯性能改动直接合入，必须先完成状态设计检查与故障注入；优先级以 P0 的实测数据为准，而不是本方案的事先排序。</p>
+</section>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
