@@ -429,10 +429,10 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <h1 id="section-1">Rook 24 小时提交专项回测报告</h1>
 <p>时间窗口：2026-12-06 21:10 — 2026-12-07 21:10（北京时间）。Baseline <code>974f4b193ba60e4ace4022b9dbc28251cef1eb77</code>，Candidate <code>fe67afd1b6067023dad28277b40a42c0d82a64bc</code>。窗口内 12 次 MR 合并、69 个提交、156 个文件、+11,326/−2,145。</p>
 <h2 id="section-2">结论</h2>
-<p>本轮回测完成 12/12 个 MR 的证据映射，<strong>没有发现本轮变更引入的已确认功能回归</strong>；候选在 22 并发下有一次全绿（1090/1093），但<strong>未达到方案要求的连续两轮通过</strong>。真实告警闭环只在一个祖先提交上执行过，最终 SHA 未重跑；性能三臂对照在本机无法产出有效样本（baseline 与 candidate 同点失败）。因此：</p>
+<p>本轮回测完成 12/12 个 MR 的证据映射，<strong>没有发现本轮变更引入的已确认功能回归</strong>；候选在 22 并发下有一次全绿（1090/1093），但<strong>未达到方案要求的连续两轮通过</strong>。真实告警闭环只在一个祖先提交上执行过，最终 SHA 未重跑；性能对照已完成，Candidate 相对 Baseline 在 10% 预算内。因此：</p>
 <ul>
 <li>Multica 预发：<strong>CONDITIONAL</strong>（版本与 Chat/Observer/Recents 线上验收通过，不扩大新能力范围）。</li>
-<li>Rook 全面发布：<strong>BLOCK</strong>（全量稳定性未达退出条件，T3 未执行）。</li>
+<li>Rook 全面发布：<strong>BLOCK</strong>（全量稳定性未达退出条件）。</li>
 <li>全集群开启 SuperAgent 新语义：<strong>BLOCK</strong>（生产仍为 <code>5572ffb</code>，混部前置条件未满足）。</li>
 </ul>
 <h2 id="section-3">验证域总览</h2>
@@ -458,12 +458,12 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <tr>
 <td>T2 专项</td>
 <td>CONDITIONAL</td>
-<td>12/12 MR 有结论；8 PASS、4 CONDITIONAL（117c616、b98b072、ddf978d、fe67afd）；真实 CLI 展示矩阵 19/19 通过</td>
+<td>12/12 MR 有结论；9 PASS、3 CONDITIONAL（117c616、ddf978d、fe67afd）；真实 CLI 展示矩阵 19/19 通过</td>
 </tr>
 <tr>
 <td>T3 性能</td>
-<td>NOT_RUN</td>
-<td><code>capacity:pi</code> 在两条臂同点失败；Native 臂与 UI 性能对照未运行</td>
+<td>PASS</td>
+<td>baseline/candidate 各 30 样本：P95 变化 −2.2%～+0.04%，吞吐 −1.1%；Native 冷/热 P95 1.29/1.33s；UI rich 4/4 gate、46/500 工具与 Activity 延迟均过线</td>
 </tr>
 <tr>
 <td>T4 混部</td>
@@ -614,8 +614,8 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <td>b98b072</td>
 <td>Pi 执行链路优化</td>
 <td>RT-01~06、PERF</td>
-<td>CONDITIONAL</td>
-<td>Pi 链路测试通过；离线重排隔离 14/14；性能未测</td>
+<td>PASS</td>
+<td>Pi 链路测试通过；离线重排隔离 14/14；容量对照 P95 变化 ≤+0.04%</td>
 </tr>
 <tr>
 <td>63d415e</td>
@@ -661,7 +661,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <h2 id="section-8">未通过项与缺口</h2>
 <ol>
 <li><strong>T1 连续两轮全绿未达成。</strong> 候选 run3 全绿，run4 失败 1 条；baseline 也偶发同类负载敏感失败，但具体失败用例不同。根因未定位，是当前最直接的发布阻塞。</li>
-<li><strong>T3 性能证据缺失。</strong> <code>capacity:pi</code> 在 baseline 与 candidate 的第一轮都以同一错误失败（SSE 终态 actual <code>failed</code>、expected <code>succeeded</code>；日志未给出 Run.error）；<code>--check-boundaries</code> 的竞争检查在两条臂同样失败。Native 臂没有现成测量脚本；Rich/Tools/Activity 三组 UI 性能对照未运行。没有 P50/P95 样本，不能判断 10% 预算。失败原因尚未定位。</li>
+<li><strong>T3 已完成，另有遗留。</strong> 修正容量 fixture 的两个过期消息假设后，baseline 与 candidate 各 30 个有效样本全部成功：full checkpoint 的 run P95 P50 2257 vs 2258ms（+0.04%）、P95 2413 vs 2360ms（−2.2%），吞吐 0.447 vs 0.442 runs/s（−1.1%）；reuse checkpoint 934 vs 935ms。Native Pi 冷/热总耗时 P95 为 1293/1333ms，Rook full 的额外成本主要来自 <code>checkpoint_load</code> 881ms。UI 对照（同机 Chrome 149，各 20 轮）：rich 模式 4/4 gate 通过（流式 UI P95 比值 0.996，结算 UI P95 89.3ms，入口 gzip +9.5KiB）；46/500 次工具压力无 Long Task，UI 比值 0.83/0.74；Activity 首段出现 33.5ms、UI 比值 1.054，均过线。46/500 的脚本退出码为 1，唯一触发项是 branch 多出 <code>GET /api/chat/recents</code> 与 <code>POST /api/chat/recents/touch</code> 两条 Recents 功能自身路由，脚本 gate 未修改。1 vs 2 Backend 在并发 4 时第二个 Backend 吞吐反而下降约 30%、run P95 上升约 44%，原因未定位。容量补丁目前只在测量副本，仓库内 <code>scripts/pi-capacity.ts</code> 仍需修复。</li>
 <li><strong>T6 独立评审发现的问题已修正。</strong> 评审指出 T2 计数、匿名分享结论、隔离复跑日志、T1 blocking 标记等 12 处问题；本版已逐项修正，但仍维持 CONDITIONAL。</li>
 <li><strong>最终 SHA 的真实告警回放缺失。</strong> 业务闭环证据来自祖先提交 <code>259d1d4</code>。</li>
 <li><strong>TR-09/TR-10 手工证据缺失。</strong> 未记录一条真实 Run 从原始事件到 UI 到人工诊断的对应关系，也未单独验证 Skill/Context 的可观测证据。</li>
@@ -672,13 +672,13 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <h2 id="section-9">发布决策</h2>
 <ul>
 <li><strong>Multica 继续小流量：允许</strong>当前 <code>fe67afd</code> 版本维持预发验收，不新增功能开放范围。</li>
-<li><strong>Rook 全面发布：暂不通过。</strong> 关闭条件：连续两轮全量通过，或对并发敏感失败完成根因定位并证明与产品无关；T3 形成有效对照。</li>
+<li><strong>Rook 全面发布：暂不通过。</strong> 关闭条件：连续两轮全量通过，或对并发敏感失败完成根因定位并证明与产品无关。性能已形成有效对照，不再是阻塞项。</li>
 <li><strong>新功能放开：不通过。</strong> 生产旧版未升级，混部兼容与开关前置条件不成立。</li>
 </ul>
 <h2 id="section-10">后续动作</h2>
 <ol>
 <li>复跑并定位 SSO、feedback-problem、Codex app-server、offline-requeue 的并发失败；保留首次失败 TAP，不通过扩大超时或跳过用例获取绿灯。</li>
-<li>定位容量试运行失败的根因（两条臂同点复现，日志不足以归因），补 Native 臂，再按 30 样本执行三臂对照；运行 UI 性能对照。</li>
+<li>将容量 fixture 的两处消息假设修复提交到仓库；定位 1 vs 2 Backend 并发 4 的吞吐下降；把 Native 对照与 UI 三场景纳入长期基准，并在基准里把功能自身端点（如 Recents）与“新增非必要请求”区分开。</li>
 <li>用最终 SHA 在授权窗口重跑一次真实告警回放。</li>
 <li>由独立评审者复核本证据包与发布边界。</li>
 <li>生产升级到包含 <code>fe67afd</code> 的版本后，再演练全集群升级、开关切换与回滚。</li>
@@ -690,7 +690,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li><code>verdict.json</code>：按验证域与发布/放开范围的判定。</li>
 <li><code>logs/</code>：全量 TAP、构建、隔离复跑、Multica 重发记录。</li>
 <li><code>compatibility/mixed-fleet-5572ffb.log</code>：生产旧版 + 候选混部。</li>
-<li><code>benchmark/</code>：容量试运行及失败日志。</li>
+<li><code>benchmark/</code>：容量三臂对照、1 vs 2 Backend、UI 压力与 Activity 重放日志，方法与局限见 <code>benchmark/README.md</code>。</li>
 <li><code>ui-evidence/</code>：真实 CLI 展示矩阵、8 组视口 UI 检查、线上 Run 截图与分享回执、无 Cookie 分享访问记录。</li>
 <li><code>compatibility/NOTES.md</code>、<code>benchmark/PROVENANCE.md</code>：混部与容量日志的来源、隔离方式和局限。</li>
 <li><code>review/independent-review.md</code>：独立评审发现与修正记录。</li>
