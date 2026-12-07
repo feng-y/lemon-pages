@@ -1,0 +1,1014 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OP-FIRST 联合优化：哪种 Task DAG 让整模型完工最短（中期结论）</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+.report .code-block .c { color: #3D7B7B; font-style: italic } /* Comment */
+.report .code-block .err { border: 1px solid #F00 } /* Error */
+.report .code-block .k { color: #008000; font-weight: bold } /* Keyword */
+.report .code-block .o { color: #666 } /* Operator */
+.report .code-block .ch { color: #3D7B7B; font-style: italic } /* Comment.Hashbang */
+.report .code-block .cm { color: #3D7B7B; font-style: italic } /* Comment.Multiline */
+.report .code-block .cp { color: #9C6500 } /* Comment.Preproc */
+.report .code-block .cpf { color: #3D7B7B; font-style: italic } /* Comment.PreprocFile */
+.report .code-block .c1 { color: #3D7B7B; font-style: italic } /* Comment.Single */
+.report .code-block .cs { color: #3D7B7B; font-style: italic } /* Comment.Special */
+.report .code-block .gd { color: #A00000 } /* Generic.Deleted */
+.report .code-block .ge { font-style: italic } /* Generic.Emph */
+.report .code-block .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.report .code-block .gr { color: #E40000 } /* Generic.Error */
+.report .code-block .gh { color: #000080; font-weight: bold } /* Generic.Heading */
+.report .code-block .gi { color: #008400 } /* Generic.Inserted */
+.report .code-block .go { color: #717171 } /* Generic.Output */
+.report .code-block .gp { color: #000080; font-weight: bold } /* Generic.Prompt */
+.report .code-block .gs { font-weight: bold } /* Generic.Strong */
+.report .code-block .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
+.report .code-block .gt { color: #04D } /* Generic.Traceback */
+.report .code-block .kc { color: #008000; font-weight: bold } /* Keyword.Constant */
+.report .code-block .kd { color: #008000; font-weight: bold } /* Keyword.Declaration */
+.report .code-block .kn { color: #008000; font-weight: bold } /* Keyword.Namespace */
+.report .code-block .kp { color: #008000 } /* Keyword.Pseudo */
+.report .code-block .kr { color: #008000; font-weight: bold } /* Keyword.Reserved */
+.report .code-block .kt { color: #B00040 } /* Keyword.Type */
+.report .code-block .m { color: #666 } /* Literal.Number */
+.report .code-block .s { color: #BA2121 } /* Literal.String */
+.report .code-block .na { color: #687822 } /* Name.Attribute */
+.report .code-block .nb { color: #008000 } /* Name.Builtin */
+.report .code-block .nc { color: #00F; font-weight: bold } /* Name.Class */
+.report .code-block .no { color: #800 } /* Name.Constant */
+.report .code-block .nd { color: #A2F } /* Name.Decorator */
+.report .code-block .ni { color: #717171; font-weight: bold } /* Name.Entity */
+.report .code-block .ne { color: #CB3F38; font-weight: bold } /* Name.Exception */
+.report .code-block .nf { color: #00F } /* Name.Function */
+.report .code-block .nl { color: #767600 } /* Name.Label */
+.report .code-block .nn { color: #00F; font-weight: bold } /* Name.Namespace */
+.report .code-block .nt { color: #008000; font-weight: bold } /* Name.Tag */
+.report .code-block .nv { color: #19177C } /* Name.Variable */
+.report .code-block .ow { color: #A2F; font-weight: bold } /* Operator.Word */
+.report .code-block .w { color: #BBB } /* Text.Whitespace */
+.report .code-block .mb { color: #666 } /* Literal.Number.Bin */
+.report .code-block .mf { color: #666 } /* Literal.Number.Float */
+.report .code-block .mh { color: #666 } /* Literal.Number.Hex */
+.report .code-block .mi { color: #666 } /* Literal.Number.Integer */
+.report .code-block .mo { color: #666 } /* Literal.Number.Oct */
+.report .code-block .sa { color: #BA2121 } /* Literal.String.Affix */
+.report .code-block .sb { color: #BA2121 } /* Literal.String.Backtick */
+.report .code-block .sc { color: #BA2121 } /* Literal.String.Char */
+.report .code-block .dl { color: #BA2121 } /* Literal.String.Delimiter */
+.report .code-block .sd { color: #BA2121; font-style: italic } /* Literal.String.Doc */
+.report .code-block .s2 { color: #BA2121 } /* Literal.String.Double */
+.report .code-block .se { color: #AA5D1F; font-weight: bold } /* Literal.String.Escape */
+.report .code-block .sh { color: #BA2121 } /* Literal.String.Heredoc */
+.report .code-block .si { color: #A45A77; font-weight: bold } /* Literal.String.Interpol */
+.report .code-block .sx { color: #008000 } /* Literal.String.Other */
+.report .code-block .sr { color: #A45A77 } /* Literal.String.Regex */
+.report .code-block .s1 { color: #BA2121 } /* Literal.String.Single */
+.report .code-block .ss { color: #19177C } /* Literal.String.Symbol */
+.report .code-block .bp { color: #008000 } /* Name.Builtin.Pseudo */
+.report .code-block .fm { color: #00F } /* Name.Function.Magic */
+.report .code-block .vc { color: #19177C } /* Name.Variable.Class */
+.report .code-block .vg { color: #19177C } /* Name.Variable.Global */
+.report .code-block .vi { color: #19177C } /* Name.Variable.Instance */
+.report .code-block .vm { color: #19177C } /* Name.Variable.Magic */
+.report .code-block .il { color: #666 } /* Literal.Number.Integer.Long */
+@media(prefers-color-scheme:dark){
+:root:not([data-theme="light"]) .report .code-block .c { color: #959077 } /* Comment */
+:root:not([data-theme="light"]) .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root:not([data-theme="light"]) .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root:not([data-theme="light"]) .report .code-block .k { color: #66D9EF } /* Keyword */
+:root:not([data-theme="light"]) .report .code-block .l { color: #AE81FF } /* Literal */
+:root:not([data-theme="light"]) .report .code-block .n { color: #F8F8F2 } /* Name */
+:root:not([data-theme="light"]) .report .code-block .o { color: #FF4689 } /* Operator */
+:root:not([data-theme="light"]) .report .code-block .x { color: #F8F8F2 } /* Other */
+:root:not([data-theme="light"]) .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root:not([data-theme="light"]) .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root:not([data-theme="light"]) .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root:not([data-theme="light"]) .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root:not([data-theme="light"]) .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root:not([data-theme="light"]) .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root:not([data-theme="light"]) .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root:not([data-theme="light"]) .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root:not([data-theme="light"]) .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root:not([data-theme="light"]) .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root:not([data-theme="light"]) .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root:not([data-theme="light"]) .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root:not([data-theme="light"]) .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root:not([data-theme="light"]) .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root:not([data-theme="light"]) .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root:not([data-theme="light"]) .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root:not([data-theme="light"]) .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root:not([data-theme="light"]) .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root:not([data-theme="light"]) .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root:not([data-theme="light"]) .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root:not([data-theme="light"]) .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root:not([data-theme="light"]) .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root:not([data-theme="light"]) .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root:not([data-theme="light"]) .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root:not([data-theme="light"]) .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root:not([data-theme="light"]) .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root:not([data-theme="light"]) .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root:not([data-theme="light"]) .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root:not([data-theme="light"]) .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root:not([data-theme="light"]) .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root:not([data-theme="light"]) .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root:not([data-theme="light"]) .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root:not([data-theme="light"]) .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root:not([data-theme="light"]) .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root:not([data-theme="light"]) .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root:not([data-theme="light"]) .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root:not([data-theme="light"]) .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root:not([data-theme="light"]) .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root:not([data-theme="light"]) .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root:not([data-theme="light"]) .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root:not([data-theme="light"]) .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root:not([data-theme="light"]) .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root:not([data-theme="light"]) .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root:not([data-theme="light"]) .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root:not([data-theme="light"]) .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root:not([data-theme="light"]) .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root:not([data-theme="light"]) .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root:not([data-theme="light"]) .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root:not([data-theme="light"]) .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root:not([data-theme="light"]) .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root:not([data-theme="light"]) .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root:not([data-theme="light"]) .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root:not([data-theme="light"]) .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root:not([data-theme="light"]) .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root:not([data-theme="light"]) .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root:not([data-theme="light"]) .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root:not([data-theme="light"]) .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root:not([data-theme="light"]) .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root:not([data-theme="light"]) .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root:not([data-theme="light"]) .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root:not([data-theme="light"]) .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root:not([data-theme="light"]) .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root:not([data-theme="light"]) .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root:not([data-theme="light"]) .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root:not([data-theme="light"]) .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root:not([data-theme="light"]) .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root:not([data-theme="light"]) .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+}
+:root[data-theme="dark"] .report .code-block .c { color: #959077 } /* Comment */
+:root[data-theme="dark"] .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root[data-theme="dark"] .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root[data-theme="dark"] .report .code-block .k { color: #66D9EF } /* Keyword */
+:root[data-theme="dark"] .report .code-block .l { color: #AE81FF } /* Literal */
+:root[data-theme="dark"] .report .code-block .n { color: #F8F8F2 } /* Name */
+:root[data-theme="dark"] .report .code-block .o { color: #FF4689 } /* Operator */
+:root[data-theme="dark"] .report .code-block .x { color: #F8F8F2 } /* Other */
+:root[data-theme="dark"] .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root[data-theme="dark"] .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root[data-theme="dark"] .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root[data-theme="dark"] .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root[data-theme="dark"] .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root[data-theme="dark"] .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root[data-theme="dark"] .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root[data-theme="dark"] .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root[data-theme="dark"] .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root[data-theme="dark"] .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root[data-theme="dark"] .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root[data-theme="dark"] .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root[data-theme="dark"] .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root[data-theme="dark"] .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root[data-theme="dark"] .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root[data-theme="dark"] .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root[data-theme="dark"] .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root[data-theme="dark"] .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root[data-theme="dark"] .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root[data-theme="dark"] .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root[data-theme="dark"] .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root[data-theme="dark"] .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root[data-theme="dark"] .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root[data-theme="dark"] .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root[data-theme="dark"] .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root[data-theme="dark"] .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root[data-theme="dark"] .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root[data-theme="dark"] .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root[data-theme="dark"] .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root[data-theme="dark"] .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root[data-theme="dark"] .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root[data-theme="dark"] .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root[data-theme="dark"] .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root[data-theme="dark"] .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root[data-theme="dark"] .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root[data-theme="dark"] .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root[data-theme="dark"] .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root[data-theme="dark"] .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root[data-theme="dark"] .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root[data-theme="dark"] .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root[data-theme="dark"] .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root[data-theme="dark"] .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root[data-theme="dark"] .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root[data-theme="dark"] .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root[data-theme="dark"] .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root[data-theme="dark"] .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root[data-theme="dark"] .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root[data-theme="dark"] .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root[data-theme="dark"] .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root[data-theme="dark"] .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root[data-theme="dark"] .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root[data-theme="dark"] .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root[data-theme="dark"] .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root[data-theme="dark"] .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root[data-theme="dark"] .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root[data-theme="dark"] .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root[data-theme="dark"] .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root[data-theme="dark"] .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root[data-theme="dark"] .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root[data-theme="dark"] .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root[data-theme="dark"] .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root[data-theme="dark"] .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root[data-theme="dark"] .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root[data-theme="dark"] .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root[data-theme="dark"] .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root[data-theme="dark"] .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root[data-theme="dark"] .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root[data-theme="dark"] .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root[data-theme="dark"] .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="section-1">OP-FIRST 联合优化：哪种 Task DAG 让整模型完工最短（中期结论）</h1>
+<blockquote>
+<p>状态：2026-12-07 中期版。离线评估用了 7 天生产成本样本。真实执行用了 replay 固定计划注入 s1、s2 和 s3 第 1 天。s3 的 20261204、20261207 两天和 s4 的 13 个 pod capture 还在跑。本页标「待定」的项，等 s4 跑完后再下结论。</p>
+</blockquote>
+<h2 id="section-2">核心发现</h2>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">#</th>
+<th scope="col">结论</th>
+<th scope="col">状态</th>
+<th scope="col">依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>主限制是每个 Task 的调度开销（τ），不是图结构。τ=0 时，S0 与每请求下界的差距 ≤0.4%。</td>
+<td>已确认</td>
+<td>生产样本离线：H≥64 共 4227 个 PV，3 个模型</td>
+</tr>
+<tr>
+<td>2</td>
+<td>拆分 Sub-path（atoms、split_op、split_release_entry）会变慢</td>
+<td>已证伪</td>
+<td>replay H≥64：P4 +4%～+11%，P8 +7%～+17%</td>
+</tr>
+<tr>
+<td>3</td>
+<td>大 θ packing（≥50us，P≥4）明显变慢</td>
+<td>已证伪</td>
+<td>replay：P8 pack50 +37%，pack100 +107%</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Task Priority（R0 / FIFO / REV）对完工时间无可测影响</td>
+<td>已确认（无效）</td>
+<td>replay：差值在 ±3% 内，CI 均跨 0</td>
+</tr>
+<tr>
+<td>5</td>
+<td>小 θ packing（5–20us）在 P4–P8 缩短完工 8%–14%，同时降低 busy</td>
+<td>方向已确认，幅度待定</td>
+<td>replay H≥64：P4 −8%，P6 −11%，P8 −14%</td>
+</tr>
+<tr>
+<td>6</td>
+<td>最优 θ 随 P 增大而减小（P2 大，P8 小）</td>
+<td>方向已确认，精确值待定</td>
+<td>离线 LODO 与 replay 方向一致</td>
+</tr>
+<tr>
+<td>7</td>
+<td>相对生产实际计划（<code>prod</code>）的收益、P 的选择、CPU 帕累托前沿、dnw 真实执行</td>
+<td>待定（s3/s4）</td>
+<td><code>prod</code> 基线尚无有效数据</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>一句话：不改 Sub-path 划分，不改优先级，只在 S0 上做小 θ 的 Task packing。这是目前唯一有真实执行证据的正向变量。它能带来多少收益、该配哪个 P，要等 s4 跑完。</p>
+<h2 id="section-3">问题与生产现实</h2>
+<p>目标：在正确性不变、CPU 可控的前提下，让整模型 DAG 的完工时间最短。优化变量有四个：Sub-path 划分、Task packing、Task Priority、Worker 数 P。Runtime 仍消费扁平 Task DAG，不新增调度层、线程池或 barrier。</p>
+<p>下面这些生产事实决定了结论的适用范围。它们来自 2026-12-07 对 fine pod <code>/flags</code> 的只读读取。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">事实</th>
+<th scope="col">取值</th>
+<th scope="col">影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hermes_op_first_type</code></td>
+<td>2（OP_FIRST latency）</td>
+<td>生产走 OP_FIRST</td>
+</tr>
+<tr>
+<td><code>hermes_op_first_min_parallel_batch</code></td>
+<td>64</td>
+<td>H&lt;64 的请求串行执行。并行 DAG 结论只对 H≥64 有效</td>
+</tr>
+<tr>
+<td><code>hermes_op_first_worker_deadline_ms</code></td>
+<td>30</td>
+<td>生产 P = ceil(串行成本 / 30ms)，expa 约为 1–2</td>
+</tr>
+<tr>
+<td>Worker 上限 <code>kOpFirstMaxWorkerCount</code></td>
+<td>8</td>
+<td>P 的取值范围是 1–8</td>
+</tr>
+<tr>
+<td>H≥64 的占比</td>
+<td>ctcvr 35% PV / 71% W；cvr 60% / 83%；dnw 74% / 95%</td>
+<td>大部分工作量落在并行路径上</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>replay 的 <code>none</code> 配置用 deadline 5ms，不等于生产计划。s3 起新增了 <code>prod</code> 配置（deadline 30）作为生产基线。replay 强制走 op_first，会绕过 H&lt;64 门控，因此下文的 replay 结论只取 H≥64 的 PV。</p>
+<h2 id="section-4">机制：为什么结构不是瓶颈</h2>
+<p>BuildPackagePlan 的 simulate 和 runtime 使用同一套规则：按 bottom-level rank 排序，空闲 worker 取下一个 Task，每个 Task 付一次固定开销 τ。Python 镜像 <code>dag.py</code> 与 C++ 的 <code>predicted_ns</code> 在 3528 行上逐桶相等。</p>
+<ul>
+<li>τ=0 时，S0（现有划分）已贴近每请求下界 max(W/P, S_op)：差距 ≤0.4%。关键路径和划分都没有可挖的空间。</li>
+<li>τ&gt;0 时，完工时间 ≈ (W + N_task·τ)/P，再加上尾部不均衡。减少 Task 数 N_task 是唯一有效的方向。拆分会增加 N_task，所以拆分一定变慢。</li>
+<li>合并过大（θ 大）会让尾部的大 Task 卡住完工。P 越大，单个 worker 的份额越小，可容忍的 θ 也越小。这解释了「最优 θ 随 P 减小」。</li>
+<li>replay 实测的 τ 随 P 增长：P2 约 3.0us，P4 约 5.2us，P8 约 11.5us（锁和唤醒竞争）。packing 在高 P 下收益更大，这是原因之一。</li>
+</ul>
+<h2 id="section-5">证据一：生产成本样本离线评估</h2>
+<p>样本：BOSS 100-PV 子样本加 pod 本地完整轮次，共 7 天、按 (pod, capture, model, H, sumW) 去重。expa ctcvr 1998 个 PV，expa cvr 4526 个，dnw 1170 个。Task 划分和 rank 只用 M0（generation 预测，可部署），不用测试日的实际成本。θ 用 leave-one-day-out（LODO）选取。</p>
+<p>下表是 H≥64、τ=5us 时，各候选相对 S0 的平均完工差（负数表示更快）。</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">模型（H≥64 PV 数）</th>
+<th scope="col">P</th>
+<th scope="col">pack5us</th>
+<th scope="col">pack10us</th>
+<th scope="col">pack20us</th>
+<th scope="col">pack50us</th>
+<th scope="col">atoms</th>
+<th scope="col">split_op</th>
+<th scope="col">LODO 选 θ → 留出日收益</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>expa cvr（2728）</td>
+<td>2</td>
+<td>−10.5%</td>
+<td>−13.0%</td>
+<td>−14.7%</td>
+<td>−16.8%</td>
+<td>+15.6%</td>
+<td>+20.8%</td>
+<td>100us → −17.9%</td>
+</tr>
+<tr>
+<td>expa cvr</td>
+<td>4</td>
+<td>−10.5%</td>
+<td>−12.9%</td>
+<td>−14.0%</td>
+<td>−7.2%</td>
+<td>+15.6%</td>
+<td>+20.8%</td>
+<td>20us → −14.0%</td>
+</tr>
+<tr>
+<td>expa cvr</td>
+<td>8</td>
+<td>−10.4%</td>
+<td>−12.3%</td>
+<td>−4.2%</td>
+<td>+36.5%</td>
+<td>+15.6%</td>
+<td>+20.8%</td>
+<td>10us → −12.3%</td>
+</tr>
+<tr>
+<td>expa ctcvr（724）</td>
+<td>4</td>
+<td>−8.2%</td>
+<td>−10.1%</td>
+<td>−10.7%</td>
+<td>−5.6%</td>
+<td>+12.3%</td>
+<td>+16.4%</td>
+<td>20us → −10.7%</td>
+</tr>
+<tr>
+<td>expa ctcvr</td>
+<td>8</td>
+<td>−8.1%</td>
+<td>−9.5%</td>
+<td>−2.2%</td>
+<td>+30.0%</td>
+<td>+12.3%</td>
+<td>+16.4%</td>
+<td>10us → −9.5%</td>
+</tr>
+<tr>
+<td>dnw ctcvr（775）</td>
+<td>4</td>
+<td>−8.4%</td>
+<td>−10.3%</td>
+<td>−11.5%</td>
+<td>−11.0%</td>
+<td>+13.6%</td>
+<td>+18.1%</td>
+<td>20us → −11.5%</td>
+</tr>
+<tr>
+<td>dnw ctcvr</td>
+<td>8</td>
+<td>−8.4%</td>
+<td>−10.1%</td>
+<td>−8.5%</td>
+<td>+15.0%</td>
+<td>+13.6%</td>
+<td>+18.0%</td>
+<td>10us → −10.1%</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li>τ=0 时，所有 packing 都不带来收益，大 θ 只会变慢。拆分则持平。packing 的收益完全来自 τ。</li>
+<li>τ=10us 时收益更大：LODO 留出日 −17%～−29%。</li>
+<li>三个模型的 LODO 选择一致：P2 选 100us，P3 选 20–50us，P4 选 20us，P6/P8 选 10us。</li>
+</ul>
+<p>限制：离线模型假设 τ 恒定，实测 τ 随 P 增长。W 不含输出准备阶段。</p>
+<h2 id="section-6">证据二：replay 真实执行（固定计划注入）</h2>
+<p>路径：Optimizer 生成固定计划 → manifest（<code>OP_FIRST_PLAN_MANIFEST</code>）→ Compiler 编译 → replay 执行。每次运行打印 63 条 <code>OP_FIRST_FIXED_PLAN</code>，C++ 预测与 Python 一致。所有运行都对 golden 做逐 case 输出比对，pack 候选全部 200/200 通过。</p>
+<p>统计口径：每个文件内按非目标模型做速度归一化，丢弃慢于 1.25 倍的轮次。每个 PV 先在多轮间取中位数，再与同 P 的 S0 配对。95% CI 用分层 bootstrap（先重采文件，再重采轮次，最后重采 PV，B=400）。下表是 expa、H≥64，合并了 s1（20261203）、s2（20261206）和 s3 第 1 天（20261201）。</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">P</th>
+<th scope="col">配置</th>
+<th scope="col">轮次</th>
+<th scope="col">PV</th>
+<th scope="col">完工 vs S0</th>
+<th scope="col">95% CI</th>
+<th scope="col">busy vs S0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2</td>
+<td>pack5us</td>
+<td>3</td>
+<td>40</td>
+<td>−4.7%</td>
+<td>[−8.3, +5.9]</td>
+<td>−2.8%</td>
+</tr>
+<tr>
+<td>2</td>
+<td>pack50us</td>
+<td>7</td>
+<td>105</td>
+<td>−3.4%</td>
+<td>[−5.9, +3.7]</td>
+<td>−1.5%</td>
+</tr>
+<tr>
+<td>3</td>
+<td>pack20us</td>
+<td>3</td>
+<td>27</td>
+<td>−4.8%</td>
+<td>[−8.2, +2.3]</td>
+<td>−1.9%</td>
+</tr>
+<tr>
+<td>4</td>
+<td>pack2us</td>
+<td>3</td>
+<td>40</td>
+<td>−4.6%</td>
+<td>[−7.7, −0.8]</td>
+<td>−1.8%</td>
+</tr>
+<tr>
+<td>4</td>
+<td>pack5us</td>
+<td>5</td>
+<td>67</td>
+<td>−7.6%</td>
+<td>[−12.1, −2.2]</td>
+<td>−4.0%</td>
+</tr>
+<tr>
+<td>4</td>
+<td>pack10us</td>
+<td>6</td>
+<td>67</td>
+<td>−7.6%</td>
+<td>[−11.2, −2.1]</td>
+<td>−3.4%</td>
+</tr>
+<tr>
+<td>4</td>
+<td>pack20us</td>
+<td>4</td>
+<td>78</td>
+<td>−8.5%</td>
+<td>[−10.6, −5.2]</td>
+<td>−5.7%</td>
+</tr>
+<tr>
+<td>4</td>
+<td>pack50us</td>
+<td>2</td>
+<td>40</td>
+<td>+4.7%</td>
+<td>[−2.7, +11.9]</td>
+<td>−4.6%</td>
+</tr>
+<tr>
+<td>4</td>
+<td>pack100us</td>
+<td>2</td>
+<td>40</td>
+<td>+47.5%</td>
+<td>[+27.8, +78.9]</td>
+<td>−0.3%</td>
+</tr>
+<tr>
+<td>4</td>
+<td>atoms</td>
+<td>3</td>
+<td>40</td>
+<td>+7.9%</td>
+<td>[+3.7, +12.9]</td>
+<td>+2.2%</td>
+</tr>
+<tr>
+<td>4</td>
+<td>split_op</td>
+<td>3</td>
+<td>40</td>
+<td>+11.3%</td>
+<td>[+7.1, +17.8]</td>
+<td>+3.3%</td>
+</tr>
+<tr>
+<td>4</td>
+<td>FIFO</td>
+<td>3</td>
+<td>40</td>
+<td>+2.4%</td>
+<td>[−6.0, +14.5]</td>
+<td>+1.3%</td>
+</tr>
+<tr>
+<td>4</td>
+<td>REV</td>
+<td>3</td>
+<td>40</td>
+<td>−1.0%</td>
+<td>[−5.3, +4.9]</td>
+<td>−2.8%</td>
+</tr>
+<tr>
+<td>6</td>
+<td>pack5us</td>
+<td>4</td>
+<td>65</td>
+<td>−11.0%</td>
+<td>[−13.6, −6.5]</td>
+<td>−5.3%</td>
+</tr>
+<tr>
+<td>6</td>
+<td>pack10us</td>
+<td>3</td>
+<td>27</td>
+<td>−8.3%</td>
+<td>[−14.4, −1.5]</td>
+<td>−2.3%</td>
+</tr>
+<tr>
+<td>6</td>
+<td>pack20us</td>
+<td>3</td>
+<td>27</td>
+<td>−3.1%</td>
+<td>[−7.3, +3.8]</td>
+<td>−2.1%</td>
+</tr>
+<tr>
+<td>8</td>
+<td>pack5us</td>
+<td>7</td>
+<td>105</td>
+<td>−14.1%</td>
+<td>[−18.9, −0.8]</td>
+<td>−6.9%</td>
+</tr>
+<tr>
+<td>8</td>
+<td>pack10us</td>
+<td>4</td>
+<td>78</td>
+<td>−8.5%</td>
+<td>[−16.7, +5.2]</td>
+<td>−3.4%</td>
+</tr>
+<tr>
+<td>8</td>
+<td>pack20us</td>
+<td>3</td>
+<td>40</td>
+<td>−3.4%</td>
+<td>[−9.3, +25.3]</td>
+<td>−8.2%</td>
+</tr>
+<tr>
+<td>8</td>
+<td>pack50us</td>
+<td>3</td>
+<td>40</td>
+<td>+36.6%</td>
+<td>[+22.0, +53.0]</td>
+<td>−10.4%</td>
+</tr>
+<tr>
+<td>8</td>
+<td>pack100us</td>
+<td>3</td>
+<td>40</td>
+<td>+107.4%</td>
+<td>[+89.8, +131.5]</td>
+<td>−11.5%</td>
+</tr>
+<tr>
+<td>8</td>
+<td>atoms</td>
+<td>3</td>
+<td>40</td>
+<td>+10.6%</td>
+<td>[+4.2, +19.1]</td>
+<td>−2.0%</td>
+</tr>
+<tr>
+<td>8</td>
+<td>split_op</td>
+<td>3</td>
+<td>40</td>
+<td>+16.8%</td>
+<td>[+10.7, +27.8]</td>
+<td>−0.9%</td>
+</tr>
+<tr>
+<td>8</td>
+<td>split_release_entry</td>
+<td>3</td>
+<td>40</td>
+<td>+7.4%</td>
+<td>[−0.1, +15.7]</td>
+<td>+0.1%</td>
+</tr>
+<tr>
+<td>8</td>
+<td>FIFO</td>
+<td>3</td>
+<td>40</td>
+<td>+2.0%</td>
+<td>[−2.9, +7.4]</td>
+<td>+0.1%</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>S0dup（S0 的副本，噪声底）</strong></td>
+<td>2</td>
+<td>38</td>
+<td><strong>+0.9%</strong></td>
+<td><strong>[−2.7, +6.9]</strong></td>
+<td>−0.2%</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li>噪声底：同一计划的两份副本相差 +0.9%，CI 跨 0。这说明 −8% 以上且 CI 不跨 0 的差值不是噪声。</li>
+<li>replay 的最优 θ 比离线小一档：P6/P8 是 5us，离线选的是 10us。原因可能是实测 τ 在高 P 下大于 5us，也可能是 W 的误差。目前分不出 2/5/10/20us 谁更优。</li>
+<li>busy 是活跃 CPU 的代理指标。S0 从 P1 的 20.7ms 升到 P8 的 25.4ms（+23%）。小 θ packing 在 P6/P8 把 busy 降低 5%–7%，完工也更短。在同一 P 下，它严格优于 S0。</li>
+</ul>
+<h2 id="section-7">已证伪、已确认、待定</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">类别</th>
+<th scope="col">项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>已证伪</td>
+<td>拆分 Sub-path（atoms、split_op、split_release_entry）能缩短完工；大 θ packing（≥50us，P≥4）有益；调整 Task Priority 有益</td>
+</tr>
+<tr>
+<td>已确认</td>
+<td>主限制是 per-Task 开销；S0 结构已贴近下界；小 θ packing 在 P4–P8 方向为正，而且同时降 busy；最优 θ 随 P 减小</td>
+</tr>
+<tr>
+<td>待定（s3/s4）</td>
+<td>θ 的精确取值；相对 <code>prod</code> 的收益；P 的选择与同 CPU 最快、同延迟最省的帕累托前沿；dnw 的真实执行（replay 中 dnw PV 极少）；多模型并发负载下的表现；p99</td>
+</tr>
+<tr>
+<td>未验证（本轮不覆盖）</td>
+<td>进程级 CPU（宿主机噪声 ±20s，不可用）；split/atoms 的正确性覆盖较弱；481+ 和 (0,0) 桶；Optimizer 在线生成路径；多请求并发</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-8">当前建议（临时，s4 后修订）</h2>
+<ol>
+<li><strong>不做</strong> Sub-path 重划分和 Task Priority 调整。证据一致为负或为零。</li>
+<li><strong>只推进</strong> S0 + 小 θ packing，并让 θ 由 P 决定：P≤2 用大 θ，P4 用 20us，P6/P8 用 5–10us。packing 只用 M0 计算，可以在 generation 时离线完成，不改 runtime。</li>
+<li>生产当前 deadline 30 会让 expa 的 P≈1–2，并行收益空间有限。是否改 P 的选法（deadline 或固定 P），要等 s4 给出 <code>prod</code> 基线和 CPU 前沿后再判断。这属于 rollout 决策，需人工确认。</li>
+<li>最小生产改动的候选形态是：在现有 BuildPackagePlan 中按 P 选 θ 做 packing。具体改动面等 s4 后再定。</li>
+</ol>
+<h2 id="section-9">会改变建议的证据</h2>
+<ul>
+<li>s4 在 13 个 pod 的真实 capture 上，若 pack5/10us 相对 <code>prod</code> 的收益 CI 跨 0，则建议降级为「不改」。</li>
+<li>若多模型并发负载下 packing 让 p99 变差，则 θ 需要收紧或放弃。</li>
+<li>若 P 增大带来的 CPU 增量（busy +23%）超过完工收益，则维持低 P，只在低 P 下用大 θ packing。</li>
+</ul>
+<h2 id="section-10">方法与可信度</h2>
+<p>独立审核（issue list）已处理或标注以下问题：</p>
+<ul>
+<li>replay 的早期收益混入了 H&lt;64 的 PV，被放大了约 2 倍。现已只取 H≥64。</li>
+<li><code>none</code> 不是生产计划。现已新增 <code>prod</code> 基线，但数据待 s3/s4。</li>
+<li>没有严格留出日：离线评估覆盖了 20261201–07 全部 7 天。严格留出只在离线 LODO 中成立。replay 只验证固定候选的方向和幅度。</li>
+<li>CPU 没有有效度量：busy 不含锁、等待和唤醒开销。</li>
+<li>已核实无误：C++ 与 Python 预测一致；划分合法；packing 只用 M0；去重和数据完整性正确。</li>
+</ul>
+<h2 id="section-11">产物</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">产物</th>
+<th scope="col">位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>执行记录</td>
+<td><code>.scratch/op-first-subpath-task/JOINT_PLAN.md</code></td>
+</tr>
+<tr>
+<td>固定计划注入</td>
+<td>隔离分支 <code>exp/op-first-joint-dag</code>；<code>joint/manifest.py</code></td>
+</tr>
+<tr>
+<td>生产样本拉取与评估</td>
+<td><code>joint/pod/</code>、<code>joint/prodload.py</code>、<code>joint/prodeval.py</code>、<code>joint/prodsum_h64.txt</code></td>
+</tr>
+<tr>
+<td>replay 矩阵与分析</td>
+<td><code>joint/parse_matrix.py</code>、<code>joint/analyze_strat.py</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>所有源码实验都在隔离分支，不合入、不部署、不修改生产配置。线上 pod 只做了只读拉取。临时文件已删除，rdr 已关闭。</p>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
