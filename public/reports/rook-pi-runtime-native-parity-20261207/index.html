@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Runtime 原生能力对齐：Pi 问题汇总、方案评审与第一轮修复</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="rook-runtime-原生能力对齐pi-问题汇总方案评审与第一轮修复">Rook Runtime 原生能力对齐：Pi 问题汇总、方案评审与第一轮修复</h1><p>2026-12-07（北京时间） · 技术方案与实施记录</p><h2 id="结论与当前状态">结论与当前状态</h2><p>Rook 应保留多用户 Workspace、SSO、租约、持久化与恢复等必要的平台职责，但不应把安装管理、Session 准备、观测记录反复放入原生 Agent Loop。第一阶段以 Pi RPC 为唯一实施对象；Claude Code 与 Codex 只核查差距，不并行修改。</p><p>本轮已完成：普通消息与显式 Skill 选择复用同一 Pi 进程；Project 描述修改及清空不再导致进程替换；新增可跨 Run 聚合的 Backend/worker 分段计时。独立 UID 下真实 Pi 四轮回归保持一个 PID，旧 Project 描述不残留；针对性回归 17/17，本地 MySQL 集成 2/2。尚未发布、未合入 main、未测得生产延迟收益。此次不把未测量的性能假设当作已解决的线上瓶颈。</p><h2 id="一讨论来源与原始证据">一、讨论来源与原始证据</h2><p>依据包括此前三个 Runtime 的 Tool / Context / System Prompt / Memory / Skill 对照、原《Rook Pi 执行链路优化方案》、当前代码及项目 Runtime 契约。Claude Code + deepseek-v4.1-flash 是执行分析的 Agent 环境，不是被分析的慢会话 Runtime；被分析对象仍为 Pi RPC。</p><table><thead><tr class="header"><th>原报告所列慢会话数据</th><th>观测值</th><th>能支持的结论</th></tr></thead><tbody><tr class="odd"><td>模型单次步进</td><td>2–6 秒</td><td>该样本没有观察到持续的模型步进停顿</td></tr><tr class="even"><td>前 10 个 Bash 工具</td><td>约 70 秒</td><td>不能据此分离工具执行与 Rook 门控耗时</td></tr><tr class="odd"><td>单个长 Bash 工具</td><td>1,171,640 ms（19.5 分钟）</td><td>明确是该样本的主要耗时区间</td></tr><tr class="even"><td>长工具进度更新</td><td>1 次</td><td>无足够真实业务进度，不能证明进程已死或无业务进展</td></tr><tr class="odd"><td>租约刷新失败</td><td>22 小时内 92 次，75 个 Session，报告称均经 inspectLease 恢复</td><td>争用是待量化假设，不是已证实的本次瓶颈</td></tr></tbody></table><p>上述数值来自先前报告，未取得原始生产 Run/命令及完整计时记录，未独立复算。需要把长工具自身的执行时长、Provider、Rook 同步等待、用户感知分别分析。不能把增加定时心跳、移除 DB 锁或降低 Skill 可见范围直接等同于提速。</p><h2 id="二五维问题清单与现状校正">二、五维问题清单与现状校正</h2><h3 id="tool">Tool</h3><table><thead><tr class="header"><th>问题与证据</th><th>影响</th><th>评审决定</th></tr></thead><tbody><tr class="odd"><td><code>pi-rpc-extension.ts</code> 的 tool_call 等待 RPC；<code>pi-rpc.ts</code> 的 startTool 等待 ACK；<code>store.ts</code> noteTool 在租约内更新计数</td><td>工具密集任务累计等待；但计数承担崩溃时外部结果不明的语义</td><td>保留强门控，先记录 tool_gate / tool_start_ack / tool_start_store</td></tr><tr class="even"><td><code>pi-rpc.ts</code> boundary 等待已结束工具的持久化、controls、必要 checkpoint</td><td>下一个模型请求可能被平台阻塞</td><td>分开记录 model_boundary、compaction_boundary、settlement_boundary</td></tr><tr class="odd"><td><code>native.ts</code> afterCheckouts 等仓库准备；即使第一个工具不需要仓库也会等待</td><td>无必要的资源准备可能成为固定开销</td><td>记录 repo_ready；后续按实际依赖消除全量等待，不能直接放行依赖仓库的工具</td></tr><tr class="even"><td>普通 Chat 的 Pi 工具与 ClawSec shim、自动化授权；子 Session 使用 --no-skills</td><td>子任务原生 Skill 发现不完整；多 Runtime 自动化能力不一致</td><td>单独补授权等价的子 Session Skill 继承；不盲目扩大工具授权</td></tr><tr class="odd"><td>静默长 Bash 只在真实 tool_execution_update 时更新</td><td>19.5 分钟样本看起来卡住</td><td>保持真实进度口径；已有 Web 执行状态和计时，下一阶段补当前工具耗时与可核实的 liveness / 业务回执</td></tr></tbody></table><h3 id="context">Context</h3><table><thead><tr class="header"><th>问题与证据</th><th>影响</th><th>评审决定</th></tr></thead><tbody><tr class="odd"><td><code>native.ts</code> 读取、解码、校验完整 JSONL；Backend <code>manager.ts</code> / <code>context.ts</code> 再验证并保存 checkpoint</td><td>累计成本随会话历史长度增长；存储端已存在 part 去重</td><td>记录读、校验、ACK、保存/准备、结算；证实成本后再实现增量传输</td></tr><tr class="even"><td><code>isolated.ts</code> 流式事件 ACK，<code>store.ts</code> 带租约及状态约束的追加</td><td>与 lease / Run 更新可能争用</td><td>不使用未经并发证明的 INSERT SELECT 替换 fence</td></tr><tr class="odd"><td><code>pi-compaction.ts</code> 和 <code>pi-models.ts</code>：DSH 风格剪枝、摘要、model overrides</td><td>与 Pi 原生默认压缩策略不同，可能改变长任务质量、Token 和等待</td><td>保留当前有意选择的策略；同任务做 native/DSH 对照，不凭推测回退</td></tr><tr class="even"><td>Pi 本地 JSONL + MySQL checkpoint，支持中间 checkpoint 与最终 prepare/commit</td><td>不是“仅成功才保存”的 Claude/Codex 语义</td><td>保持已确认工具结果边界；未确认外部操作不能自动重放</td></tr></tbody></table><p>重要校正：原报告引用 <code>native.ts</code> 中的 <code>completeModel/output_discarded</code> 作为 Pi 失败时隐藏全部产出的依据不成立，该调用链属于 Claude Code / Codex。Pi 的 <code>PiEvents</code>、<code>web/run-events.ts</code> 已有 incomplete reply 的保留投影和重试时丢弃旧草稿的区分。是否仍丢失用户需要的产出必须用具体 Stop/失败样本验证；不能先放开 pending_tools checkpoint。</p><h3 id="system-prompt">System Prompt</h3><p>Pi 的启动参数包含 Rook 身份、富回答协议、工具使用说明、ClawSec 说明和 Skill 提示。显式 Skill 选择曾改变启动 System Prompt，因此与同样的目录、模型和权限组合也会得到不同 resident key。已修复为稳定指令；Pi 原生 slash 展开正文，避免指令再要求读一遍已展开的 Skill。Project 描述原本位于 key 中，但实际通过 Context hook 注入，本轮移至 bind_run。其余固定说明先看真实 Provider 请求的 Token 占比和任务效果，再精简；不要为缩短 prompt 删除必要约束。</p><h3 id="memory-与-workspace">Memory 与 Workspace</h3><p>Pi 的原生会话记忆由本地 Session JSONL 与持久化 checkpoint 支撑。<code>--no-context-files</code> 关闭默认全范围指令发现，但 <code>pi-rpc-extension.ts</code> 会通过原生 loader 取得当前 cwd 下的 Workspace 指令并注入 Context；所以不能简单断言 Pi 完全不加载 AGENTS.md。当前 cwd 是 Session 工作目录而非用户登录仓库；Project 描述是另一个独立输入。没有建设长期记忆系统的需求。下一步需明确 Workspace 级稳定配置与 Session 级上下文边界，保持权限隔离，避免将历史文本或其他用户 HOME 默认加入模型输入。</p><h3 id="skill">Skill</h3><p>Pi 普通 Chat 已通过安装目录、授权根目录或授权文件交给原生 loader，并缓存 Session 级安装目录发现结果；不是每个普通 Turn 复制 Skill snapshot。Automation/Review 等受限执行路径另有 snapshot 或窄授权语义。仍存在 Backend 每 Run 调用 userSkillHome / ensurePersonalSkillHome 的事务性 reconcile，以及原生 resident 目录授权匹配检查。是否造成明显延迟由 skill_home、skill_snapshot 指标确认。优化应在 Installation 层完成更新与映射，Session 内复用；现有 Session 的安装更新/reload 契约仍待完善。不引入版本锁定系统，不按项目任意缩小 Skill 可见性。</p><h2 id="三方案评审及明确决策">三、方案评审及明确决策</h2><table><thead><tr class="header"><th>候选项</th><th>评审结果</th><th>实施状态</th></tr></thead><tbody><tr class="odd"><td>消除 Skill 选择对进程 key 的影响</td><td>确定缺陷，保持相同授权目录时选择只是 Turn 输入</td><td>已修复并回归</td></tr><tr class="even"><td>Project 描述从 process key 移到 Run 绑定</td><td>确定缺陷，Project 文本不改变进程形状</td><td>已修复并回归</td></tr><tr class="odd"><td>P0 全链路分段计时</td><td>先补证据，沿用现有 Observer 的 Run 关联，不引入第二套持久化</td><td>已实现本轮采集；生产分布未验证</td></tr><tr class="even"><td>原报告 P1 每 30 秒递增 tool_progress</td><td>拒绝原实现：心跳不等于真实工具输出，计数不可伪造</td><td>保留已有进度；设计真实 liveness 与 UI 证据后实施</td></tr><tr class="odd"><td>原报告 P1 允许 pending 工具 checkpoint</td><td>不接受直接变更：有外部操作结果不明的风险</td><td>保持当前契约；针对真实失败样本复核</td></tr><tr class="even"><td>原报告 P2 无锁事件追加 / P4 门控轻量化</td><td>必须先量化；INSERT SELECT / 普通 SELECT + 本地 deadline 不足以证明 fence 等价</td><td>不改 SQL、锁或租约</td></tr><tr class="odd"><td>原报告 P3 增量 checkpoint</td><td>方向成立；实际吞吐、字节与增长曲线待测</td><td>设计候选，尚未实施</td></tr><tr class="even"><td>原报告 P5 缩减 Skill 集合</td><td>不接受用能力退化换未经证实的性能收益</td><td>保持授权与原生发现</td></tr></tbody></table><p>目标分层：Installation 管 Runtime/Skill/CLI 安装与稳定映射；Session 管常驻进程、授权目录、原生 Context；Turn 管用户输入、动态授权和 Skill 选择；Step 管原生模型与工具调用及必要回执；Observer 只收集有界诊断数据，不改变业务结果。</p><h3 id="project-绑定状态设计审查">Project 绑定状态设计审查</h3><table><thead><tr class="header"><th>状态转换</th><th>触发与前置条件</th><th>写入、失败与隔离</th></tr></thead><tbody><tr class="odd"><td>Idle → Bound</td><td>当前 Run 通过既有 Session / checkpoint 校验；发送 bind_run，收到对应 nonce 的 bound ACK</td><td>绑定当前 Project（或空）；不扩大授权，不新增 DB 写入</td></tr><tr class="even"><td>Bound → Running</td><td>既有 prompt 校验和 lease guard 通过</td><td>原生 Pi 读取本轮上下文；不使用上一轮 Project</td></tr><tr class="odd"><td>Running → Settled</td><td>agent_settled、原有工具回执与 checkpoint 门控</td><td>保持原事务及 Stop / 结果未知处理</td></tr><tr class="even"><td>Settled → Idle</td><td>既有解绑 ACK</td><td>清除 Project 与凭据；下一轮重新绑定</td></tr><tr class="odd"><td>失败或失租 → Retired</td><td>原有取消、超时、协议检查</td><td>原有关闭、重建与恢复行为；不产生新外部副作用</td></tr></tbody></table><p>不变量：同一 Run 的绑定有明确归属；无 Project 必须清空旧值；冷启动与热启动的当前 Project 一致；原有模型、Provider、授权、工具配置和 checkpoint SHA 仍参与相应复用约束。未改变持久化状态机或外部工具回执。新 IPC 字段仅在既有 bind_run 和结果帧内扩展，旧计时字段缺失时不失败。</p><h2 id="四本轮实施与代码交付">四、本轮实施与代码交付</h2><table><thead><tr class="header"><th>修改点</th><th>实现</th></tr></thead><tbody><tr class="odd"><td><code>src/chat/native.ts</code></td><td>稳定 Skill 指令；Project 文本不进入 resident key；计时原生 checkpoint 读取/校验和仓库就绪等待</td></tr><tr class="even"><td><code>src/chat/pi-rpc.ts</code> / <code>pi-rpc-extension.ts</code></td><td>热进程重新绑定当前 Project，解绑清空；为模型请求、压缩、结算三种 boundary 分开计时；记录 tool_gate 和复用决策</td></tr><tr class="odd"><td><code>src/chat/pi-timing.ts</code></td><td>固定阶段、计数、总耗时、最大值和直方图区间；拒绝不合法的 worker 诊断字段</td></tr><tr class="even"><td><code>src/chat/native-worker.ts</code></td><td>在既有 ACK 请求上计时，随结果帧返回有界诊断；不增加同步诊断 RPC</td></tr><tr class="odd"><td><code>src/chat/isolated.ts</code> / <code>manager.ts</code></td><td>Backend 分段统计、Run 结束聚合日志、最终结算计时；未增加 DB 写入或修改 SQL</td></tr><tr class="even"><td><code>RUNTIME_CONTRACTS.md</code></td><td>同步复用、绑定与计时契约</td></tr></tbody></table><h3 id="采集和使用口径">采集和使用口径</h3><p>按 Run 关联 <code>pi_execution_timing_v1</code> 与 <code>pi_run_settlement_timing_v1</code>。统计只记录阶段、数字、复用判断、Run 关联标识，不带原始 Prompt、工具参数、模型输出或凭据。固定直方图区间为 1、5、10、25、50、100、250、500、1000、5000、30000、120000 ms 和溢出桶。汇总同版本/同 Runtime/同任务类型的桶可以求分位数区间；不能直接平均每 Run 的 p95。</p><table><thead><tr class="header"><th>指标</th><th>含义与边界</th></tr></thead><tbody><tr class="odd"><td><code>prepare</code> / <code>identity</code> / <code>skill_home</code> / <code>skill_snapshot</code></td><td>executor 准备及子阶段；prepare 包含部分子阶段，不能叠加</td></tr><tr class="even"><td><code>tool_gate</code> / <code>repo_ready</code> / <code>tool_start_ack</code> / <code>tool_start_store</code></td><td>Rook 启动门控、资源等待、worker 往返 ACK、Backend 确认路径；存在嵌套</td></tr><tr class="odd"><td><code>model_boundary</code> / <code>compaction_boundary</code> / <code>settlement_boundary</code></td><td>worker 收到对应 boundary 请求到答复的服务耗时，不等于完整 Provider latency</td></tr><tr class="even"><td><code>event_ack</code> / <code>event_store</code></td><td>worker 确认等待及 Backend 事件处理；包含队列等待，非纯数据库 SQL 时间</td></tr><tr class="odd"><td><code>checkpoint_read</code> / <code>checkpoint_validate</code></td><td>完整文件处理耗时与累计测量字节；不覆盖所有初始 checkpoint 匹配读取，非新增字节/实际传输量</td></tr><tr class="even"><td><code>checkpoint_ack</code> / <code>checkpoint_store</code> / <code>checkpoint_prepare</code></td><td>worker 确认、Backend 保存或准备；prepare 不代表最终事务已提交</td></tr><tr class="odd"><td><code>pi_run_settlement_timing_v1</code></td><td>包含最终状态、checkpoint 等结算调用的耗时，不是单独的数据库 commit 指标</td></tr></tbody></table><p>阶段时间可能重叠。异常退出没有 worker 回执时只统计已取得的 Backend 数据，不将缺失值当作 0；数字取整到毫秒。现有 Observer 可从 RunEvent 获取模型与工具执行时长，后续按 Run 对齐上述诊断数据，避免新增诊断表和强制前端渲染。</p><h2 id="五验证与结果">五、验证与结果</h2><table><thead><tr class="header"><th>验证</th><th>结果</th><th>范围</th></tr></thead><tbody><tr class="odd"><td><code>tests/pi-rpc.test.ts</code>、<code>tests/pi-skills.test.ts</code>、<code>tests/pi-timing.test.ts</code></td><td>17/17 通过，无跳过</td><td>真实 Pi 1.7.0、本地 fixture Provider；RPC、Skill、Project、工具门控、停止及结算、诊断校验</td></tr><tr class="even"><td>四轮独立 UID 实测：普通消息 → Skill A → Skill B → 普通消息</td><td>4 轮 / 1 个 PID / 0 次额外重启</td><td>Project 描述修改、清空生效；System Prompt 不变，Skill 正文按需展开；新请求无旧 Project</td></tr><tr class="odd"><td><code>tests/pi-persistent-runtime.test.ts</code></td><td>2/2 通过，无跳过</td><td>独立本地 MySQL 8.0 临时测试库；仓库阻塞时无工具任务仍可完成；Provider 失败恢复、大回复、定时工具</td></tr><tr class="even"><td>MySQL 测试日志独立核对</td><td>8 个 Run 诊断聚合记录；ACK 与保存阶段存在</td><td>非生产、非性能基准，已核实指标采集生效</td></tr><tr class="odd"><td>TypeScript、修改文件 oxlint、runtime gate check、lint:state、本地 RDS schema 检查</td><td>通过</td><td>无 SQL 或 schema 改动；状态检查覆盖现有 36 个抽象状态；未运行完整 CI/发布</td></tr></tbody></table><h3 id="夹具中采到的实际数值仅验证采集有效">夹具中采到的实际数值（仅验证采集有效）</h3><table><thead><tr class="header"><th>指标</th><th style="text-align: right;">样本数</th><th style="text-align: right;">最大值</th></tr></thead><tbody><tr class="odd"><td>worker tool_start_ack</td><td style="text-align: right;">1</td><td style="text-align: right;">3 ms</td></tr><tr class="even"><td>Backend tool_start_store</td><td style="text-align: right;">1</td><td style="text-align: right;">3 ms</td></tr><tr class="odd"><td>worker model_boundary</td><td style="text-align: right;">13</td><td style="text-align: right;">0 ms（毫秒取整）</td></tr><tr class="even"><td>worker event_ack</td><td style="text-align: right;">83</td><td style="text-align: right;">294 ms</td></tr><tr class="odd"><td>Backend event_store</td><td style="text-align: right;">83</td><td style="text-align: right;">65 ms</td></tr><tr class="even"><td>worker checkpoint_read</td><td style="text-align: right;">17</td><td style="text-align: right;">15 ms</td></tr><tr class="odd"><td>worker checkpoint_validate</td><td style="text-align: right;">10</td><td style="text-align: right;">23 ms</td></tr><tr class="even"><td>worker checkpoint_ack</td><td style="text-align: right;">10</td><td style="text-align: right;">688 ms</td></tr><tr class="odd"><td>Backend checkpoint_store</td><td style="text-align: right;">10</td><td style="text-align: right;">647 ms</td></tr></tbody></table><p>这 8 个 Run 使用本地测试 Provider 和 MySQL，不代表真实模型、跨机器网络、生产并发或长期会话；工具启动仅 1 个受门控样本，不能据此断言线上门控代价很小。累计读/校验字节分别为 10,730,256 / 6,436,080，包含重复读取；不是网络传输量。计时回执证明采集链路，尚未证明优化收益。未测到所有阶段（例如生产 Skill reconcile），也未完成原始 19.5 分钟长命令复现。</p><h2 id="六下一步实施任务与验收">六、下一步实施任务与验收</h2><p>以下按证据和影响排序，不承诺未实施的任务已解决。先取得生产同版本、同 Provider 数据，再选择后续切入点。不要为了修复一个 Runtime 而立刻建设通用 Adapter 框架。</p><table><thead><tr class="header"><th>任务</th><th>实施与验证要求</th><th>完成判据</th></tr></thead><tbody><tr class="odd"><td>T1 部署本轮 Pi 修复并取生产基线</td><td>按现有发布流程审核，至少选择短 Chat、工具密集、长 Session、长工具、Automation 各类真实任务；分冷/热、上下文体积与并发</td><td>同类样本有 p50/p95 区间、复用率及 TTFT/Turn/Step 归因；可解释缺失指标</td></tr><tr class="even"><td>T2 定位长 Bash</td><td>获取该工具真实命令类别、开始/结束、子进程、外部调用和可见输出证据；任务若支持阶段回执，从任务语义输出真实进展</td><td>确认是外部命令慢、等待资源还是 Rook gate；无证据不自动重试或后台化</td></tr><tr class="odd"><td>T3 Skill 安装快速路径</td><td>检查跨 Pod 安装 revision / 权限撤回、缺目录恢复和同一 Session 原生 catalog 行为；不另建版本体系</td><td>稳态重复 reconcile 次数显著下降；安装更新、禁用和双用户隔离无回归</td></tr><tr class="even"><td>T4 Repo 准备依赖</td><td>若 repo_ready 显著，利用现有 repo-cache，改为实际依赖的 repo 就绪或按需 checkout；覆盖首次无仓库工具和需仓库工具</td><td>不相关工具不等全量 clone；依赖仓库的工具仍可确定性执行</td></tr><tr class="odd"><td>T5 Checkpoint 增量</td><td>先补初始匹配读/恢复计时。设计 offset+可信 head、追加后缀与增量校验，异常时全量恢复；审查 secret、断租与 compaction</td><td>1/5/20 MiB 合成及实际长 Session 对照；读取、校验、传输成本趋向增量；断点恢复不丢已确认结果</td></tr><tr class="even"><td>T6 Event / Tool 门控</td><td>只在生产数据证明等待显著时重构；先完成 fence、Stop、迟到事件、外部结果未知状态证明及故障注入</td><td>同类负载 p95 降低且不出现漏记、双执行、错误完成或失租写回</td></tr><tr class="odd"><td>T7 Context / Prompt / Subagent 对齐</td><td>同模型比较原生与 Rook 输入、DSH 压缩、Skill 继承、Workspace 指令和任务质量；精简重复指令</td><td>Provider 实际输入与任务 rubric 验证，质量不下降；原生 Skill 按需发现</td></tr></tbody></table><p>对照实验必须固定 Pi 版本、同 Provider/model/effort、初始历史、授权目录、工具、任务与缓存条件。优先比较原生 Pi 与 Rook Pi RPC；再用同样方法分别比较 Claude Code / Codex，不用不同模型或不同任务推导外层开销。测量真实工具耗时和 Rook 的附加等待；模型与工具时间可能重叠，不能把嵌套的总和当作端到端时间。</p><h2 id="七另外两个-runtime后续检查不混入本次实施">七、另外两个 Runtime：后续检查，不混入本次实施</h2><table><thead><tr class="header"><th>维度</th><th>Claude Code</th><th>Codex</th></tr></thead><tbody><tr class="odd"><td>Skill</td><td>skillName、digest、系统指令影响 launch key；显式 Skill 在旧路径上 relink / reload，失败可替换进程</td><td>原生 turn/start 已支持结构化 skill，但 digest 和 developerInstructions 仍可影响 key；存在 relink</td></tr><tr class="even"><td>Session 准备</td><td>每轮先准备临时 CLAUDE_CONFIG_DIR 和 transcript，再决定热复用；复用后删除本轮临时 Home</td><td>CODEX_HOME / rollout 有同类问题</td></tr><tr class="odd"><td>Tool</td><td>PreToolUse ACK；后台任务禁用；工具检索禁用；Automation/Review 工具收窄</td><td>app-server / relay；工具开始记录语义不同；Automation read-only，Review modelOnly</td></tr><tr class="even"><td>Context / Memory</td><td>原生 transcript 校验、resume 和配置隔离；子 agent sidechain、失败/停止的恢复需独立检查</td><td>thread/rollout 恢复与模型 relay；独立检查原生配置与失败恢复</td></tr></tbody></table><p>统一改进方向是先确定热复用再物化冷启动资源、稳定安装目录映射、将选 Skill 与动态 Project 内容作为 Turn 输入；但各 Runtime 的原生协议和授权能力要分别验证。Claude/Codex 当前未改动，不能宣称已对齐。</p><h2 id="八评审结论与发布边界">八、评审结论与发布边界</h2><p>本轮通过代码和针对性回归评审，可作为 Pi 的第一批候选改动进入项目合入评审。选择保守实施范围：未取消租约、未改变 pending_tools、未调整 Provider/模型、未修改 DSH 压缩策略或全局 Skill 可见性；未伪造工具进度。原报告中的长工具实际慢因仍待生产复现，事件与 checkpoint 优化还需实测、状态评审和独立验收。未发布，未完成全量 CI、真实生产 SSO 与任务验收。不得把第一批修复当作整体性能目标已达成。</p>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
