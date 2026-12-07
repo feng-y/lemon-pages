@@ -427,7 +427,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <body>
 <main class="report">
 <h1 id="section-1">OP-FIRST release cut 调研结论与后续方案</h1>
-<p><strong>核心结论</strong>：按 Slot Group → Sub-path → Task 的思路，在 group 内做 release cut 来缩短 makespan，在三张真实图上没有可部署的收益，不进入生产。后续投入转向运行时调度开销（B1/B2/B4）和成本数据闭合，并设定了可证伪的重开条件。</p>
+<p><strong>核心结论</strong>：按 Slot Group → Sub-path → Task 的思路，在 group 内做 release cut 来缩短 makespan，在三张真实图上没有可部署的收益，不进入生产。后续投入原计划转向运行时调度开销（B1/B2/B4）和成本数据闭合。A 层的 B1 条件通知 replay trace 已完成：正确，但收益在噪声内、未达 5% 门槛（见 5.2），B 系列整体上限也偏低。</p>
 <h2 id="section-2">1. 调研问题</h2>
 <p>DaVinci 的 OP-FIRST 把 OP DAG 按 slot anchor 分成 Anchor Block（path group），一个 group 作为不可分割的 Task，整个 Task 完成才释放后继。设计报告提出：在 group 内选择性拆出 Sub-path，让外部消费者在 group 尾部完成之前就拿到前缀产出（release cut），再按需合并以控制调度税。</p>
 <p>要判断的问题只有一个：这条路径值不值得继续投入生产改造。</p>
@@ -565,7 +565,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <td>1</td>
 <td>B1 条件通知 trace（A 层）</td>
 <td>在 <code>RunReadyTasks</code>，completion 后无新 ready 且非失败或终止时省去 <code>notify_all</code>。同时测真实等待、空唤醒、mutex 和 CPU</td>
-<td>无 missed wakeup、无 partial launch/join 问题；同负载 P99 改善≥5%，或同延迟 CPU/request 节省≥5% 且超过噪声</td>
+<td><strong>已完成，未达门槛</strong>：正确，notify −77%，但 cal_fea 收益在噪声内，见 5.2</td>
 </tr>
 <tr>
 <td>2</td>
@@ -594,7 +594,65 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<h3 id="section-8">5.2 评估分两层</h3>
+<h3 id="section-8">5.2 A 层 B1 的结果</h3>
+<p>基线、B1（仅在 ready 增长或结束时 notify_all）、B1b（每个新 ready 一次 notify_one）使用同一二进制，带相同插桩，用环境变量切换。输入为 20261203 capture 的 200 个 case，共 3114 个 PV，其中 2427 个用了多个 worker；统计 generation 为 20261204，worker deadline 5ms；3 轮交错。</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">指标（每个并行 PV 平均）</th>
+<th style="text-align:right" scope="col">基线</th>
+<th style="text-align:right" scope="col">B1</th>
+<th style="text-align:right" scope="col">B1b</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>notify 次数</td>
+<td style="text-align:right" class="num">719</td>
+<td style="text-align:right" class="num">167</td>
+<td style="text-align:right" class="num">598</td>
+</tr>
+<tr>
+<td>空唤醒</td>
+<td style="text-align:right" class="num">0.21</td>
+<td style="text-align:right" class="num">0</td>
+<td style="text-align:right" class="num">0</td>
+</tr>
+<tr>
+<td>cond wait 次数</td>
+<td style="text-align:right" class="num">1.26</td>
+<td style="text-align:right" class="num">1.09</td>
+<td style="text-align:right" class="num">1.08</td>
+</tr>
+<tr>
+<td>等待耗时</td>
+<td style="text-align:right" class="num">13.9us</td>
+<td style="text-align:right" class="num">10.5us</td>
+<td style="text-align:right" class="num">47.9us</td>
+</tr>
+<tr>
+<td>取锁耗时（全 worker 求和）</td>
+<td style="text-align:right" class="num">378us</td>
+<td style="text-align:right" class="num">376us</td>
+<td style="text-align:right" class="num">413us</td>
+</tr>
+<tr>
+<td>cal_fea P50 / P97 / P99</td>
+<td style="text-align:right">3468 / 14579 / 18376us</td>
+<td style="text-align:right">3415 / 14208 / 18189us</td>
+<td style="text-align:right">3573 / 14715 / 18491us</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>正确性</strong>：压力单测中三种模式各 300 次结果与 serial 一致且不 hang；<code>replay_runner verify</code> 三种模式均 200/200 PASS；相关回归测试通过。goldens 逐字节比较不可用，基线对基线也有约 84% 字节不同。</li>
+<li><strong>收益</strong>：B1 的 cal_fea 配对均值 −1.5%，逐轮 −3.1%、−2.2%、+2.4%；基线自身轮间波动 3.65%，差异在噪声内。进程 CPU 低约 1–3%，第 3 轮方向相反。未达到“P99 或 CPU 改善 ≥5%”的门槛。B1b 等待更长，cal_fea +3.2%，不采用。</li>
+<li><strong>原因</strong>：worker 几乎不等，每个 PV 平均只等 10–14us，相对约 4.9ms 的 cal_fea 可忽略；2427 个并行 PV 中 2116 个只用 2 个 worker。notify 不是瓶颈。取锁耗时约占 worker CPU 的 4%，这是 B2/B4 的收益量级上限；临界区内的 heap 操作没有测，所以这不是严格上限。</li>
+<li><strong>结论</strong>：B1 正确、安全，但不晋级到线上 pod 做性能评估。</li>
+<li><strong>局限</strong>：只用了 1 个 capture；replay 一次只处理一个请求，没有跨请求竞争。</li>
+</ul>
+<h3 id="section-9">5.3 评估分两层</h3>
 <p>replay 能支持初步评估，更进一步的评估要在线上选一个 pod 做。</p>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
@@ -621,25 +679,26 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<p>A 层没有净收益的候选不进入 B 层。B 层的通过门槛仍是 P99 改善≥5% 或同延迟 CPU/request 节省≥5%，且 CPU 增幅≤5%。</p>
+<p>A 层没有净收益的候选不进入 B 层，B1 属于此类。若要继续，只在线上 pod 做“基线 + 插桩”的只读 trace，确认真实多请求负载下取锁占比；若仍低于 5%，B1/B2/B4 整体停止，转向成本数据闭合。B 层的通过门槛仍是 P99 改善≥5% 或同延迟 CPU/request 节省≥5%，且 CPU 增幅≤5%。</p>
 <p>执行边界不变：本地与隔离实验可做；合入、部署、推全分别判断。</p>
-<h3 id="section-9">5.3 重开 release cut 的条件</h3>
+<h3 id="section-10">5.4 重开 release cut 的条件</h3>
 <p>满足任一条才重新评估：</p>
 <ul>
 <li>真实 trace 显示 P8、大 H 下存在“有 ready 的 task 却因 group 屏障空等”的时间窗，且占 cal_fea 的比例超过 5%。</li>
 <li>成本模型的内容复杂度代理使重 OP 的尾部可预测，static 选出的切点在留出集上收益 &gt;1%。</li>
 <li>出现新的图，其 group 内存在稳定的重 OP 尾部，而不是单请求波动。</li>
 </ul>
-<h3 id="section-10">5.4 本方案没有解决的</h3>
+<h3 id="section-11">5.5 本方案没有解决的</h3>
 <ul>
 <li>全部结论来自事件模拟，权重取自 serial 实测。并发下的锁竞争、缓存与唤醒延迟没有体现。</li>
 <li>只覆盖 H≥64，dnw 只有 3 条，不能对 dnw 下结论。</li>
 <li>并发安全：设计报告对 <code>U_GetUserLongBehaviorTag1Sim</code> 到其消费者只做了源码审查，没有实测。因为本方向被否决，这一项不再继续。</li>
 </ul>
-<h2 id="section-11">6. 复现与产物</h2>
+<h2 id="section-12">6. 复现与产物</h2>
 <ul>
 <li>实验代码：分支 <code>exp/op-first-release-cut</code>（3 个 commit），未合入。</li>
 <li>测试：<code>hermes_execution_optimizer_test</code> 14 条、<code>op_first_strategy_update_test</code> 15 条全部通过。</li>
+<li>B1 实验：分支 <code>exp/op-first-b1-notify</code>，未合入。</li>
 <li>离线扫描：<code>release_cut_sweep.py</code>（静态权重）、<code>release_cut_oracle.py</code>（oracle），输入为 V4 Stage 1 的 <code>all_ops.jsonl</code> 与 <code>all_executions.jsonl</code>。</li>
 </ul>
 
