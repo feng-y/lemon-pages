@@ -563,7 +563,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <tbody>
 <tr>
 <td>1</td>
-<td>B1 条件通知 trace</td>
+<td>B1 条件通知 trace（A 层）</td>
 <td>在 <code>RunReadyTasks</code>，completion 后无新 ready 且非失败或终止时省去 <code>notify_all</code>。同时测真实等待、空唤醒、mutex 和 CPU</td>
 <td>无 missed wakeup、无 partial launch/join 问题；同负载 P99 改善≥5%，或同延迟 CPU/request 节省≥5% 且超过噪声</td>
 </tr>
@@ -594,21 +594,49 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<p>执行边界不变：本地与隔离实验可做；合入、部署、推全分别判断；同一 pod 的真实 CPU 与 P99 需要另行授权的压测环境。</p>
-<h3 id="section-8">5.2 重开 release cut 的条件</h3>
+<h3 id="section-8">5.2 评估分两层</h3>
+<p>replay 能支持初步评估，更进一步的评估要在线上选一个 pod 做。</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">层</th>
+<th scope="col">能回答</th>
+<th scope="col">不能回答</th>
+<th scope="col">前提</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A. replay 初步评估</td>
+<td>固定输入下 B1/B2/B4 的正确性（FeatureResult 与 serial 一致）、真实等待与空唤醒、mutex 与 CPU 的相对变化、每 task 调度税</td>
+<td>线上多模型并发下的吞吐与 CPU 预算、真实尾延迟分布。replay 会把多模型串行化（<code>replay_runner.cc:499</code>），profiling 与真实性能要分开测</td>
+<td>本地隔离环境，可直接做</td>
+</tr>
+<tr>
+<td>B. 线上单 pod 评估</td>
+<td>同配置交错 ≥3 轮的 cal_fea P50/P97/P99、CPU/request、offered/completed QPS、错误与超时、其他模型是否退化</td>
+<td>全量推全后的集群效应</td>
+<td>需要你另行授权选定一个 pod 和回滚方案；只在 A 层出现净收益后进入</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A 层没有净收益的候选不进入 B 层。B 层的通过门槛仍是 P99 改善≥5% 或同延迟 CPU/request 节省≥5%，且 CPU 增幅≤5%。</p>
+<p>执行边界不变：本地与隔离实验可做；合入、部署、推全分别判断。</p>
+<h3 id="section-9">5.3 重开 release cut 的条件</h3>
 <p>满足任一条才重新评估：</p>
 <ul>
 <li>真实 trace 显示 P8、大 H 下存在“有 ready 的 task 却因 group 屏障空等”的时间窗，且占 cal_fea 的比例超过 5%。</li>
 <li>成本模型的内容复杂度代理使重 OP 的尾部可预测，static 选出的切点在留出集上收益 &gt;1%。</li>
 <li>出现新的图，其 group 内存在稳定的重 OP 尾部，而不是单请求波动。</li>
 </ul>
-<h3 id="section-9">5.3 本方案没有解决的</h3>
+<h3 id="section-10">5.4 本方案没有解决的</h3>
 <ul>
 <li>全部结论来自事件模拟，权重取自 serial 实测。并发下的锁竞争、缓存与唤醒延迟没有体现。</li>
 <li>只覆盖 H≥64，dnw 只有 3 条，不能对 dnw 下结论。</li>
 <li>并发安全：设计报告对 <code>U_GetUserLongBehaviorTag1Sim</code> 到其消费者只做了源码审查，没有实测。因为本方向被否决，这一项不再继续。</li>
 </ul>
-<h2 id="section-10">6. 复现与产物</h2>
+<h2 id="section-11">6. 复现与产物</h2>
 <ul>
 <li>实验代码：分支 <code>exp/op-first-release-cut</code>（3 个 commit），未合入。</li>
 <li>测试：<code>hermes_execution_optimizer_test</code> 14 条、<code>op_first_strategy_update_test</code> 15 条全部通过。</li>
