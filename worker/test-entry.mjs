@@ -8,7 +8,10 @@ import other from "./fixtures/public/reports/a/unreferenced.svg";
 import components from "./fixtures/public/reports/components/index.html";
 import rookV2 from "../public/reports/rook-kanban-issue-ui-v2/index.html";
 import rookV3 from "../public/reports/rook-kanban-issue-ui-v3/index.html";
-const assets={"/reports/rook-kanban-issue-ui-v2/index.html":rookV2,"/reports/rook-kanban-issue-ui-v3/index.html":rookV3,"/reports/components/index.html":components,"/index.html":homepage,"/reports/a/index.html":a,"/reports/b/index.html":b,"/reports/a/pixel.svg":pixel,"/reports/a/unreferenced.svg":other};
+import regression from "./fixtures/public/reports/missing-single/index.html";
+import missingAssets from "./fixtures/public/reports/missing-assets/index.html";
+import present from "./fixtures/public/reports/missing-assets/present.svg";
+const assets={"/reports/missing-single/index.html":regression,"/reports/missing-assets/index.html":missingAssets,"/reports/missing-assets/present.svg":present,"/reports/rook-kanban-issue-ui-v2/index.html":rookV2,"/reports/rook-kanban-issue-ui-v3/index.html":rookV3,"/reports/components/index.html":components,"/index.html":homepage,"/reports/a/index.html":a,"/reports/b/index.html":b,"/reports/a/pixel.svg":pixel,"/reports/a/unreferenced.svg":other};
 // A synthetic new report exists in GitHub at the current commit, but is
 // intentionally absent from the deployed ASSETS and generated manifest.
 const COMMIT="a".repeat(40);

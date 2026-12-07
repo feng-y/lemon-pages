@@ -370,4 +370,55 @@ test("explicit interactive Rook shares preserve source and revoke both routes",a
     assert.equal((await request(grant.url+"interactive.html")).status,404);
   }
 });
+test("default share selects static, isolated JS, then degraded static before inserting one grant",async()=>{
+  const path="reports/missing-single";
+  const source=await readFile(new URL("./fixtures/public/"+path+"/index.html",import.meta.url));
+  const missingPath="reports/missing-assets";
+  const missing=await readFile(new URL("./fixtures/public/"+missingPath+"/index.html",import.meta.url));
+  const auth="Basic "+Buffer.from("lemon:"+PW).toString("base64");
+  const machine=(path,source)=>request(OWNER+"/__lp/publish-share",{method:"POST",
+    headers:{"Content-Type":"application/x-www-form-urlencoded","X-To-Pages-Publish":"1",Authorization:auth},
+    body:new URLSearchParams({path,source_sha256:createHash("sha256").update(source).digest("hex")})});
+  const ns=await mf.getDurableObjectNamespace("SHARES"),stub=ns.get(ns.idFromName("lemon-pages-share-registry-v1"));
+  async function count(){
+    let cursor="",n=0;
+    do{const r=await stub.listRecords(cursor);n+=r.records.length;cursor=r.cursor;}while(cursor);
+    return n;
+  }
+  for(const [p,src,mode] of [[path,source,"interactive"],[missingPath,missing,"fallback"]]){
+    const before=await count();
+    const response=await machine(p,src);
+    assert.equal(response.status,201,await response.clone().text());
+    const grant=await response.json();
+    assert.equal(grant.mode,mode);
+    assert.equal(grant.auto_fallback,true);
+    assert.equal(await count(),before+1);
+    const body=await request(grant.url);
+    assert.equal(body.status,200);
+    const html=await body.text();
+    assert.equal(createHash("sha256").update(html).digest("hex"),grant.content_sha256);
+    if(mode==="interactive"){
+      assert.match(html,/sandbox="allow-scripts"/);
+      const frame=await request(grant.url+"interactive.html");
+      assert.equal(frame.status,200);
+      assert.deepEqual(Buffer.from(await frame.arrayBuffer()),src);
+      assert.match(frame.headers.get("content-security-policy"),/connect-src 'none'/);
+    }else{
+      assert.match(html,/FALLBACK_BODY/);
+      assert.match(html,/降级静态分享/);
+      assert.match(html,/data-lp-image-unavailable="1"/);
+      assert.doesNotMatch(html,/src="missing.png"|src="..\/a\/pixel.svg"|<script/);
+      assert.match(body.headers.get("content-security-policy"),/script-src 'none'/);
+      assert.equal((await request(grant.url+"present.svg")).status,200);
+      for(const name of ["missing.png","pixel.svg","interactive.html"])assert.equal((await request(grant.url+name)).status,404);
+    }
+    const id=new URL(grant.url).pathname.split("/")[2].split(".")[0];
+    assert.equal((await post("/__lp/revoke",{id},cookie)).status,303);
+    assert.equal((await request(grant.url)).status,404);
+    assert.equal((await request(grant.url+"interactive.html")).status,404);
+  }
+  const created=await post("/__lp/shares",{path,ttl:"1440",mode:"static"},cookie);
+  assert.equal(created.status,201);
+  assert.match(await created.text(),/已自动切换交互分享/);
+});
 test("dispose",async()=>{await mf.dispose()});
