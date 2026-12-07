@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Trace 收尾开发测试报告</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<header>
+  <p class="subtitle">2026 年 12 月 6 日（太平洋时间） · 开发与测试</p>
+  <h1>Rook Trace 收尾开发测试报告</h1>
+  <p class="subtitle">受测对象为 Trace 收尾候选构建。当前 checkout 处于 detached HEAD，远端 <code>main</code> 包含交付版本。</p>
+</header>
+<div class="summary">
+  <p><strong>两个 P1 和一个 P2 已实现，候选通过本地验收与 CI，线上验收待执行。</strong> Web 能逐页展示完整的 Step 活动，并按公开 RunEvent 顺序展示 Retry 和 Compaction。Rook Backend 只有在核对 Worker 结束凭证与落库证据后，才确认 Step 结构采集完整。</p>
+</div>
+<nav class="report-toc" aria-label="报告目录">
+  <ul>
+    <li><a href="#scope">背景与目标</a></li>
+    <li><a href="#design">方案设计</a></li>
+    <li><a href="#delivery">实现结果</a></li>
+    <li><a href="#verify">验证结果</a></li>
+    <li><a href="#performance">性能</a></li>
+    <li><a href="#open">遗留事项</a></li>
+  </ul>
+</nav>
+<section id="scope">
+  <h2>背景与目标</h2>
+  <p>《Rook Trace 收尾方案》记录了三个问题。Run 的 Activity 窗口会裁掉已展开 Step 的子活动。Rook Backend 曾在 Worker 缺少结束凭证时确认采集完整。未关联的 Retry 和 Compaction 可能出现在所有 Step 之后。</p>
+  <p>本轮修复 Trace 展示、结构采集证明和公开活动时序。公开 RunEvent、Chat 正文及 Runtime 执行沿用原链路。输入证据与 Schema 的精确 Step 关联属于后续范围。</p>
+</section>
+<section id="design">
+  <h2>方案设计</h2>
+  <ol>
+    <li><strong>P1-A · Step 分页。</strong> Web 把 Step 标题和当前子页作为 Run 分页的一个单元。执行列表每页预算 200 行，Step 子页最多 20 条 Activity。搜索匹配已加载证据，Web 再定位到目标 Run、执行列表页和 Step 子页。这两个预算约束已挂载的行。</li>
+    <li><strong>P1-B · Step 结构采集证明。</strong> Worker 在每个执行绑定内发送连续编号的证据与结束凭证。Rook Backend 核对各代际。ChatStore 在收尾事务中核对连续索引和记录内容，再保存带 <code>proofVersion: 2</code> 的 seal。Run 完成与诊断收尾分别推进。结构记录沿用 <code>trace_step_v1</code>、每 Run 64 KiB 预算和 7 日保留。</li>
+    <li><strong>P2 · 未关联活动时序。</strong> Web 按公开 RunEvent 顺序把 Retry 和 Compaction 放入执行列表，归属未确认的 Activity 保持独立。</li>
+  </ol>
+</section>
+<section id="delivery">
+  <h2>实现结果</h2>
+  <ul>
+    <li>执行列表和检查器共用 Step 子页与定位逻辑。Web 在跨页定位后选中目标 Activity，关闭检查器后恢复焦点。Web 分别显示筛选匹配数和当前子页的条数。</li>
+    <li>新版读端分别展示采集状态和已读覆盖。缺少结束凭证时，Web 显示「采集结束未确认」。旧 seal 显示「历史完整性未确认」。两种状态都保留已读取的 Step。</li>
+    <li>Web 在 Run 进入终态后补读结构。临时读取失败时保留已读证据。Web 在确认过期后移除本页诊断内容。</li>
+  </ul>
+</section>
+<section id="verify">
+  <h2>验证结果</h2>
+  <p><strong>CI 通过。</strong> 候选的 <code>rook-tests</code> 记录 997 项通过、33 项按条件跳过、0 项失败。<code>rook-check</code> 通过。本地专项共 15 项通过，覆盖 Step 分页、采集故障序列、MySQL 读写与 Pi RPC 恢复。</p>
+  <h3>Web 分页、定位与时序 · 通过</h3>
+  <ul>
+    <li>Chromium 在 205 个工具的夹具中展开 Step 1，确认两个关联工具均可见，工具结果覆盖仍为 2/2。</li>
+    <li>Chromium 在 57 条 Activity 的 Step 内双向翻页，断言三个子页分别显示 1–20、21–40 和 41–57。检查器、时间轴和搜索均能定位 Activity，关闭检查器后焦点回到目标行。</li>
+    <li>浏览器断言确认执行列表依次显示 Step 1、Retry、Compaction、Step 2。补测涵盖搜索、异常筛选、暂停后保留锚点，以及补齐历史记录后的时间选区。</li>
+  </ul>
+  <figure>
+    <img src="evidence/step-small.png" width="1440" height="850" alt="轨迹执行列表展开 Step 1，其下同时显示两个关联工具和一条助手 Activity">
+    <figcaption>本地 Rook · Chromium 1440 × 850，浅色。Step 1 下方可见两个关联工具及助手 Activity。截图使用合成数据。</figcaption>
+  </figure>
+  <figure>
+    <img src="evidence/step-locator.png" width="1440" height="850" alt="检查器显示已跨页定位的工具，执行列表内的同一行高亮">
+    <figcaption>本地 Rook · Chromium 1440 × 850，浅色。检查器定位到长 Step 的末页后，执行列表与检查器选中同一工具。页码和焦点由浏览器断言核对。</figcaption>
+  </figure>
+  <figure>
+    <img src="evidence/touch-short.png" width="390" height="315" alt="深色短视口内，工具检查器的关闭按钮和输入框仍可见">
+    <figcaption>本地 Rook · Chromium 390 × 315，深色触屏。关闭按钮和输入框均可见。触屏脚本关闭检查器后确认目标 Activity 只出现一次。</figcaption>
+  </figure>
+  <p class="muted">浏览器执行记录覆盖 1440、402、390、320 px 宽度及 315 px 短视口补测。深色和触屏分别按补测场景执行。现有证据支持候选视觉核对。基线浏览器尝试在等待空状态时超时，本报告未做同场景前后视觉对照。</p>
+  <h3>Step 结构采集证明 · 通过</h3>
+  <ul>
+    <li>基线的独立反例只有 <code>step_open</code> 也写出 <code>complete: true</code>。候选专项验证丢首帧、丢中间帧、丢尾帧、缺少结束凭证和漏报工具结果都无法确认完整。</li>
+    <li>专项验证相同内容重放幂等。冲突重放和序号异常无法确认完整。旧代际的迟到帧无法修改新代际。MySQL 专项核对落库缺口、owner 和 Session 边界、过期与诊断清理。</li>
+    <li>真实 Pi CLI 经 Worker 使用受控 Provider 执行，第二个 Rook Backend 从共享本地 MySQL 读回 Step。浏览器以合成 API 响应核对终态补读、503 后保留证据、重试恢复和旧 seal 降级。旧 seal 场景的判定来自浏览器断言。</li>
+  </ul>
+  <figure>
+    <img src="evidence/capture-partial.png" width="1440" height="850" alt="成功的 Run 显示 Step 结构部分覆盖及采集结束未确认，检查器仍保留 Step">
+    <figcaption>本地 Rook · Chromium 1440 × 850，深色。Run 显示成功，执行列表仍显示「Step 结构部分覆盖 · 采集结束未确认」，检查器保留 Step。</figcaption>
+  </figure>
+</section>
+<section id="performance">
+  <h2>性能</h2>
+  <h3>Web 操作 · 达到本地门槛</h3>
+  <p>基线与候选在同一台 48 逻辑 CPU 的机器上使用 Chromium 149 和相同合成数据，交错运行 5 轮。每个构建、负载和操作得到 100 个样本。计时等到目标 Run、匹配词或新 Activity 出现在页面，再等两个浏览器帧。流式更新使用合成 SSE。候选性能构建早于最后的滚动触发和截图断言调整。</p>
+  <table>
+    <caption>单位为 ms。单元格为 P50 / P95。</caption>
+    <thead><tr><th scope="col">负载</th><th scope="col">操作</th><th scope="col">基线</th><th scope="col">候选</th></tr></thead>
+    <tbody>
+      <tr><td>2 Run · 220 个工具</td><td>Run 切换</td><td>33.4 / 55.6</td><td>32.4 / 66.3</td></tr>
+      <tr><td>2 Run · 220 个工具</td><td>搜索</td><td>50.0 / 50.1</td><td>50.0 / 50.1</td></tr>
+      <tr><td>2 Run · 220 个工具</td><td>流式更新</td><td>66.7 / 66.8</td><td>66.7 / 66.8</td></tr>
+      <tr><td>20 Run · 3000 个工具</td><td>Run 切换</td><td>50.0 / 66.7</td><td>50.0 / 66.9</td></tr>
+      <tr><td>20 Run · 3000 个工具</td><td>搜索</td><td>50.0 / 50.1</td><td>50.0 / 50.1</td></tr>
+      <tr><td>20 Run · 3000 个工具</td><td>流式更新</td><td>66.6 / 66.8</td><td>66.6 / 66.8</td></tr>
+    </tbody>
+  </table>
+  <p>两档负载的 Run 切换和搜索 P95 均低于 200 ms。流式更新 P95 达到允许回归 <code>max(10%, 16 ms)</code> 的门槛。该测量有浏览器帧粒度，无法判断亚帧差异。20 Run 的候选最多挂载 154 行，2 Run 最多 202 行，均包含执行列表预算之外的输入与配置行。20 Run 五轮的应用长任务由 8 次变为 6 次，CPU 和 JS heap 样本存在波动。</p>
+  <h3>结构 writer · 本地重测达到门槛</h3>
+  <p>测量使用同一 Rook Backend、真实 Pi CLI 和同一受控 Provider，交替执行 writer 关闭和开启的两个 Session。每侧预热 1 次，重测各保留 9 个样本。首次测量在最后一个 Run 的 8 秒终态等待中超时。下表来自无超时、无功能失败的独立重测。</p>
+  <table>
+    <caption>单位为 ms。单元格为 P50 / P95，括号内为样本范围。</caption>
+    <thead><tr><th scope="col">指标</th><th scope="col">关闭</th><th scope="col">开启</th><th scope="col">P95 差值</th></tr></thead>
+    <tbody>
+      <tr><td>首段可见文本</td><td>40 / 48（38–48）</td><td>45 / 62（39–62）</td><td>+14 ms</td></tr>
+      <tr><td>Run 总耗时</td><td>83 / 99（79–99）</td><td>88 / 111（80–111）</td><td>+12 ms</td></tr>
+    </tbody>
+  </table>
+  <p>两个 P95 差值均低于允许回归 <code>max(10%, 50 ms)</code> 的门槛。开启 writer 的每个样本观察到 10 条、920 bytes 的诊断记录。样本规模只支持本地回归判断，无法判断线上连接池等待、CPU 压力或持续负载。</p>
+</section>
+<section id="open">
+  <h2>遗留事项</h2>
+  <ul>
+    <li><strong>线上发布与兼容性待验收。</strong> 本轮未发起镜像构建或应用发布。先发布能识别新版 seal、旧证据和支持清理的 Backend 与 Web。混合版本验收时检查 reader、Worker 与 Backend 版本、清理和回退，再在获批的 <code>developer-tools-recording</code> 范围内启用 <code>ROOK_TRACE_STRUCTURE_WRITE</code>。</li>
+    <li><strong>真实线上环境待验收。</strong> 使用公司 SSO 与真实 Provider 执行 Pi Run，并从另一 Rook Backend 读回。线上还需验证 owner 隔离、历史 seal、Claude Code 与 Codex 降级，以及持续压力下的采集开销和失败隔离。Multica 与 Rook 共用 MySQL，按同集群混合版本验证。</li>
+    <li><strong>后续实现范围。</strong> 输入证据和 Schema 仍属于 Run。方案将精确 Step 关联留到后续实施。</li>
+  </ul>
+</section>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
