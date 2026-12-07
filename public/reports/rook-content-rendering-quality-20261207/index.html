@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Content Rendering Quality 技术方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<header><p class="eyebrow">Rook · 独立技术方案 · 2026-12-07（北京时间）</p><h1>Content Rendering Quality：内容渲染与响应体感优化</h1><p>实施合同 V1 · 四轮方案自审完成 · 待工程实施及验收</p></header>
+<section><h2>1. 决策与目标</h2><p><strong>渲染增强必须对用户响应体感无负担。</strong> 文字先出现、持续更新，复杂图形独立就绪，任何单个图表失败或变慢都不得阻塞正文、后续输出、输入、Stop、滚动或历史恢复。以可读、正确、完整、低延迟的技术回答为目标，不以新增组件数量为目标。</p><p>本轮独立于 Chat Activity：保留其有序对话、状态、工具组和 Observer；不新增 Runtime 协议、模型摘要请求、后端持久化、通用评估平台或底部文件栏。保留现有 rook-view、数据注册、鉴权、分享快照契约。三 Runtime 使用相同内容规则；不 fork 原生 Runtime。先以已合入的 Activity 候选作为基线，再单独实施。不要修改其他 Session 的未提交代码。</p><p>交付必须同时满足：历史缺陷有可复现根因及浏览器证据；技术报告类型的图、表、代码、段落、公式、富组件具有一致阅读质量；普通文本与流式输出不增加可感知等待；共享快照核心内容等价；三 Runtime 端到端验证及回归通过。</p></section>
+<section><h2>2. 已核实事实与未决根因</h2><div class="table-wrap scroll" tabindex="0" role="region" aria-label="代码调查"><table><thead><tr><th>对象</th><th>事实与证据</th><th>含义</th></tr></thead><tbody>
+<tr><td>图形失败</td><td>截图中的 Mermaid 流程图转录后，在 Pele 1.9.0 直接渲染成功，SVG 8,891 字节，XML 合法，viewBox 852×1669。中文、换行、比较符号、分支标签均通过。</td><td>不能将问题归咎于模型语法；真实原文、线上版本、浏览器错误尚缺。</td></tr>
+<tr><td>图形链路</td><td><code>web/chat-markdown.tsx</code> → <code>mermaid-renderer.ts</code> → sandbox iframe / MessageChannel → <code>mermaid-frame.ts</code> → <code>pele-render.ts</code> → Blob URL / img。队列全局串行，15 秒超时；加载失败和解析失败提示相同。当前检查仅在队列开始时判断 abort；超时后清理 iframe。</td><td>检查 CSP、origin、模块加载、实际 SVG 解码、取消、旧结果覆盖及队头阻塞。不能直接删掉安全隔离。</td></tr>
+<tr><td>pstack</td><td>本地 statechart 规范同样使用 Pele 1.9.0；提供完整浅/深主题、分组色及 breaks/mayBreak/bugPath/repeats、Lean trust class。上游参数 limit 1,000,000 / outputLimit 8,000,000 / maxEdges 10,000；Rook 当前 maxEdges 500、源码长度门槛 50,000。</td><td>对齐主题和可支持输入范围，不将上游离线预算无条件用于浏览器主线程。</td></tr>
+<tr><td>正文与表格</td><td>react-markdown + remark-gfm；已有空末列表格修复及滚动容器。CSS 标题/段落独立 margin；稳定区由 markdown-render-model 判定。Chat 和 Share 独立组件分发。</td><td>统一语义识别与排版规范，改善复杂结构稳定性，而非换掉解析器。</td></tr>
+<tr><td>候选 CodeBlock</td><td>上一轮候选已采用 highlight.js，支持 Bash/JSON/Python/SQL/YAML，20 行预览，超过 20,000 字符不高亮，完整复制。</td><td>复用并扩展工程语言；长内容成本降级不是截断原文。</td></tr>
+<tr><td>富组件</td><td>已有 metric/chart/table/timeline/citation/artifact/image/diagram/details/layout；候选图表已支持自适应、点交互、抽样提示（上轮审查后补充）。Share 的 diagram 无 renderer 回退源码；数学公式未见专属依赖。</td><td>以质量改进为主；不重做现有协议。</td></tr>
+<tr><td>代码基线</td><td>调查时本地 origin/main 为 6d4f152；Activity 候选存在未提交改动。未修改代码。线上域名在开发机代理和直连均失败。</td><td>实施前锁定真正已合入 SHA；取得原始失败 Markdown 与线上版本。禁止把转录样本等同真实复现。</td></tr>
+</tbody></table></div><p>技术参考：<a href="https://github.com/openai/codex">Codex 开源仓库</a>，App Server 传递 agentMessage / delta，客户端负责排版；TUI 的稳定区、可变尾部、内容感知表格宽度与原文重排是参考机制，不等于 Desktop 私有实现。<a href="https://pele.run/api">Pele API</a>、<a href="https://github.com/michael-denyer/pstack-claude">pstack</a>，本地已读取 statechart/references/render.md。pstack 的形式化验证与图形主题是两件事，图形显示不证明 TLA+/Lean 正确性。</p></section>
+<section><h2>3. 核心架构：文字关键路径与富组件增强路径分离</h2><p><strong>原始 Markdown / 已有 Rook View 协议是唯一内容来源。</strong> 基础解析与可读文本在关键路径；高亮、图形布局、数学排版、图片解码、图表计算均为独立增强。直接扩展现有 MarkdownContent 和 renderer，不引入新存储或运行时业务协议。</p>
+<pre>Raw output / delta ──→ existing presentation (unchanged)
+                         │
+                         ▼
+                stable blocks + mutable tail
+                         │
+              ┌──────────┴───────────┐
+              ▼                      ▼
+      text / lists / table       closed rich blocks
+      plain code immediately      lazy enhancement
+              │                  worker / isolated renderer
+              ▼                      ▼
+        immediate paint         atomic block update
+              └──────────┬───────────┘
+                         ▼
+                   Chat / Share</pre>
+<p>共享部分：纯函数内容识别、保守兼容规则、schema、Pele 图形生成和主题、语言别名、内容样式 token、测试语料。Chat 保留流式、可见性和交互；Share 生成自包含静态图形与正文，保持现有附件 withheld、URL 规则、快照字节与历史兼容。无需强行共用所有 React 组件。不得将原文替换为推断内容；保守兼容只在展示层，复制/导出原文保持完整。</p>
+<h3>3.1 流式渲染合同</h3><p>沿用现有 stableBlocks / presentStreaming；确认文档作用域 Markdown（引用定义、列表、围栏、表格、公式）是否跨块，结构不确定则留在可变尾部。已闭合独立块一旦稳定，即可增强，不必等 Run terminal；未闭合围栏立即显示可读源码预览，不反复运行 Pele/高亮。正文不能被富组件占位替代或等待富组件。块 key 取既有输出身份及稳定源码位置，不随 delta 或主题变化重建无关节点。完成、Stop、重试、刷新、历史恢复只结算实际已闭合的完整内容，原文保留；不更改 Activity 原有覆盖及撤回逻辑。</p>
+<h3>3.2 调度与缓存</h3><p>普通文本不加载 Pele/完整语言包/数学库；在需要时懒加载，视口附近和当前交互优先，其余按需。Pele 同步布局优先在可终止 Web Worker 中试验，保留沙箱 iframe 作为可接受替代（必须实测隔离、通信与主线程成本）；不把计算移到主线程当作失败回退。一个耗时图不阻塞其它块或输入。采用有界并发和可取消任务；任务标识含内容身份、源码哈希、renderer/主题/尺寸版本；旧响应不得覆盖新内容；离开页面释放资源。成功结果在当前用户会话范围内有界缓存，主题变更按实际样式依赖复用布局；不新增跨用户持久化缓存。失败仅该块降级，明确可重试与不可重试。计算超限不截断源码、不限制模型输出；大图显示源码并支持用户主动渲染/打开，具体预算以实测确定。</p>
+<h3>3.3 选择方案的依据</h3><div class="table-wrap"><table><thead><tr><th>选择</th><th>理由 / 拒绝的备选</th></tr></thead><tbody><tr><td>复用 Pele</td><td>与 pstack 一致，真实转录样本已可生成 SVG；不再叠加另一套 Mermaid 引擎作为默认 fallback。</td></tr><tr><td>隔离重计算</td><td>worker 优先验证、保留 sandbox 备选；不以全局串行队列或 15 秒等待阻塞当前正文，也不以去掉 CSP 换成功率。</td></tr><tr><td>原文驱动轻量兼容</td><td>保留成熟 Markdown 解析器；不新建通用 DSL，不让 LLM 重写每份回答。</td></tr><tr><td>统一语义、不同宿主</td><td>Chat 和 Share 复用核心规则，静态分享不强制交互 JS、不修改旧快照。</td></tr></tbody></table></div></section>
+<section><h2>4. UI 设计规范与样例</h2><p>保留现有 Chat 外壳、字体 token、对话宽度和 Activity 样式，统一内容内部的阅读节奏。下列为目标静态样例，使用合成数据，不是实际 Rook 截图或实施验收。</p>
+<h3>4.1 排版与图形</h3><p>正文 15–16px、行高 1.7–1.8；段落 12–16px，章节 24–32px，标题到正文 8–12px，列表项 4–6px；图/表/代码上下 16–20px。与既有 UI token 对齐后定值。阅读宽度约 740–800px，宽内容局部扩展/滚动；320px 不缩小正文强行塞入。标题 H1–H6、列表嵌套、引用、任务列表、分隔线、软/硬换行、中英文/技术标识混排均明确规范。避免每个小标题画横线、每个组件套厚卡片、空段落和双 margin；确保段落与独立 Activity 之间仍符合原对话顺序。</p>
+<div class="report-grid"><div><h4>示例：系统启动诊断</h4><p>请求进入后，首先检查就绪状态，再根据条件决定是否进入执行。需要区分等待、失败与可恢复异常。</p><h5>关键状态</h5><ul><li>准备：等待资源就绪。</li><li>运行：执行当前操作。</li><li>失败：明确异常位置与恢复路径。</li></ul></div><div><h4>示例：pstack 语义状态图</h4><p>下方使用同一 Pele 主题规范生成，颜色由明确的状态语义决定。</p><div id="diagram-placeholder"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-state" viewBox="0 0 192 406" width="192" height="406" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_fm:var(--pele-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="state"><style>
+.pele {
+  --pele-bg: #ffffff;
+  --pele-fg: #1c1c1c;
+  --pele-muted: #656565;
+  --pele-line: #808080;
+  --pele-surface: #fcfcfc;
+  --pele-surface-alt: #f1f1f1;
+  --pele-border: #c9c9c9;
+}
+.pele .blue rect { fill: #c3e0ff; }
+.pele .orange rect { fill: #f0d3bf; }
+.pele .purple rect { fill: #e3d5ff; }
+.pele .yellow rect { fill: #f0dcbf; }
+.pele .teal rect { fill: #bfe3df; }
+.pele .tan rect { fill: #e5d9ce; }
+.pele .pink rect { fill: #ffcbe6; }
+.pele .breaks rect {
+  fill: #ffecee !important;
+  stroke: #e72e3b !important;
+  stroke-width: 2.5px !important;
+}
+.pele .breaks text {
+  fill: #cd2834 !important;
+}
+.pele .mayBreak rect {
+  fill: #fff3e6 !important;
+  stroke: #e8730c !important;
+  stroke-width: 2.5px !important;
+}
+.pele .mayBreak text {
+  fill: #b85a06 !important;
+}
+.pele .bugPath rect {
+  stroke: #1680f3 !important;
+  stroke-width: 2.5px !important;
+}
+.pele .repeats rect {
+  stroke: #9b35d6 !important;
+  stroke-width: 2.5px !important;
+  stroke-dasharray: 6 3;
+}
+@media (prefers-color-scheme: dark) {
+  .pele {
+    --pele-bg: #1f1f1f;
+    --pele-fg: #f5f5f5;
+    --pele-muted: #acacac;
+    --pele-line: #939393;
+    --pele-surface: #121212;
+    --pele-surface-alt: #2c2c2c;
+    --pele-border: #4e4e4e;
+  }
+  .pele .blue rect { fill: #1b3857; }
+  .pele .orange rect { fill: #573117; }
+  .pele .purple rect { fill: #3c2e57; }
+  .pele .yellow rect { fill: #573d17; }
+  .pele .teal rect { fill: #174641; }
+  .pele .tan rect { fill: #3d3127; }
+  .pele .pink rect { fill: #57233e; }
+  .pele .breaks rect {
+    fill: #2e2021 !important;
+    stroke: #cf2b35 !important;
+  }
+  .pele .breaks text {
+    fill: #ff6463 !important;
+  }
+  .pele .mayBreak rect {
+    fill: #2e2619 !important;
+    stroke: #d0700f !important;
+  }
+  .pele .mayBreak text {
+    fill: #ffa257 !important;
+  }
+  .pele .bugPath rect {
+    stroke: #116dd2 !important;
+  }
+  .pele .repeats rect {
+    stroke: #9a3fcf !important;
+  }
+}
+</style><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge pele-transition" data-id="edge0"><path d="M108,22L108,59"/><path class="pele-marker" d="M108,66L104.64,58L111.36,58Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge1"><path d="M100,110L100,118.09C100,123.3 68,123.3 68,128.5L68,172"/><path class="pele-marker" d="M68,179L64.64,171L71.36,171Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge2"><path d="M60,223C60,232.25 40,232.25 40,241.5L40,285"/><path class="pele-marker" d="M40,292L36.64,284L43.36,284Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge3"><path d="M76,223C76,232.25 132,232.25 132,241.5L132,285"/><path class="pele-marker" d="M132,292L128.64,284L135.36,284Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge4"><path d="M160,292L160,179C160,151 116,151 116,123L116,117"/><path class="pele-marker" d="M116,110L119.36,118L112.64,118Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge5"><path d="M40,336L40,373"/><path class="pele-marker" d="M40,380L36.64,372L43.36,372Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="14"><g class="pele-edge-label" data-id="edge1"><rect x="50" y="130.5" width="36" height="21" rx="3" fill="var(--_bg)"/><text x="68" y="145.9" text-anchor="middle">开始</text></g><g class="pele-edge-label" data-id="edge2"><rect x="22" y="243.5" width="36" height="21" rx="3" fill="var(--_bg)"/><text x="40" y="258.9" text-anchor="middle">成功</text></g><g class="pele-edge-label" data-id="edge3"><rect x="114" y="243.5" width="36" height="21" rx="3" fill="var(--_bg)"/><text x="132" y="258.9" text-anchor="middle">失败</text></g><g class="pele-edge-label" data-id="edge4"><rect x="142" y="190.5" width="36" height="21" rx="3" fill="var(--_bg)"/><text x="160" y="205.9" text-anchor="middle">恢复</text></g></g><g class="pele-nodes"><g class="pele-node pele-state-start" data-id="root_start" transform="translate(108,15)"><circle r="7" fill="var(--_l)"/></g><g class="pele-node pele-state blue" data-id="Ready" transform="translate(108,88)"><rect x="-32" y="-22" width="64" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">准备</text></g><g class="pele-node pele-state teal" data-id="Running" transform="translate(68,201)"><rect x="-32" y="-22" width="64" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">运行</text></g><g class="pele-node pele-state" data-id="Done" transform="translate(40,314)"><rect x="-32" y="-22" width="64" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">完成</text></g><g class="pele-node pele-state breaks bugPath" data-id="Failed" transform="translate(152,314)"><rect x="-32" y="-22" width="64" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">失败</text></g><g class="pele-node pele-state-end" data-id="root_end" transform="translate(40,389)"><circle r="8.5" fill="var(--_bg)" stroke="var(--_l)"/><circle r="5" fill="var(--_l)"/></g></g></svg></div></div></div>
+<p>图形 UI：默认 fit，优先保证文字可读；大图在独立画布内滚动或放大，全屏/新标签查看原尺寸；Fit、100%、放大/缩小、源码复制、SVG 导出（已有授权内容）。小图不占满屏幕；不以固定高度缩成不可读缩略图。正常流程图、时序图、状态图、类图、ER 图等保留原类型；pstack 状态组及异常标记仅按显式 class，不能猜测。明暗主题继承用户显式主题。语法错误展示“图形语法有误 · 查看源码”，环境/超时显示可重试，SVG 不合法/解码失败单独记录；不显示大面积失败框或无限 spinner。</p>
+<h3>4.2 表格</h3><p>GFM 与结构化数据表共享视觉规则，不混用数据语义。短数值/单位/状态列紧凑、数字右对齐，描述列获得剩余宽度，长标识在语义边界断行；宽表局部滚动且键盘可达最后列。表格列数、行数、值、原始对齐不丢失；仅明确证实的错误格式可保守修复。空列可能是有意留空，不无条件删除。Markdown 围栏中的“示例表格代码”不能被自动转换；仅模型明确生成的错误包裹场景按测试确认。</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="合成指标示例"><table><thead><tr><th>指标</th><th>基线</th><th>候选</th><th>判断依据</th></tr></thead><tbody><tr><td>CPU P95</td><td class="num">48%</td><td class="num">52%</td><td>采样窗口相同；长描述列自然换行。</td></tr><tr><td>状态</td><td>正常</td><td>待确认</td><td><code>example_service::startup_readiness_check</code> 保持完整。</td></tr></tbody></table></div><p class="muted">合成 UI 样例，不代表生产指标。</p>
+<h3>4.3 代码、日志、Diff、公式与媒体</h3><p>沿用 CodeBlock。语言标签 + 复制原文 + 长块展开 + 局部滚动；代码缩进、空行、CRLF、Unicode 不丢失。优先 C/C++、Go、Rust、Java、JavaScript/TypeScript、HTML/CSS、TOML/INI/XML/Protobuf、Diff；已有 5 类继续支持。未知语言保持纯文本，不自动猜错。日志/ASCII 图保留等宽对齐，Diff 只对显式 +/- 行着色；行内 code 与正文协调，长路径可断行；长代码优先快速展示可读预览，按需高亮而非阻塞。</p><pre><code class="language-cpp">bool isReady(int readyNodes, int minimum) {
+    return readyNodes &gt;= minimum;
+}</code></pre><p>数学公式采用成熟的本地静态/客户端兼容渲染（优先 KaTeX/remark-math 评估），验证 inline/block、转义、货币符号、代码围栏、中文混排、错误降级；按需装载，普通文本零额外成本。公式为 P1，若不满足性能门槛保留源码。图片优先已有授权附件，保留外链策略与分享 withheld，尺寸占位、防页面横溢、错误重试、按需查看原图；不默认抓取不受信任外部资源、不扩展附件权限。HTML/JS 不直接作为可执行回答内容，原样代码展示。</p>
+<h3>4.4 图表与结构化回答</h3><p>保持现有五类图表与 dataRef 数据能力。优先修复坐标轴日期/单位/精度、类别文本重叠、空/null、负数、单点、多序列、比例、图例和触屏/键盘查询。300 点完整可查；大数据沿用采样契约并明确原始与绘制点数，导出使用原数据。表格按需挂载/分页；图表不重复请求同一 dataRef。Artifact 严格协议与权限不变，合法交付在正文原位置，不自动汇总工作区文件。KPI/Timeline/Citation/Details/Layout 保留原业务语义。</p></section>
+<section><h2>5. 硬约束：用户响应体感无退化</h2><p><strong>不能以最终效果更漂亮为理由延后文字、发送反馈、输入或滚动。</strong> 以下数值为本方案提出的工程验收阈值，尚未实测，T0 用冻结基线确认设备和噪声；不得因候选失败临时放宽。既有较慢场景不能用绝对目标掩盖回归。若旧版本已超绝对体验目标，候选必须不劣化并记录改善空间。</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="响应体感验收"><table><thead><tr><th>用户可感知指标</th><th>测量起止点</th><th>阻塞门槛（建议冻结）</th></tr></thead><tbody>
+<tr><td>发送反馈</td><td>用户点击发送 → 气泡/状态第一次绘制</td><td>P95 ≤ 基线 + 16ms；无额外等待富组件或网络</td></tr>
+<tr><td>首字呈现（本地部分）</td><td>首个公开文本 delta 被浏览器收到 → 文本真实绘制</td><td>正常设备 P95 ≤ 100ms 且不超过基线 + 16ms；禁止等待完整 Turn</td></tr>
+<tr><td>流式持续性</td><td>每批 delta → 对应文本绘制；输入持续时的可见进展间隔</td><td>P95 增量 ≤ 16ms；可见输出有待显示且浏览器前台时，不新增超过 100ms 的渲染停顿</td></tr>
+<tr><td>输入、Stop、滚动</td><td>操作事件 → 下一次绘制；记录 event timing 和实际滚动帧间隔</td><td>P95 ≤ 基线 + 16ms；正常设备目标 ≤ 100ms；不因富组件计算产生新增超过 50ms 主线程长任务</td></tr>
+<tr><td>富组件就绪</td><td>块闭合 → SVG/高亮/图表实际绘制并可操作</td><td>常规图热启动 P95 ≤ 300ms、冷启动 ≤ 800ms；记录尺寸分桶；超预算显示原文或局部状态，不阻塞其他块</td></tr>
+<tr><td>结算与历史恢复</td><td>终态/历史响应 → 正文可读；与富组件全就绪分开</td><td>正文 P95 ≤ 基线 + 16ms；总 UI 工作 ≤ 110% 基线；无稳定块闪烁、重复请求、滚动跳动</td></tr>
+<tr><td>普通回答开销</td><td>冷加载 bundle、网络、峰值 DOM/内存、CPU</td><td>普通回答不加载新图形/数学/语言包；entry gzip 增量 ≤ 5 KiB；无新增业务 HTTP/RPC/LLM；长会话内存无持续增长</td></tr>
+</tbody></table></div><p>测量采用同一候选/基线、相同输入事件节奏、浏览器、设备、网络、冷/热缓存分层，交替执行每组至少 30 次；报告 P50/P95/max、原始样本及长任务时间线。用 PerformanceObserver/event timing/实际 paint 代理与浏览器录屏交叉核对，不把 DOM commit 当真实 paint，不用模型 TTFT 混入渲染耗时。移动低性能配置采用固定 CPU throttling，绝对门槛按设备分层，仍执行相对不退化；正常设备预算不是线上 SLA。单次噪声用同条件确认复测并保留失败证据，若新增长任务可归因于实现则修复。采集布局偏移、滚动锚点：用户离开底部时不强制滚动，增强块更新不得将阅读锚点推出视口；跟随输出时持续跟随。</p>
+<h3>5.1 已有基线参考（非本轮结果）</h3><div class="table-wrap"><table><thead><tr><th>上一轮实测</th><th>基线 P95</th><th>候选 P95</th><th>解释</th></tr></thead><tbody><tr><td>46 工具调用 UI</td><td>87.027 ms</td><td>72.131 ms</td><td>已有改进须保留</td></tr><tr><td>500 工具调用 UI</td><td>475.387 ms</td><td>373.037 ms</td><td>已有改进须保留</td></tr><tr><td>富内容流式 UI（确认性复测）</td><td>316.410 ms</td><td>316.256 ms</td><td>基本持平</td></tr><tr><td>富内容结算 UI（确认性复测）</td><td>103.903 ms</td><td>91.801 ms</td><td>复测 gate 通过</td></tr></tbody></table></div><p>初次 final-rich：候选结算出现 1 个长任务，settleLongTasks gate false；confirm-rich 基线 1 个、候选 0 个，gate true。不能删除失败结果或声称所有测量均无长任务。本轮需补齐直接感知指标，不能只比较 UI 累计耗时。</p></section>
+<section><h2>6. 实施合同与责任边界</h2><p>目标导向，不按文档步骤机械实现。实施 Agent 可选择更简单的路径，只要完整满足合同、保留现有能力。以下工作包是交付边界和代码入口，不要求建立对应数量的模块。</p><div class="task-list">
+<div><h3>P0 · Diagram 正确性与语义主题</h3><dl><dt>入口</dt><dd>web/chat-markdown.tsx、mermaid-renderer.ts、mermaid-frame.ts、pele-render.ts、src/mermaid-policy.ts、rook-view diagram、现有 Share。</dd><dt>结果</dt><dd>真实故障原文 → 本地和候选浏览器复现 → 定位版本、解析、消息通信、模块/CSP、超时、XML、图片解码或生命周期之一 → 修复。每一原因有独立错误分类；Pele 与 pstack 同主题，真实图像加载成功；复杂图可放大。优先验证 worker 可行性，不预设必须迁移。</dd></dl></div>
+<div><h3>P0 · Typography、Table、Code</h3><dl><dt>入口</dt><dd>web/style.css、chat-markdown.tsx、markdown-render-model.ts、code-block.tsx、src/chat/code-highlight.ts、rook-view.css、share-style.ts。</dd><dt>结果</dt><dd>统一正文节奏、宽表与代码布局；工程语言覆盖、保守格式兼容、完整复制。真实浏览器桌面/手机浅深主题证据。保留已有 UI 与数据交互。</dd></dl></div>
+<div><h3>P0 · Streaming 与 Share Parity</h3><dl><dt>入口</dt><dd>现有 MarkdownContent、RunOutput 调用边界、src/chat/shares.ts、现有 share tests。</dd><dt>结果</dt><dd>稳定内容与可变尾部准确；闭合块独立增强，不阻塞正文。分享端静态 Pele SVG 与同源表、代码、数学（若支持）正确呈现；保持已存在快照、pending SHA 兼容、附件保留策略、原文及分享大小限制。按现有安全策略生成可信 SVG，不能直接注入模型提供的任意 SVG/HTML。</dd></dl></div>
+<div><h3>P1 · Chart、Math、Media 质量</h3><dl><dt>入口</dt><dd>src/chat/rook-view-v2.tsx、rook-view.css、已有数据组件、图片/附件能力。</dd><dt>结果</dt><dd>现有图表数据正确、坐标可读、状态完整；公式和图片独立增强。新增数学依赖需满足 P0 性能与语义门槛；如不能满足不阻塞 P0，留下明确证据和 TODO。</dd></dl></div>
+<div><h3>P0 · Rendering Regression Corpus</h3><dl><dt>入口</dt><dd>tests/mermaid-render.test.ts、web-chat-markdown.test.ts、share-render.test.ts、rook-view-v2.test.ts、scripts/check-chat-presentation.py、benchmark-chat-presentation.py；优先扩展已有工具。</dd><dt>结果</dt><dd>确定性语料、浏览器真实图像加载、渲染质量和响应指标可持续回归；每次报告基线与候选、实际失败及修复。非新增独立 Evaluation 平台。</dd></dl></div></div><p>实施前先读取 AGENTS.md / CONTEXT / UI_DESIGN / STATE_DESIGN / 相关目录契约，核对最新 main 与上一轮 Activity 合入关系，复用正确工作区。不同需求需隔离但不擅自创建 worktree；按项目规则 release_fix 分支和 MR。发布验证在实际候选部署执行，报告方案通过不授权生产发布。</p></section>
+<section><h2>7. 验收：从真实缺陷到长期回归</h2><p>初始语料建议 100 个去敏样本（目标数量，不是实测结果）：图形 20、表格 15、代码/日志 20、正文结构 10、图表 10、公式/图片/富组件 10、混合长回答 15。优先历史缺陷、真实业务及 pstack fixture；每条包含原始输入、期望语义、适用宿主、视觉与性能断言，不为凑数量重复样本。新增组件类型不要求超出范围。</p><div class="table-wrap scroll" tabindex="0" role="region" aria-label="回归矩阵"><table><thead><tr><th>场景</th><th>必须证明</th></tr></thead><tbody>
+<tr><td>原故障 Mermaid</td><td>取得授权原始 Markdown 和候选部署 SHA，先失败再成功；记录 iframe/worker 诊断、SVG XML、img naturalWidth&gt;0、真实截图。原文无法获得时转录样本仍测，但不得声称原缺陷已关闭。</td></tr>
+<tr><td>pstack 图形族</td><td>flowchart、stateDiagram-v2（flat/hierarchy/parallel）、sequence、class、ER、Gantt；完整分组和异常 class、中文、长标签、复杂图、错误语法、超预算、通信失败、连续 10 图/慢图取消；明确引擎不支持的类型与降级。</td></tr>
+<tr><td>Markdown 结构</td><td>标题/列表/引用/表格/代码/链接/公式组合，嵌套列表围栏、引用定义、软硬换行、CRLF、长路径、转义。对每个 delta 边界回放，最终结构及文本等价，不能跨块丢内容。</td></tr>
+<tr><td>UI</td><td>1440/768/402/390/320 浅深主题；可读字号、无整页横溢、无图形标签重叠、滚动锚点、键盘/触屏、复制原文。每类保存代表截图，人工对照同一输入基线和候选。</td></tr>
+<tr><td>图表与数据</td><td>300 点趋势、多序列、空/负值/单点、长时间轴、大数据抽样、真实完整 CSV；保留既有 dataRef/权限/错误处理。</td></tr>
+<tr><td>Share / History</td><td>同一原文核心内容等价；新旧分享、原快照 SHA、无授权附件、静态图形、明暗主题；Stop、retry、重连、刷新、历史恢复和之前独立输出保留测试全部通过。</td></tr>
+<tr><td>真实 Runtime</td><td>Pi、Claude Code、Codex 各执行知识问答、故障诊断、CPU 数据任务，保留真实 Run 与候选 Web 页面证据，不能仅回放旧模型数据或合成 Provider。合入前本地候选通过，发布后实际候选构建回测。</td></tr>
+<tr><td>响应体感</td><td>第 5 节每个门槛按冷/热、普通/富内容、多图慢任务、长历史、低性能设备验证；失败门槛即阻塞，不用总平均掩盖长任务。</td></tr>
+</tbody></table></div><p>定向测试 + npm run lint:chat / check / build / test:ci（以当前 package.json 为准）；运行既有浏览器回归和性能脚本，扩展必要 fixture。验收报告包括真实图形、失败复现和修复证据、视觉前后对照、性能原始数据及合入判断。无证据的项目不标通过。</p></section>
+<section><h2>8. 四轮审核记录与最终判定</h2><div class="table-wrap"><table><thead><tr><th>自审轮次</th><th>发现的问题</th><th>已修订的合同</th></tr></thead><tbody><tr><td>R1 架构/边界</td><td>重复建设 renderer 或把所有图都转为状态图；可能干扰并行 Activity 分支。</td><td>复用 Pele、MarkdownContent、CodeBlock 和既有协议；基线合入后独立实施；明确共享语义而非强行共用 UI。</td></tr><tr><td>R2 产品/视觉</td><td>图能生成不等于可读；固定宽度、深色、表格、段落、未知语言易漏；错误提示过于粗糙。</td><td>pstack 主题及语义保留、图形 fit/full-size、局部错误分类、内容感知表格、全局排版节奏；合成 UI 示例与实际验收区分。</td></tr><tr><td>R3 性能</td><td>全局队列及同步重计算可能阻塞响应；上一轮结算长任务 gate 曾失败。</td><td>文字关键路径独立、增强隔离/取消/懒加载；新增首字、delta 到 paint、输入、Stop、滚动、冷启动门槛；不能用等待完整 Turn 或降级全局体验换性能。</td></tr><tr><td>R4 正确性/验收</td><td>线上故障原文未取得、旧分享兼容、原始复制及安全边界容易被新 renderer 破坏。</td><td>真实故障闭环作为合入门槛、同源语料、三 Runtime 真实验收；保留授权和快照；不认定转录样本证明原故障解决。</td></tr></tbody></table></div><p><strong>结论：方案级审核通过，可交接实施。</strong> 不是独立外部 reviewer 或已实现验证。待关闭事项：线上原始 Mermaid 和版本无法访问；worker 与 sandbox 的最终选择需实测；性能预算为建议工程合同，非已有 SLA；P1 公式依赖及样式需在性能约束下选择。未执行候选业务代码测试。报告中所有 UI 与示例指标均为合成；不包含生产原始日志、会话、内部链接、凭据。</p><p>合入条件：全部 P0 与真实性能门槛通过；P1 未达成且不影响 P0 时独立记录，不扩大范围。最终以业务用户无需关心渲染器、内容可靠且响应无明显变慢为准。</p></section>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
