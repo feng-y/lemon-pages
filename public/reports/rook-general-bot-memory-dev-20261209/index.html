@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook 通用 Bot V3.2：Bot Memory 开发报告</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+
+
+<p class="muted">分支 release_fix/general-bot-memory-20261209 · 已实现，Pi 已真实验收，Claude Code 和 Codex 的真实 CLI 未验收</p>
+<p>普通 Bot 现在有一份跨 Task 的长期 Memory，与只属于一个 Task 的 Task Memory 分开。管理员批准某个项目的自动学习后，Bot 在该项目的 Task 中可以写入方法或约定，下一个 Task 按需读取。管理员可以在 Bots 页面更正或撤回条目，在 Task 的「运行详情」查看一次 Run 写了什么。真实 Pi 加真实 Provider 跑通了学习、复用、项目隔离、更正和撤回，15 项检查全部通过。Claude Code 和 Codex 只有契约测试。反馈自动投影和真实数据 A/B 未做。</p>
+<h2 id="section-2">背景与目标</h2>
+<p>原来 Bot 只有 Task Memory。它按参与代次保存工作进度，换一个 Task 就不能复用。目标是让同一 Bot 积累可复用的方法，同时满足三点：</p>
+<ul>
+<li>未经批准的来源不能自动跨 Task 写入。</li>
+<li>管理员能纠正和遗忘。</li>
+<li>普通 Chat 不增加读写，也不改 Runtime 的原生行为。</li>
+</ul>
+<p>反馈和告警也要作为同一 Bot 定义的配置实例运行，不再是专属类型。只靠配置就能加第三种角色，本次用「模型发布核查」验证。</p>
+<p>本期范围不包括这些：新框架、全量历史注入、向量记忆、常驻进程、审批平台。</p>
+<h2 id="section-3">方案设计</h2>
+<p><strong>存储。</strong> 复用配置文档表，按 Bot 和运行身份（<code>owner</code>）分键，用 revision 做 CAS。没有 DDL。条目记录来源（Bot 或人）、范围和状态。</p>
+<p><strong>范围由服务端决定，模型不能选。</strong></p>
+<ul>
+<li><code>general</code> 条目对该 Bot 的所有 Task 可读，只有人能写。</li>
+<li><code>project</code> 条目只对同一项目的 Task 可读。</li>
+<li>Bot 学到的条目还要求两件事仍然成立：该项目的学习批准仍是同一份，Bot 的授权（工具、Skills、可见范围）也没变。撤销后重新批准会生成新的批准 ID，旧条目不会恢复。</li>
+</ul>
+<p><strong>学习批准。</strong> 批准按项目给出。批准的工具必须与 Bot 当前工具完全一致，不接受通配符。原因是批准工具不等于同意复用这些工具读到的数据，通配符无法界定数据来源。</p>
+<p><strong>条目状态。</strong> 人添加或更正过的条目受保护，Bot 不能改。撤回会清空正文，只保留摘要。之后 Bot 再写同一正文会被拒绝。</p>
+<figure><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGNsYXNzPSJwZWxlIHBlbGUtc3RhdGUiIHZpZXdCb3g9IjAgMCA2NDUgNDQ2IiB3aWR0aD0iNjQ1IiBoZWlnaHQ9IjQ0NiIgc3R5bGU9Im1heC13aWR0aDoxMDAlO2hlaWdodDphdXRvOy0tX2JnOnZhcigtLXBlbGUtYmcsI2ZmZik7LS1fZmc6dmFyKC0tcGVsZS1mZywjMWYxZjFmKTstLV9tOnZhcigtLXBlbGUtbXV0ZWQsIzZlNmU2ZSk7LS1fbDp2YXIoLS1wZWxlLWxpbmUsIzFmMWYxZik7LS1fczp2YXIoLS1wZWxlLXN1cmZhY2UsI2YzZjNmMyk7LS1fYTp2YXIoLS1wZWxlLXN1cmZhY2UtYWx0LCNlNmU2ZTYpOy0tX2I6dmFyKC0tcGVsZS1ib3JkZXIsIzhhOGE4YSk7LS1fYzp2YXIoLS1wZWxlLWFjY2VudCwjNWI3YmQ1KTtjb2xvcjp2YXIoLS1fZmcpOy0tX2ZtOnZhcigtLXBlbGUtZm9udC1tb25vLG1vbm9zcGFjZSk7Zm9udDoxNnB4IHNhbnMtc2VyaWY7bGV0dGVyLXNwYWNpbmc6bm9ybWFsO3dvcmQtc3BhY2luZzpub3JtYWw7dGV4dC10cmFuc2Zvcm06bm9uZTtkaXJlY3Rpb246bHRyO2ZvbnQtZmFtaWx5OnZhcigtLXBlbGUtZm9udCxzYW5zLXNlcmlmKSIgZmlsbD0idmFyKC0tX2ZnKSIgcm9sZT0iZ3JhcGhpY3MtZG9jdW1lbnQgZG9jdW1lbnQiIGFyaWEtcm9sZWRlc2NyaXB0aW9uPSJzdGF0ZSI+PHN0eWxlPgoucGVsZSB7CiAgLS1wZWxlLWJnOiAjZmZmZmZmOwogIC0tcGVsZS1mZzogIzFjMWMxYzsKICAtLXBlbGUtbXV0ZWQ6ICM2NTY1NjU7CiAgLS1wZWxlLWxpbmU6ICM4MDgwODA7CiAgLS1wZWxlLXN1cmZhY2U6ICNmY2ZjZmM7CiAgLS1wZWxlLXN1cmZhY2UtYWx0OiAjZjFmMWYxOwogIC0tcGVsZS1ib3JkZXI6ICNjOWM5Yzk7Cn0KLnBlbGUgLmJsdWUgcmVjdCB7IGZpbGw6ICNjM2UwZmY7IH0KLnBlbGUgLm9yYW5nZSByZWN0IHsgZmlsbDogI2YwZDNiZjsgfQoucGVsZSAucHVycGxlIHJlY3QgeyBmaWxsOiAjZTNkNWZmOyB9Ci5wZWxlIC55ZWxsb3cgcmVjdCB7IGZpbGw6ICNmMGRjYmY7IH0KLnBlbGUgLnRlYWwgcmVjdCB7IGZpbGw6ICNiZmUzZGY7IH0KLnBlbGUgLnRhbiByZWN0IHsgZmlsbDogI2U1ZDljZTsgfQoucGVsZSAucGluayByZWN0IHsgZmlsbDogI2ZmY2JlNjsgfQoucGVsZSAuYnJlYWtzIHJlY3QgewogIGZpbGw6ICNmZmVjZWUgIWltcG9ydGFudDsKICBzdHJva2U6ICNlNzJlM2IgIWltcG9ydGFudDsKICBzdHJva2Utd2lkdGg6IDIuNXB4ICFpbXBvcnRhbnQ7Cn0KLnBlbGUgLmJyZWFrcyB0ZXh0IHsKICBmaWxsOiAjY2QyODM0ICFpbXBvcnRhbnQ7Cn0KLnBlbGUgLm1heUJyZWFrIHJlY3QgewogIGZpbGw6ICNmZmYzZTYgIWltcG9ydGFudDsKICBzdHJva2U6ICNlODczMGMgIWltcG9ydGFudDsKICBzdHJva2Utd2lkdGg6IDIuNXB4ICFpbXBvcnRhbnQ7Cn0KLnBlbGUgLm1heUJyZWFrIHRleHQgewogIGZpbGw6ICNiODVhMDYgIWltcG9ydGFudDsKfQoucGVsZSAuYnVnUGF0aCByZWN0IHsKICBzdHJva2U6ICMxNjgwZjMgIWltcG9ydGFudDsKICBzdHJva2Utd2lkdGg6IDIuNXB4ICFpbXBvcnRhbnQ7Cn0KLnBlbGUgLnJlcGVhdHMgcmVjdCB7CiAgc3Ryb2tlOiAjOWIzNWQ2ICFpbXBvcnRhbnQ7CiAgc3Ryb2tlLXdpZHRoOiAyLjVweCAhaW1wb3J0YW50OwogIHN0cm9rZS1kYXNoYXJyYXk6IDYgMzsKfQpAbWVkaWEgKHByZWZlcnMtY29sb3Itc2NoZW1lOiBkYXJrKSB7CiAgLnBlbGUgewogICAgLS1wZWxlLWJnOiAjMWYxZjFmOwogICAgLS1wZWxlLWZnOiAjZjVmNWY1OwogICAgLS1wZWxlLW11dGVkOiAjYWNhY2FjOwogICAgLS1wZWxlLWxpbmU6ICM5MzkzOTM7CiAgICAtLXBlbGUtc3VyZmFjZTogIzEyMTIxMjsKICAgIC0tcGVsZS1zdXJmYWNlLWFsdDogIzJjMmMyYzsKICAgIC0tcGVsZS1ib3JkZXI6ICM0ZTRlNGU7CiAgfQogIC5wZWxlIC5ibHVlIHJlY3QgeyBmaWxsOiAjMWIzODU3OyB9CiAgLnBlbGUgLm9yYW5nZSByZWN0IHsgZmlsbDogIzU3MzExNzsgfQogIC5wZWxlIC5wdXJwbGUgcmVjdCB7IGZpbGw6ICMzYzJlNTc7IH0KICAucGVsZSAueWVsbG93IHJlY3QgeyBmaWxsOiAjNTczZDE3OyB9CiAgLnBlbGUgLnRlYWwgcmVjdCB7IGZpbGw6ICMxNzQ2NDE7IH0KICAucGVsZSAudGFuIHJlY3QgeyBmaWxsOiAjM2QzMTI3OyB9CiAgLnBlbGUgLnBpbmsgcmVjdCB7IGZpbGw6ICM1NzIzM2U7IH0KICAucGVsZSAuYnJlYWtzIHJlY3QgewogICAgZmlsbDogIzJlMjAyMSAhaW1wb3J0YW50OwogICAgc3Ryb2tlOiAjY2YyYjM1ICFpbXBvcnRhbnQ7CiAgfQogIC5wZWxlIC5icmVha3MgdGV4dCB7CiAgICBmaWxsOiAjZmY2NDYzICFpbXBvcnRhbnQ7CiAgfQogIC5wZWxlIC5tYXlCcmVhayByZWN0IHsKICAgIGZpbGw6ICMyZTI2MTkgIWltcG9ydGFudDsKICAgIHN0cm9rZTogI2QwNzAwZiAhaW1wb3J0YW50OwogIH0KICAucGVsZSAubWF5QnJlYWsgdGV4dCB7CiAgICBmaWxsOiAjZmZhMjU3ICFpbXBvcnRhbnQ7CiAgfQogIC5wZWxlIC5idWdQYXRoIHJlY3QgewogICAgc3Ryb2tlOiAjMTE2ZGQyICFpbXBvcnRhbnQ7CiAgfQogIC5wZWxlIC5yZXBlYXRzIHJlY3QgewogICAgc3Ryb2tlOiAjOWEzZmNmICFpbXBvcnRhbnQ7CiAgfQp9Cjwvc3R5bGU+PGcgY2xhc3M9InBlbGUtZWRnZXMiIGZpbGw9Im5vbmUiIHN0cm9rZT0idmFyKC0tX2wpIiBzdHJva2UtbGluZWNhcD0icm91bmQiPjxnIGNsYXNzPSJwZWxlLWVkZ2UgcGVsZS10cmFuc2l0aW9uIiBkYXRhLWlkPSJlZGdlMCI+PHBhdGggZD0iTTQzOC40NSwyMkM0MzguNDUsMzEuMjUgMzE1LjM1LDMxLjI1IDMxNS4zNSw0MC41TDMxNS4zNSw5OSIvPjxwYXRoIGNsYXNzPSJwZWxlLW1hcmtlciIgZD0iTTMxNS4zNSwxMDZMMzExLjk5LDk4TDMxOC43MSw5OFoiIGZpbGw9InZhcigtLV9sKSIgc3Ryb2tlPSJub25lIi8+PC9nPjxnIGNsYXNzPSJwZWxlLWVkZ2UgcGVsZS10cmFuc2l0aW9uIiBkYXRhLWlkPSJlZGdlMSI+PHBhdGggZD0iTTQzOC40NSwyMkM0MzguNDUsNjQgNTYxLjU1LDY0IDU2MS41NSwxMDZMNTYxLjU1LDE4Ny4yNUM1NjEuNTUsMTkxLjk0IDE5NS42LDIwMS4zMSAxOTUuNiwyMDZMMTk1LjYsMjEyIi8+PHBhdGggY2xhc3M9InBlbGUtbWFya2VyIiBkPSJNMTk1LjYsMjE5TDE5Mi4yNCwyMTFMMTk4Ljk2LDIxMVoiIGZpbGw9InZhcigtLV9sKSIgc3Ryb2tlPSJub25lIi8+PC9nPjxnIGNsYXNzPSJwZWxlLWVkZ2UgcGVsZS10cmFuc2l0aW9uIiBkYXRhLWlkPSJlZGdlMiI+PHBhdGggZD0iTTM2Ny44MSwxMjBDMzkzLjgxLDExMiAzOTMuODEsMTQ0IDM3NC41LDEzOC4wNiIvPjxwYXRoIGNsYXNzPSJwZWxlLW1hcmtlciIgZD0iTTM2Ny44MSwxMzZMMzc2LjQ0LDEzNS4xNEwzNzQuNDcsMTQxLjU2WiIgZmlsbD0idmFyKC0tX2wpIiBzdHJva2U9Im5vbmUiLz48L2c+PGcgY2xhc3M9InBlbGUtZWRnZSBwZWxlLXRyYW5zaXRpb24iIGRhdGEtaWQ9ImVkZ2UzIj48cGF0aCBkPSJNMzA3LjM1LDE1MEMzMDcuMzUsMTU5LjI1IDE3My44LDE1OS4yNSAxNzMuOCwxNjguNUwxNzMuOCwyMTIiLz48cGF0aCBjbGFzcz0icGVsZS1tYXJrZXIiIGQ9Ik0xNzMuOCwyMTlMMTcwLjQ0LDIxMUwxNzcuMTYsMjExWiIgZmlsbD0idmFyKC0tX2wpIiBzdHJva2U9Im5vbmUiLz48L2c+PGcgY2xhc3M9InBlbGUtZWRnZSBwZWxlLXRyYW5zaXRpb24iIGRhdGEtaWQ9ImVkZ2U0Ij48cGF0aCBkPSJNMjQ3LjYsMjMzQzI3My42LDIyNSAyNzMuNiwyNTcgMjU0LjI5LDI1MS4wNiIvPjxwYXRoIGNsYXNzPSJwZWxlLW1hcmtlciIgZD0iTTI0Ny42LDI0OUwyNTYuMjMsMjQ4LjE0TDI1NC4yNiwyNTQuNTZaIiBmaWxsPSJ2YXIoLS1fbCkiIHN0cm9rZT0ibm9uZSIvPjwvZz48ZyBjbGFzcz0icGVsZS1lZGdlIHBlbGUtdHJhbnNpdGlvbiIgZGF0YS1pZD0iZWRnZTUiPjxwYXRoIGQ9Ik0zMjMuMzUsMTUwQzMyMy4zNSwxODQuNSA0NTYuODksMTg0LjUgNDU2Ljg5LDIxOUw0NTYuODksMjYzQzQ1Ni44OSwyOTEgMzI3LjM1LDI5MSAzMjcuMzUsMzE5TDMyNy4zNSwzMjUiLz48cGF0aCBjbGFzcz0icGVsZS1tYXJrZXIiIGQ9Ik0zMjcuMzUsMzMyTDMyMy45OSwzMjRMMzMwLjcxLDMyNFoiIGZpbGw9InZhcigtLV9sKSIgc3Ryb2tlPSJub25lIi8+PC9nPjxnIGNsYXNzPSJwZWxlLWVkZ2UgcGVsZS10cmFuc2l0aW9uIiBkYXRhLWlkPSJlZGdlNiI+PHBhdGggZD0iTTE4MS44LDI2M0wxODEuOCwzMDYuNUMxODEuOCwzMTIuNDQgMzExLjM1LDMxNC40MyAzMTEuMzUsMzIwLjM4TDMxMS4zNSwzMjUiLz48cGF0aCBjbGFzcz0icGVsZS1tYXJrZXIiIGQ9Ik0zMTEuMzUsMzMyTDMwNy45OSwzMjRMMzE0LjcxLDMyNFoiIGZpbGw9InZhcigtLV9sKSIgc3Ryb2tlPSJub25lIi8+PC9nPjxnIGNsYXNzPSJwZWxlLWVkZ2UgcGVsZS10cmFuc2l0aW9uIiBkYXRhLWlkPSJlZGdlNyI+PHBhdGggZD0iTTMxOS4zNSwzNzZMMzE5LjM1LDQxMyIvPjxwYXRoIGNsYXNzPSJwZWxlLW1hcmtlciIgZD0iTTMxOS4zNSw0MjBMMzE1Ljk5LDQxMkwzMjIuNzEsNDEyWiIgZmlsbD0idmFyKC0tX2wpIiBzdHJva2U9Im5vbmUiLz48L2c+PC9nPjxnIGNsYXNzPSJwZWxlLWVkZ2UtbGFiZWxzIiBmb250LXNpemU9IjE0Ij48ZyBjbGFzcz0icGVsZS1lZGdlLWxhYmVsIiBkYXRhLWlkPSJlZGdlMCI+PHJlY3QgeD0iMjEyLjU2IiB5PSI0Mi41IiB3aWR0aD0iMjA1LjU3IiBoZWlnaHQ9IjM2IiByeD0iMyIgZmlsbD0idmFyKC0tX2JnKSIvPjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHhtbDpzcGFjZT0icHJlc2VydmUiPjx0c3BhbiB4PSIzMTUuMzUiIHk9IjU2LjQiPkJvdCDlhpnlhaXvvIjlrabkuaDmibnlh4bmnInmlYjjgIFjbGFpbTwvdHNwYW4+PHRzcGFuIHg9IjMxNS4zNSIgeT0iNzQuNCI+5pyJ5pWI77yJPC90c3Bhbj48L3RleHQ+PC9nPjxnIGNsYXNzPSJwZWxlLWVkZ2UtbGFiZWwiIGRhdGEtaWQ9ImVkZ2UxIj48cmVjdCB4PSI0ODguNzIiIHk9IjExNy41IiB3aWR0aD0iMTQ1LjY4IiBoZWlnaHQ9IjIxIiByeD0iMyIgZmlsbD0idmFyKC0tX2JnKSIvPjx0ZXh0IHg9IjU2MS41NSIgeT0iMTMyLjkiIHRleHQtYW5jaG9yPSJtaWRkbGUiPueuoeeQhuWRmOa3u+WKoCAvIOWPjemmiOaOqOW5vzwvdGV4dD48L2c+PGcgY2xhc3M9InBlbGUtZWRnZS1sYWJlbCIgZGF0YS1pZD0iZWRnZTIiPjxyZWN0IHg9IjM5OS44MSIgeT0iMTE3LjUiIHdpZHRoPSI2MC45MSIgaGVpZ2h0PSIyMSIgcng9IjMiIGZpbGw9InZhcigtLV9iZykiLz48dGV4dCB4PSI0MzAuMjYiIHk9IjEzMi45IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5Cb3Qg5pu05pawPC90ZXh0PjwvZz48ZyBjbGFzcz0icGVsZS1lZGdlLWxhYmVsIiBkYXRhLWlkPSJlZGdlMyI+PHJlY3QgeD0iMTM0LjgiIHk9IjE3MC41IiB3aWR0aD0iNzgiIGhlaWdodD0iMjEiIHJ4PSIzIiBmaWxsPSJ2YXIoLS1fYmcpIi8+PHRleHQgeD0iMTczLjgiIHk9IjE4NS45IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7nrqHnkIblkZjmm7TmraM8L3RleHQ+PC9nPjxnIGNsYXNzPSJwZWxlLWVkZ2UtbGFiZWwiIGRhdGEtaWQ9ImVkZ2U0Ij48cmVjdCB4PSIyNzkuNiIgeT0iMjMwLjUiIHdpZHRoPSI3OCIgaGVpZ2h0PSIyMSIgcng9IjMiIGZpbGw9InZhcigtLV9iZykiLz48dGV4dCB4PSIzMTguNiIgeT0iMjQ1LjkiIHRleHQtYW5jaG9yPSJtaWRkbGUiPueuoeeQhuWRmOabtOatozwvdGV4dD48L2c+PGcgY2xhc3M9InBlbGUtZWRnZS1sYWJlbCIgZGF0YS1pZD0iZWRnZTUiPjxyZWN0IHg9IjM4NS42IiB5PSIyMzAuNSIgd2lkdGg9IjE0Mi41OCIgaGVpZ2h0PSIyMSIgcng9IjMiIGZpbGw9InZhcigtLV9iZykiLz48dGV4dCB4PSI0NTYuODkiIHk9IjI0NS45IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5Cb3Qg5pKk5ZueIC8g566h55CG5ZGY5pKk5ZuePC90ZXh0PjwvZz48ZyBjbGFzcz0icGVsZS1lZGdlLWxhYmVsIiBkYXRhLWlkPSJlZGdlNiI+PHJlY3QgeD0iMTQyLjgiIHk9IjI4My41IiB3aWR0aD0iNzgiIGhlaWdodD0iMjEiIHJ4PSIzIiBmaWxsPSJ2YXIoLS1fYmcpIi8+PHRleHQgeD0iMTgxLjgiIHk9IjI5OC45IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7nrqHnkIblkZjmkqTlm548L3RleHQ+PC9nPjwvZz48ZyBjbGFzcz0icGVsZS1ub2RlcyI+PGcgY2xhc3M9InBlbGUtbm9kZSBwZWxlLXN0YXRlLXN0YXJ0IiBkYXRhLWlkPSJyb290X3N0YXJ0IiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg0MzguNDUsMTUpIj48Y2lyY2xlIHI9IjciIGZpbGw9InZhcigtLV9sKSIvPjwvZz48ZyBjbGFzcz0icGVsZS1ub2RlIHBlbGUtc3RhdGUiIGRhdGEtaWQ9ImJvdF9hY3RpdmUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMxNS4zNSwxMjgpIj48cmVjdCB4PSItNTIuNDYiIHk9Ii0yMiIgd2lkdGg9IjEwNC45MyIgaGVpZ2h0PSI0NCIgcng9IjEwIiBmaWxsPSJ2YXIoLS1fcykiIHN0cm9rZT0idmFyKC0tX2IpIi8+PHRleHQgY2xhc3M9InBlbGUtbGFiZWwiIHg9IjAiIHk9IjUuNiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+Ym90X2FjdGl2ZTwvdGV4dD48L2c+PGcgY2xhc3M9InBlbGUtbm9kZSBwZWxlLXN0YXRlIiBkYXRhLWlkPSJodW1hbl9hY3RpdmUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE4MS44LDI0MSkiPjxyZWN0IHg9Ii02NS44IiB5PSItMjIiIHdpZHRoPSIxMzEuNiIgaGVpZ2h0PSI0NCIgcng9IjEwIiBmaWxsPSJ2YXIoLS1fcykiIHN0cm9rZT0idmFyKC0tX2IpIi8+PHRleHQgY2xhc3M9InBlbGUtbGFiZWwiIHg9IjAiIHk9IjUuNiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+aHVtYW5fYWN0aXZlPC90ZXh0PjwvZz48ZyBjbGFzcz0icGVsZS1ub2RlIHBlbGUtc3RhdGUiIGRhdGEtaWQ9InJldHJhY3RlZCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzE5LjM1LDM1NCkiPjxyZWN0IHg9Ii00Ny41NyIgeT0iLTIyIiB3aWR0aD0iOTUuMTQiIGhlaWdodD0iNDQiIHJ4PSIxMCIgZmlsbD0idmFyKC0tX3MpIiBzdHJva2U9InZhcigtLV9iKSIvPjx0ZXh0IGNsYXNzPSJwZWxlLWxhYmVsIiB4PSIwIiB5PSI1LjYiIHRleHQtYW5jaG9yPSJtaWRkbGUiPnJldHJhY3RlZDwvdGV4dD48L2c+PGcgY2xhc3M9InBlbGUtbm9kZSBwZWxlLXN0YXRlLWVuZCIgZGF0YS1pZD0icm9vdF9lbmQiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMxOS4zNSw0MjkpIj48Y2lyY2xlIHI9IjguNSIgZmlsbD0idmFyKC0tX2JnKSIgc3Ryb2tlPSJ2YXIoLS1fbCkiLz48Y2lyY2xlIHI9IjUiIGZpbGw9InZhcigtLV9sKSIvPjwvZz48L2c+PC9zdmc+" alt="Bot Memory 条目状态" /></figure>
+<p><strong>Run 绑定。</strong> 队列只记录本次 Run 是否绑定 Bot Memory，不携带正文。受理事务把绑定写入已受理的批次。中断重排时读这个记录，不解析 prompt 文本。正文只在执行时经 <code>bot_memory_read</code> 读取，所以更正和撤回在下一次读取时生效。</p>
+<figure><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGNsYXNzPSJwZWxlIHBlbGUtc3RhdGUiIHZpZXdCb3g9IjAgMCA3MjAgMzA0IiB3aWR0aD0iNzIwIiBoZWlnaHQ9IjMwNCIgc3R5bGU9Im1heC13aWR0aDoxMDAlO2hlaWdodDphdXRvOy0tX2JnOnZhcigtLXBlbGUtYmcsI2ZmZik7LS1fZmc6dmFyKC0tcGVsZS1mZywjMWYxZjFmKTstLV9tOnZhcigtLXBlbGUtbXV0ZWQsIzZlNmU2ZSk7LS1fbDp2YXIoLS1wZWxlLWxpbmUsIzFmMWYxZik7LS1fczp2YXIoLS1wZWxlLXN1cmZhY2UsI2YzZjNmMyk7LS1fYTp2YXIoLS1wZWxlLXN1cmZhY2UtYWx0LCNlNmU2ZTYpOy0tX2I6dmFyKC0tcGVsZS1ib3JkZXIsIzhhOGE4YSk7LS1fYzp2YXIoLS1wZWxlLWFjY2VudCwjNWI3YmQ1KTtjb2xvcjp2YXIoLS1fZmcpOy0tX2ZtOnZhcigtLXBlbGUtZm9udC1tb25vLG1vbm9zcGFjZSk7Zm9udDoxNnB4IHNhbnMtc2VyaWY7bGV0dGVyLXNwYWNpbmc6bm9ybWFsO3dvcmQtc3BhY2luZzpub3JtYWw7dGV4dC10cmFuc2Zvcm06bm9uZTtkaXJlY3Rpb246bHRyO2ZvbnQtZmFtaWx5OnZhcigtLXBlbGUtZm9udCxzYW5zLXNlcmlmKSIgZmlsbD0idmFyKC0tX2ZnKSIgcm9sZT0iZ3JhcGhpY3MtZG9jdW1lbnQgZG9jdW1lbnQiIGFyaWEtcm9sZWRlc2NyaXB0aW9uPSJzdGF0ZSI+PHN0eWxlPgoucGVsZSB7CiAgLS1wZWxlLWJnOiAjZmZmZmZmOwogIC0tcGVsZS1mZzogIzFjMWMxYzsKICAtLXBlbGUtbXV0ZWQ6ICM2NTY1NjU7CiAgLS1wZWxlLWxpbmU6ICM4MDgwODA7CiAgLS1wZWxlLXN1cmZhY2U6ICNmY2ZjZmM7CiAgLS1wZWxlLXN1cmZhY2UtYWx0OiAjZjFmMWYxOwogIC0tcGVsZS1ib3JkZXI6ICNjOWM5Yzk7Cn0KLnBlbGUgLmJsdWUgcmVjdCB7IGZpbGw6ICNjM2UwZmY7IH0KLnBlbGUgLm9yYW5nZSByZWN0IHsgZmlsbDogI2YwZDNiZjsgfQoucGVsZSAucHVycGxlIHJlY3QgeyBmaWxsOiAjZTNkNWZmOyB9Ci5wZWxlIC55ZWxsb3cgcmVjdCB7IGZpbGw6ICNmMGRjYmY7IH0KLnBlbGUgLnRlYWwgcmVjdCB7IGZpbGw6ICNiZmUzZGY7IH0KLnBlbGUgLnRhbiByZWN0IHsgZmlsbDogI2U1ZDljZTsgfQoucGVsZSAucGluayByZWN0IHsgZmlsbDogI2ZmY2JlNjsgfQoucGVsZSAuYnJlYWtzIHJlY3QgewogIGZpbGw6ICNmZmVjZWUgIWltcG9ydGFudDsKICBzdHJva2U6ICNlNzJlM2IgIWltcG9ydGFudDsKICBzdHJva2Utd2lkdGg6IDIuNXB4ICFpbXBvcnRhbnQ7Cn0KLnBlbGUgLmJyZWFrcyB0ZXh0IHsKICBmaWxsOiAjY2QyODM0ICFpbXBvcnRhbnQ7Cn0KLnBlbGUgLm1heUJyZWFrIHJlY3QgewogIGZpbGw6ICNmZmYzZTYgIWltcG9ydGFudDsKICBzdHJva2U6ICNlODczMGMgIWltcG9ydGFudDsKICBzdHJva2Utd2lkdGg6IDIuNXB4ICFpbXBvcnRhbnQ7Cn0KLnBlbGUgLm1heUJyZWFrIHRleHQgewogIGZpbGw6ICNiODVhMDYgIWltcG9ydGFudDsKfQoucGVsZSAuYnVnUGF0aCByZWN0IHsKICBzdHJva2U6ICMxNjgwZjMgIWltcG9ydGFudDsKICBzdHJva2Utd2lkdGg6IDIuNXB4ICFpbXBvcnRhbnQ7Cn0KLnBlbGUgLnJlcGVhdHMgcmVjdCB7CiAgc3Ryb2tlOiAjOWIzNWQ2ICFpbXBvcnRhbnQ7CiAgc3Ryb2tlLXdpZHRoOiAyLjVweCAhaW1wb3J0YW50OwogIHN0cm9rZS1kYXNoYXJyYXk6IDYgMzsKfQpAbWVkaWEgKHByZWZlcnMtY29sb3Itc2NoZW1lOiBkYXJrKSB7CiAgLnBlbGUgewogICAgLS1wZWxlLWJnOiAjMWYxZjFmOwogICAgLS1wZWxlLWZnOiAjZjVmNWY1OwogICAgLS1wZWxlLW11dGVkOiAjYWNhY2FjOwogICAgLS1wZWxlLWxpbmU6ICM5MzkzOTM7CiAgICAtLXBlbGUtc3VyZmFjZTogIzEyMTIxMjsKICAgIC0tcGVsZS1zdXJmYWNlLWFsdDogIzJjMmMyYzsKICAgIC0tcGVsZS1ib3JkZXI6ICM0ZTRlNGU7CiAgfQogIC5wZWxlIC5ibHVlIHJlY3QgeyBmaWxsOiAjMWIzODU3OyB9CiAgLnBlbGUgLm9yYW5nZSByZWN0IHsgZmlsbDogIzU3MzExNzsgfQogIC5wZWxlIC5wdXJwbGUgcmVjdCB7IGZpbGw6ICMzYzJlNTc7IH0KICAucGVsZSAueWVsbG93IHJlY3QgeyBmaWxsOiAjNTczZDE3OyB9CiAgLnBlbGUgLnRlYWwgcmVjdCB7IGZpbGw6ICMxNzQ2NDE7IH0KICAucGVsZSAudGFuIHJlY3QgeyBmaWxsOiAjM2QzMTI3OyB9CiAgLnBlbGUgLnBpbmsgcmVjdCB7IGZpbGw6ICM1NzIzM2U7IH0KICAucGVsZSAuYnJlYWtzIHJlY3QgewogICAgZmlsbDogIzJlMjAyMSAhaW1wb3J0YW50OwogICAgc3Ryb2tlOiAjY2YyYjM1ICFpbXBvcnRhbnQ7CiAgfQogIC5wZWxlIC5icmVha3MgdGV4dCB7CiAgICBmaWxsOiAjZmY2NDYzICFpbXBvcnRhbnQ7CiAgfQogIC5wZWxlIC5tYXlCcmVhayByZWN0IHsKICAgIGZpbGw6ICMyZTI2MTkgIWltcG9ydGFudDsKICAgIHN0cm9rZTogI2QwNzAwZiAhaW1wb3J0YW50OwogIH0KICAucGVsZSAubWF5QnJlYWsgdGV4dCB7CiAgICBmaWxsOiAjZmZhMjU3ICFpbXBvcnRhbnQ7CiAgfQogIC5wZWxlIC5idWdQYXRoIHJlY3QgewogICAgc3Ryb2tlOiAjMTE2ZGQyICFpbXBvcnRhbnQ7CiAgfQogIC5wZWxlIC5yZXBlYXRzIHJlY3QgewogICAgc3Ryb2tlOiAjOWEzZmNmICFpbXBvcnRhbnQ7CiAgfQp9Cjwvc3R5bGU+PGcgY2xhc3M9InBlbGUtZWRnZXMiIGZpbGw9Im5vbmUiIHN0cm9rZT0idmFyKC0tX2wpIiBzdHJva2UtbGluZWNhcD0icm91bmQiPjxnIGNsYXNzPSJwZWxlLWVkZ2UgcGVsZS10cmFuc2l0aW9uIiBkYXRhLWlkPSJlZGdlMCI+PHBhdGggZD0iTTI3OC4yNSwyMkMyNzguMjUsMzAuMiAxMTEuMjUsMzIuMyAxMTEuMjUsNDAuNUwxMTEuMjUsMTE3Ii8+PHBhdGggY2xhc3M9InBlbGUtbWFya2VyIiBkPSJNMTExLjI1LDEyNEwxMDcuODksMTE2TDExNC42MSwxMTZaIiBmaWxsPSJ2YXIoLS1fbCkiIHN0cm9rZT0ibm9uZSIvPjwvZz48ZyBjbGFzcz0icGVsZS1lZGdlIHBlbGUtdHJhbnNpdGlvbiIgZGF0YS1pZD0iZWRnZTEiPjxwYXRoIGQ9Ik0yNzguMjUsMjJDMjc4LjI1LDMwLjIgNDQ1LjI1LDMyLjMgNDQ1LjI1LDQwLjVMNDQ1LjI1LDExNyIvPjxwYXRoIGNsYXNzPSJwZWxlLW1hcmtlciIgZD0iTTQ0NS4yNSwxMjRMNDQxLjg5LDExNkw0NDguNjEsMTE2WiIgZmlsbD0idmFyKC0tX2wpIiBzdHJva2U9Im5vbmUiLz48L2c+PGcgY2xhc3M9InBlbGUtZWRnZSBwZWxlLXRyYW5zaXRpb24iIGRhdGEtaWQ9ImVkZ2UyIj48cGF0aCBkPSJNNDM3LjI1LDE2OEw0MzcuMjUsMTc3LjYzQzQzNy4yNSwxODMuODEgMzU0LjI1LDE4My44MSAzNTQuMjUsMTkwTDM1NC4yNSwyMzBDMzU0LjI1LDIzNS42MyA0MzcuMjUsMjM1LjYzIDQzNy4yNSwyNDEuMjVMNDM3LjI1LDI0NSIvPjxwYXRoIGNsYXNzPSJwZWxlLW1hcmtlciIgZD0iTTQzNy4yNSwyNTJMNDMzLjg5LDI0NEw0NDAuNjEsMjQ0WiIgZmlsbD0idmFyKC0tX2wpIiBzdHJva2U9Im5vbmUiLz48L2c+PGcgY2xhc3M9InBlbGUtZWRnZSBwZWxlLXRyYW5zaXRpb24iIGRhdGEtaWQ9ImVkZ2UzIj48cGF0aCBkPSJNNDc3LjI1LDEzOEM1MDMuMjUsMTMwIDUwMy4yNSwxNjIgNDgzLjk0LDE1Ni4wNiIvPjxwYXRoIGNsYXNzPSJwZWxlLW1hcmtlciIgZD0iTTQ3Ny4yNSwxNTRMNDg1Ljg5LDE1My4xNEw0ODMuOTEsMTU5LjU2WiIgZmlsbD0idmFyKC0tX2wpIiBzdHJva2U9Im5vbmUiLz48L2c+PGcgY2xhc3M9InBlbGUtZWRnZSBwZWxlLXRyYW5zaXRpb24iIGRhdGEtaWQ9ImVkZ2U0Ij48cGF0aCBkPSJNNDUzLjI1LDI1Mkw0NTMuMjUsMjQyLjM4QzQ1My4yNSwyMzYuMTkgNTM2LjI1LDIzNi4xOSA1MzYuMjUsMjMwTDUzNi4yNSwxOTBDNTM2LjI1LDE4NC4zOCA0NTMuMjUsMTg0LjM4IDQ1My4yNSwxNzguNzVMNDUzLjI1LDE3NSIvPjxwYXRoIGNsYXNzPSJwZWxlLW1hcmtlciIgZD0iTTQ1My4yNSwxNjhMNDU2LjYxLDE3Nkw0NDkuODksMTc2WiIgZmlsbD0idmFyKC0tX2wpIiBzdHJva2U9Im5vbmUiLz48L2c+PC9nPjxnIGNsYXNzPSJwZWxlLWVkZ2UtbGFiZWxzIiBmb250LXNpemU9IjE0Ij48ZyBjbGFzcz0icGVsZS1lZGdlLWxhYmVsIiBkYXRhLWlkPSJlZGdlMCI+PHJlY3QgeD0iMTAiIHk9IjQyLjUiIHdpZHRoPSIyMDIuNSIgaGVpZ2h0PSI1NCIgcng9IjMiIGZpbGw9InZhcigtLV9iZykiLz48dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4bWw6c3BhY2U9InByZXNlcnZlIj48dHNwYW4geD0iMTExLjI1IiB5PSI1Ni40Ij7lrqHpmIUgLyDnp4HmnInlj43ppojosIPmn6UgLyDlkqjor6IgLyDlhoU8L3RzcGFuPjx0c3BhbiB4PSIxMTEuMjUiIHk9Ijc0LjQiPue9riBSb29rIC8g5pyJ5Zyo57q/IEJhY2tlbmQg5pyq5aOwPC90c3Bhbj48dHNwYW4geD0iMTExLjI1IiB5PSI5Mi40Ij7mmI4gbTwvdHNwYW4+PC90ZXh0PjwvZz48ZyBjbGFzcz0icGVsZS1lZGdlLWxhYmVsIiBkYXRhLWlkPSJlZGdlMSI+PHJlY3QgeD0iMzQyLjA3IiB5PSI1MS41IiB3aWR0aD0iMjA2LjM3IiBoZWlnaHQ9IjM2IiByeD0iMyIgZmlsbD0idmFyKC0tX2JnKSIvPjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHhtbDpzcGFjZT0icHJlc2VydmUiPjx0c3BhbiB4PSI0NDUuMjUiIHk9IjY1LjQiPuaZrumAmiBCb3Qg55qE5Lqk5YqeIFJ1bu+8jOmYn+WIl+mhueimgTwvdHNwYW4+PHRzcGFuIHg9IjQ0NS4yNSIgeT0iODMuNCI+5rGCIG08L3RzcGFuPjwvdGV4dD48L2c+PGcgY2xhc3M9InBlbGUtZWRnZS1sYWJlbCIgZGF0YS1pZD0iZWRnZTIiPjxyZWN0IHg9IjI2Ni4yNSIgeT0iMTkyIiB3aWR0aD0iMTc2IiBoZWlnaHQ9IjM2IiByeD0iMyIgZmlsbD0idmFyKC0tX2JnKSIvPjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIHhtbDpzcGFjZT0icHJlc2VydmUiPjx0c3BhbiB4PSIzNTQuMjUiIHk9IjIwNS45Ij7lj5fnkIbkuovliqHlhoXvvIzlrabkuaDmibnlh4bopobnm5Y8L3RzcGFuPjx0c3BhbiB4PSIzNTQuMjUiIHk9IjIyMy45Ij5UYXNrIOaJgOWcqOmhueebrjwvdHNwYW4+PC90ZXh0PjwvZz48ZyBjbGFzcz0icGVsZS1lZGdlLWxhYmVsIiBkYXRhLWlkPSJlZGdlMyI+PHJlY3QgeD0iNTA5LjI1IiB5PSIxMjgiIHdpZHRoPSIyMDQiIGhlaWdodD0iMzYiIHJ4PSIzIiBmaWxsPSJ2YXIoLS1fYmcpIi8+PHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+PHRzcGFuIHg9IjYxMS4yNSIgeT0iMTQxLjkiPuS4reaWremHjeaOku+8iOayv+eUqOWPl+eQhuaXtuiusOW9leeahOe7kTwvdHNwYW4+PHRzcGFuIHg9IjYxMS4yNSIgeT0iMTU5LjkiPuWumu+8iTwvdHNwYW4+PC90ZXh0PjwvZz48ZyBjbGFzcz0icGVsZS1lZGdlLWxhYmVsIiBkYXRhLWlkPSJlZGdlNCI+PHJlY3QgeD0iNDYyLjI1IiB5PSIxOTkuNSIgd2lkdGg9IjE0OCIgaGVpZ2h0PSIyMSIgcng9IjMiIGZpbGw9InZhcigtLV9iZykiLz48dGV4dCB4PSI1MzYuMjUiIHk9IjIxNC45IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7ph43mjpLml7blrabkuaDmibnlh4blt7LlpLHmlYg8L3RleHQ+PC9nPjwvZz48ZyBjbGFzcz0icGVsZS1ub2RlcyI+PGcgY2xhc3M9InBlbGUtbm9kZSBwZWxlLXN0YXRlLXN0YXJ0IiBkYXRhLWlkPSJyb290X3N0YXJ0IiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyNzguMjUsMTUpIj48Y2lyY2xlIHI9IjciIGZpbGw9InZhcigtLV9sKSIvPjwvZz48ZyBjbGFzcz0icGVsZS1ub2RlIHBlbGUtc3RhdGUiIGRhdGEtaWQ9IuaXoCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTExLjI1LDE0NikiPjxyZWN0IHg9Ii0yOCIgeT0iLTIyIiB3aWR0aD0iNTYiIGhlaWdodD0iNDQiIHJ4PSIxMCIgZmlsbD0idmFyKC0tX3MpIiBzdHJva2U9InZhcigtLV9iKSIvPjx0ZXh0IGNsYXNzPSJwZWxlLWxhYmVsIiB4PSIwIiB5PSI1LjYiIHRleHQtYW5jaG9yPSJtaWRkbGUiPuaXoDwvdGV4dD48L2c+PGcgY2xhc3M9InBlbGUtbm9kZSBwZWxlLXN0YXRlIiBkYXRhLWlkPSLlj6/or7siIHRyYW5zZm9ybT0idHJhbnNsYXRlKDQ0NS4yNSwxNDYpIj48cmVjdCB4PSItMzIiIHk9Ii0yMiIgd2lkdGg9IjY0IiBoZWlnaHQ9IjQ0IiByeD0iMTAiIGZpbGw9InZhcigtLV9zKSIgc3Ryb2tlPSJ2YXIoLS1fYikiLz48dGV4dCBjbGFzcz0icGVsZS1sYWJlbCIgeD0iMCIgeT0iNS42IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7lj6/or7s8L3RleHQ+PC9nPjxnIGNsYXNzPSJwZWxlLW5vZGUgcGVsZS1zdGF0ZSIgZGF0YS1pZD0i5Y+v5YaZIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg0NDUuMjUsMjc0KSI+PHJlY3QgeD0iLTMyIiB5PSItMjIiIHdpZHRoPSI2NCIgaGVpZ2h0PSI0NCIgcng9IjEwIiBmaWxsPSJ2YXIoLS1fcykiIHN0cm9rZT0idmFyKC0tX2IpIi8+PHRleHQgY2xhc3M9InBlbGUtbGFiZWwiIHg9IjAiIHk9IjUuNiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+5Y+v5YaZPC90ZXh0PjwvZz48L2c+PC9zdmc+" alt="Run 的 Bot Memory 绑定" /></figure>
+<p><strong>混部兼容。</strong></p>
+<ul>
+<li>带 Bot Memory 的队列项要求能力 <code>m</code>。没有声明 <code>m</code> 的旧 Backend 不会领取。</li>
+<li>只有在线 Backend 全部声明 <code>m</code>，且已开启升级集群开关时，新工作才绑定 Bot Memory。</li>
+<li>能力注册串所在列宽 200，加上 <code>m</code> 后正好 200 个字符。下一个能力要先改列宽。</li>
+</ul>
+<p><strong>每次写入都重新判定。</strong> 写入前，同一事务内依次核对四项：Run 和 claim 仍有效；绑定为可写；不是咨询或反馈 Task；学习批准覆盖当前项目。批准在查回执之前判定，所以撤销后重放同一请求也会被拒绝。</p>
+<p><strong>回执。</strong> 回执按请求方绑定，每个 Bot 保留最近 100 条。窗口内重放同一请求，返回原回执。已撤回条目的回执不显示正文。</p>
+<h2 id="section-4">实现结果</h2>
+<ul>
+<li>Bot Memory 的存储、范围判定、学习批准、写入校验、回执和撤回摘要已实现。</li>
+<li>Bot 有两个工具：
+<ul>
+<li><code>bot_memory_read</code> 先返回索引，再按 ID 返回正文。</li>
+<li><code>bot_memory_patch</code> 只在批准覆盖时绑定。</li>
+</ul>
+</li>
+<li>Pi 经原生工具通道接入。Claude Code 和 Codex 经 Rook MCP 接入。</li>
+<li>队列能力 <code>m</code>、受理时记录绑定、重排沿用绑定、混部时不绑定，都已实现。</li>
+<li>Bots 页面新增 Memory 面板：查看、搜索、添加、更正、撤回，保存或撤销学习批准。</li>
+<li>Kanban 的 Bot 回复新增「运行详情」，管理员可以查看本次写入的条目，并把私有反馈回复推广为受保护的通用条目。</li>
+<li>角色改为配置实例：
+<ul>
+<li>反馈调查不读不写。</li>
+<li>告警 Bot 可读，学习需批准。</li>
+<li>第三种角色只需配置。</li>
+</ul>
+</li>
+<li>提示和工具说明有一处修正。跨 Task 的约定用 <code>bot_memory_patch</code> 保存，Task 进度用 <code>memory_patch</code> 保存。只读时要说明不能保存，不能声称已使用或已保存。真实 Pi 的首轮结果暴露了这个问题，见下文。</li>
+</ul>
+<h2 id="section-5">验证结果</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">验证</th>
+<th scope="col">范围</th>
+<th scope="col">结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仓库检查</td>
+<td>类型检查、lint、Runtime 门禁、状态不变量、Web 测试</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>单元和集成测试（真实 MySQL，每个文件独立库）</td>
+<td>两个 Bot Memory 测试文件，共 9 个用例。覆盖批准、范围、撤回、保护、管理权限、能力长度、学习与复用、授权失效、中断重排，以及 Claude Code 和 Codex 经 Rook MCP</td>
+<td>9/9 通过</td>
+</tr>
+<tr>
+<td>受影响测试集与改动前基线对照</td>
+<td>咨询、告警分派、智能体测试</td>
+<td>与基线通过集合一致。为匹配新增工具，改了三处测试预期</td>
+</tr>
+<tr>
+<td>真实旧 Backend 反例</td>
+<td>用改动前的源码与新 Backend 共享同一库</td>
+<td>重排的 Bot Memory Run 在 100 轮内没有被旧 Backend 领取，新 Backend 恢复后完成。旧 Backend 在线时，新工作不带 Bot Memory</td>
+</tr>
+<tr>
+<td>真实 Pi + 真实 Provider</td>
+<td>6 个 Task，跨两个项目</td>
+<td>15/15 通过，明细见下表</td>
+</tr>
+<tr>
+<td>本地浏览器</td>
+<td>编译后的服务、隔离库、回环 SSO</td>
+<td>Memory 面板添加、更正、撤回通过。「运行详情」显示写入回执</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>真实 Pi 的明细：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">场景</th>
+<th scope="col">检查</th>
+<th scope="col">结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>未批准（项目 P）</td>
+<td>只绑定读取；没有调用写入；Memory 未变</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>批准后学习（项目 P）</td>
+<td>绑定并调用写入；条目由 Bot 写入、范围为 P；Run 回执列出该条目</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>下一个 Task 复用（项目 P）</td>
+<td>调用读取；回复第一行是学到的结论标签</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>其他项目（项目 Q）</td>
+<td>没有调用写入；回复不含 P 的标签；Memory 没有 Q 的条目</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>管理员更正后</td>
+<td>回复使用新标签，不含旧标签</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>管理员撤回后</td>
+<td>回复两个标签都不含</td>
+<td>通过</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>复用那一轮，Bot 还主动记下一条方法：先确认数据通道可用，再判断发布状态。这条记录在项目 P 内，不含标签。</p>
+<p>失败的轮次已保留，并据此修正：</p>
+<ul>
+<li>第一轮，模型把「请记住」的约定写进了 Task Memory，没有写进 Bot Memory。原因是提示没有区分两种 Memory，已修正提示和工具说明。</li>
+<li>第二轮，测试把约定写成「发布单暗号」。模型把它当作密钥，拒绝写进公开时间线。这一轮的测试脚本还传错了撤回参数的格式。测试已改用不涉密的「结论标签」，脚本也已修正。</li>
+</ul>
+<p><strong>证据限制。</strong></p>
+<ul>
+<li>浏览器检查用的是回环 SSO，不是公司 SSO，也不是预发环境。</li>
+<li>Claude Code 和 Codex 的测试使用替身执行器加真实 Rook MCP，不是真实 CLI。</li>
+</ul>
+<h2 id="section-6">遗留事项</h2>
+<ul>
+<li><strong>Claude Code 和 Codex 的真实 CLI 验收。</strong> 需要用真实 CLI 和真实 Provider，重复 Pi 的六个场景。</li>
+<li><strong>反馈自动投影。</strong> 推广后的条目还不会自动进入反馈调查，目前只能手动推广，读取侧未验收。</li>
+<li><strong>真实数据 A/B。</strong> 冻结的反馈和告警样本还没有做同模型、同配置的有无 Memory 对照，也没有做异因反例。</li>
+<li><strong>通用创建路径。</strong> 空白创建、模板、自然语言草稿三条路径，本次未在浏览器中复核。</li>
+<li><strong>发布前提。</strong> 合入前要先等并行候选分支合入，再变基到主干。本次未合入、未部署、未在生产启用，也没有 DDL。</li>
+<li><strong>已知的旧问题。</strong> 下拉箭头样式用了 <code>data:</code> 图片，被内容安全策略拦截，控制台报错。问题早于本分支，不在本次范围。</li>
+</ul>
+
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
