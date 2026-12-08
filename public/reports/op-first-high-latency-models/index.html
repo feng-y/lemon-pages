@@ -481,7 +481,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li><strong>d15</strong>：全局 D=15，作参照。</li>
 </ul>
 <p>三种都是静态配置。生产推荐的自动反馈（§7.2）尚未实现。</p>
-<p><strong>1. 长尾模型耗时</strong>（单元格为 P99 ms / 超过 40ms 的调用比例；目标 P99 ≤40ms）</p>
+<p><strong>1. 长尾模型耗时</strong>（单元格为 P99 ms / 超过 40ms 的调用比例；目标 P99 ≤40ms；粗体为未达标）</p>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
@@ -492,9 +492,143 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <th scope="col">d15</th>
 </tr>
 </thead>
+<tbody>
+<tr>
+<td>com_cvr_mmx_feat_key_delay_ctcvr_jy</td>
+<td><strong>57 / 7.5%</strong></td>
+<td>39 / 0.7%</td>
+<td>35 / 0.2%</td>
+<td>36 / 0.2%</td>
+</tr>
+<tr>
+<td>com_cvr_mmx_expa_trt_ctcvr_xj</td>
+<td><strong>56 / 4.6%</strong></td>
+<td>34 / 0.2%</td>
+<td>39 / 0.9%</td>
+<td>36 / 0.4%</td>
+</tr>
+<tr>
+<td>com_cvr_mmx_expa_trt_cvr_xj</td>
+<td><strong>53 / 4.2%</strong></td>
+<td>33 / 0.1%</td>
+<td>32 / 0.1%</td>
+<td>33 / 0.2%</td>
+</tr>
+<tr>
+<td>com_cvr_mmx_feat_key_delay_cvr_jy</td>
+<td><strong>53 / 4.3%</strong></td>
+<td>34 / 0.2%</td>
+<td>34 / 0.3%</td>
+<td>33 / 0.2%</td>
+</tr>
+<tr>
+<td>com_ctr_feav2_e1_trt_infer_st_out_zxj</td>
+<td><strong>50 / 3.9%</strong></td>
+<td>38 / 0.5%</td>
+<td>33 / 0.1%</td>
+<td>33 / 0.1%</td>
+</tr>
+<tr>
+<td>com_ctr_feav2_stream_e7_infer_st_out_yfs</td>
+<td><strong>50 / 4.3%</strong></td>
+<td>37 / 0.5%</td>
+<td>32 / 0.2%</td>
+<td>34 / 0.2%</td>
+</tr>
+<tr>
+<td>com_ctr_feav2_e1_infer_st_out_zxj</td>
+<td><strong>49 / 3.9%</strong></td>
+<td>38 / 0.5%</td>
+<td>33 / 0.1%</td>
+<td>33 / 0.2%</td>
+</tr>
+<tr>
+<td>com_cvr_mmx_dnw_add50_ctcvr_ht</td>
+<td><strong>48 / 3.9%</strong></td>
+<td>39 / 0.6%</td>
+<td>38 / 0.5%</td>
+<td>36 / 0.4%</td>
+</tr>
+<tr>
+<td>com_cvr_mmx_dnw_add50_cvr_ht</td>
+<td><strong>47 / 2.5%</strong></td>
+<td>36 / 0.4%</td>
+<td>36 / 0.3%</td>
+<td>33 / 0.2%</td>
+</tr>
+<tr>
+<td>com_cvr_v1a_exp_delay_ctcvr_xj</td>
+<td><strong>45 / 1.9%</strong></td>
+<td>36 / 0.3%</td>
+<td>34 / 0.2%</td>
+<td>33 / 0.1%</td>
+</tr>
+<tr>
+<td>com_cvr_v1a_exp_storyc_ctcvr_xj</td>
+<td><strong>45 / 2.2%</strong></td>
+<td>35 / 0.4%</td>
+<td>35 / 0.2%</td>
+<td>33 / 0.2%</td>
+</tr>
+<tr>
+<td>com_cvr_v1a_exp_storyc_cvr_xj</td>
+<td><strong>44 / 1.6%</strong></td>
+<td>34 / 0.3%</td>
+<td>33 / 0.3%</td>
+<td>30 / 0.1%</td>
+</tr>
+<tr>
+<td>com_ctr_feav2_e1_trt_infer_main_zxj</td>
+<td><strong>43 / 1.6%</strong></td>
+<td>39 / 0.8%</td>
+<td><strong>41 / 1.1%</strong></td>
+<td>32 / 0.1%</td>
+</tr>
+<tr>
+<td>com_cvr_inline_model_name_cvr_rj</td>
+<td><strong>43 / 1.4%</strong></td>
+<td>32 / 0.2%</td>
+<td>32 / 0.2%</td>
+<td>30 / 0.1%</td>
+</tr>
+<tr>
+<td>com_cvr_v1a_exp_delay_cvr_xj</td>
+<td><strong>43 / 1.4%</strong></td>
+<td>33 / 0.2%</td>
+<td>33 / 0.3%</td>
+<td>31 / 0.1%</td>
+</tr>
+<tr>
+<td>com_ctr_feav2_e1_infer_main_zxj</td>
+<td><strong>42 / 1.4%</strong></td>
+<td>39 / 0.7%</td>
+<td>40 / 1.0%</td>
+<td>32 / 0.1%</td>
+</tr>
+<tr>
+<td>com_ctr_feav2_stream_e7_infer_main_yfs</td>
+<td><strong>42 / 1.5%</strong></td>
+<td>39 / 0.8%</td>
+<td><strong>41 / 1.0%</strong></td>
+<td>32 / 0.1%</td>
+</tr>
+<tr>
+<td>com_cvr_inline_model_name_ctcvr_rj</td>
+<td><strong>42 / 1.2%</strong></td>
+<td>33 / 0.1%</td>
+<td>33 / 0.1%</td>
+<td>30 / 0.1%</td>
+</tr>
+<tr>
+<td><strong>未达标模型数</strong></td>
+<td><strong>18</strong></td>
+<td><strong>0</strong></td>
+<td><strong>2</strong></td>
+<td><strong>0</strong></td>
+</tr>
+</tbody>
 </table>
 </div>
-<p>| <strong>未达标模型数</strong> | <strong>18</strong> | <strong>0</strong> | <strong>2</strong> | <strong>0</strong> |</p>
 <p><strong>2. CPU 与吞吐</strong>（实例 cgroup CPU / 完成 RPC，相对同轮 d30；拉丁方回归，方括号为约 95% 区间）</p>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
