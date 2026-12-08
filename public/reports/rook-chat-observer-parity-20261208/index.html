@@ -429,7 +429,17 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <h1 id="section-1">Rook Chat 与 Observer 产品等价收敛方案</h1>
 <p>2026-12-08（北京时间） · 技术方案 · 三轮设计自审修订版</p>
 <p><strong>结论：方案可进入实施。</strong> Chat 以 Alma 为产品交互基准，Trajectory 以 DSH 为唯一 UI 对齐基准，Context 以 dsh-context 为功能基准，模型请求观测吸收 Magpie Gateway 的协议解析与异步分析机制。继续保留 Pi、Claude Code、Codex 的原生 Agent Loop，不以统一 Harness 换取观测便利，不新建独立 Gateway 或 Observer Framework。验收必须同时满足真实产品体验、证据完整度和 Native Performance Parity 不退化；方案自审通过不等于实现或部署验收通过。</p>
-<h2 id="section-2">1. 目标与基准</h2>
+<h2 id="section-2">UI 交付契约与可执行参考（补充，2026-12-08）</h2>
+<p>执行 Agent 不能依赖当前 ChatGPT 对话中的截图。以下均为开发机上已实际生成的参考资产，使用绝对路径，跨 worktree 可读取：</p>
+<ul>
+<li><a href="https://pages.lemonyhn.top/reports/rook-chat-observer-ui-reference-20261208/">在线 UI 交互原型</a>（受访问控制，仅合成数据）。</li>
+<li>视觉与交互原型：`.scratch/rook-chat-observer-parity-20261208/ui-reference/index.html`</li>
+<li>UI 合同、关键状态与验收 ID：同目录 `UI_CONTRACT.md`</li>
+<li>15 张关键状态 PNG：同目录 `screenshots/`；桌面 1440×900，移动 402×874。</li>
+<li>复验入口：`node .scratch/rook-chat-observer-parity-20261208/ui-reference/verify.cjs`。</li>
+</ul>
+<p>Chat 对照 Alma 三个状态复原；Trajectory 与 Context 以本机 DSH 和 dsh-context 源码/实际固定版本为权威，原型用于明确目标布局。原型使用独立合成 fixture，不作为产品实现或三 Runtime 实际证据。原始 10 张截图在对话附件参考包中，未上传 Pages，也未直接复制到开发机。开发 Agent 必须先查看上述参考资产，并提交真实 Rook 页面同状态对照；不能只验收代码或截图数量。原型通过浏览器检查不表示产品已经完成。</p>
+<h2 id="section-3">1. 目标与基准</h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -468,7 +478,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </table>
 </div>
 <p>非目标：重做 Agent Loop、绑定 Pi、增加模型请求、改变 Skill 加载、引入新的中心化 Proxy 服务、建设自动评估/自动优化平台、复制参考产品的账户和路由管理。Chat 与诊断共用证据，不共用全部 UI。普通 Chat 的原生行为和成功率优先。所有 Runtime 可见范围内必须完整利用原生证据；无法取得的字段需提供可复现的能力证明，而不是提前接受降级。</p>
-<h2 id="section-3">2. 调研与当前差距</h2>
+<h2 id="section-4">2. 调研与当前差距</h2>
 <p>本地代码基线：Rook origin/main 固定的 Rook 主线版本（完整标识见本地原件）（已与远端 ref 核对）；DSH 本机 trajectory 包 0.2.1-rc.5（MIT）；dsh-context 本机 0.80.2（Apache-2.0）；yetone/magpie 593517bf00bc8b0ab00c8ddef3f4d31b310a71b8（MIT）。Alma 以用户提供的折叠、展开与完成态实测截图为准，未取得对应版本源码；不声称已源码级核对 Alma。DSH 的截图版本与本机安装包版本未证明完全相同，实施初始阶段固定实际验收版本、保存可复跑的参考截图和版本号。</p>
 <div class="table-wrap"><table>
 <thead>
@@ -521,14 +531,14 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<h3 id="section-4">参考实现与适用性</h3>
+<h3 id="section-5">参考实现与适用性</h3>
 <ul>
 <li><a href="https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/client/ui-trajectory">DSH Trajectory</a>：本地 client.js 具备 trajectory event projection、assistant/request 定义、header association、virtual rows、timeline、search、Turn/Assistant collapse、Inspector。浏览器模块依赖 DSH ModuleLoader、Cordis、Client Store；不能原封不动把插件装进 Rook。MIT 允许保留版权及许可证后移植适合的源码。优先移植组件、视觉 token 映射及交互算法，不移植 DSH runtime/host/store。</li>
 <li><a href="https://github.com/bowenliang123/dsh-context">dsh-context</a>：本机 README 的 Context Stats、Token Stats、Timing Stats、Current Context、Trend、Browser、Events、File Activity。分类用量是估算，服务商实际计数是校准依据。移植产品与分类算法，不把估算冒充实际分项计量。保留适用许可证与 NOTICE（如有）。</li>
 <li><a href="https://github.com/yetone/magpie">Magpie Gateway</a>：本地 internal/gateway/prompt.go 的 promptOf、inspectPrompt、calibrated；gateway.go / codex_backend.go 的 request 与 route 使用量记录。inspectPrompt 在 goroutine 分析请求，返回 wait 函数；结束路径仍调用 promptRead()。Rook 不照搬等待逻辑：观测完成不可阻塞 Runtime 响应或 terminal。</li>
 <li>Alma：截图证明公开进展与工具组交替，工具组和单条调用两级展开，Turn 全部展开/收起，耗时分隔线，以及小圆返回底部箭头。ChatGPT 仅补充阅读、滚动、输入框等交互基准。</li>
 </ul>
-<h2 id="section-5">3. 目标架构与责任边界</h2>
+<h2 id="section-6">3. 目标架构与责任边界</h2>
 <figure class="code-block"><figcaption class="code-header"><span>text</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>Chat (Alma)       Trajectory (DSH)       Context (dsh-context)      Diagnosis
       |                    |                     |                    |
       +--------------------+---------------------+--------------------+
@@ -545,8 +555,8 @@ Native Runtime: Pi / Claude Code / Codex       |
                 (Claude transparent relay only after proof)
 </code></pre></figure>
 <p>控制面权威保持不变：Run/Session/Queue 由现有 Backend 管理；Runtime 负责原生执行；保存的 assistant 正文仍是最终回答权威。Observer 只读投影与异步诊断记录不拥有执行控制权。优先扩展现有 RunEvent、InputRecord、TraceStructure 的已定义边界；不新增并行通用事件总线、独立账号系统或大而全的数据模型。仅在现有诊断记录类型不能表达请求身份和完整详情时新增最小版本化记录。大正文复用已授权的诊断存储/对象存储能力，实施先核对现有 ContentKind、owner 读取和保留策略；若需 DDL，遵循项目 RDS 契约。禁止把未经确认的表设计当作已存在事实。</p>
-<h2 id="section-6">4. Chat：完整对齐 Alma</h2>
-<h3 id="section-7">4.1 产品交互</h3>
+<h2 id="section-7">4. Chat：完整对齐 Alma</h2>
+<h3 id="section-8">4.1 产品交互</h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -590,7 +600,7 @@ Native Runtime: Pi / Claude Code / Codex       |
 </table>
 </div>
 <p>只折叠工具调用，不把阶段性进展折叠为统一状态条。没有公开进展但有工具时，照常显示工具组。无工具的短回答仍有真实耗时展示，不造空工具组。无完整计时显示未知而不使用零值。阶段性回答与最终正文的覆盖保持现有身份判断，不以相似文本去重；明确被最终正文覆盖的内容不得重复出现。保留重试撤回与异常终态的语义。系统注入仅展示可公开、已记录的提示，弱化为可展开系统消息，不伪装用户输入。原生隐藏推理不作为 Chat 公开进展。</p>
-<h3 id="section-8">4.2 界面样例（合成内容，非生产证据）</h3>
+<h3 id="section-9">4.2 界面样例（合成内容，非生产证据）</h3>
 <p>用户：继续观察发布进展。</p>
 <p>监测指标已恢复，开始核对剩余实例。</p>
 <p>&lt;details&gt;&lt;summary&gt;用了 2 个工具&lt;/summary&gt;
@@ -609,9 +619,9 @@ remaining: 5&lt;/pre&gt;
 <p>耗时 12m 19s（分隔线居中显示）</p>
 <p><strong>全量发布已完成。</strong> 全部 16 台实例健康。</p>
 <p>实际页面：Turn 右上角提供展开全部 / 收起全部；二级展开采用 Alma 的弱边框与紧凑 shell 输出；正文与公开进展自然穿插，无额外“Rook”“中间输出”标题；悬浮返回底部为 36–40px 圆形 down arrow、居中在 composer 上方，不占用正文流，带可访问名称和新内容状态。保留现有输入框功能、项目选择及消息操作。窄屏、深浅主题、键盘、滚动锚点和长内容都须验证。Alma 截图是视觉对照依据，以上是交互示例，非已经实现的 Rook 原型。</p>
-<h3 id="section-9">4.3 代码与渲染约束</h3>
+<h3 id="section-10">4.3 代码与渲染约束</h3>
 <p>修改 web/run-output.tsx、chat-activity.ts、main.tsx、style.css 及其已有滚动/Markdown 组件，沿用 RunEventProjection、稳定 outputId/callId/group key。工具摘要优先原生 description，其次可用的脱敏命令首行、路径、查询、工具名，最后才是通用标签；保留结构化字段而非尝试从截断 JSON 恢复。完整详情按需加载，收起不挂载大 DOM。全局展开控制组层，单条调用详情仍独立；大量调用只渲染可见窗口/分页。Markdown 先取截图对应的实际原文，在现有 renderer 复现；有效 Markdown 的 DOM/语义在流式收敛、保存、刷新、分享之间一致。无效 Markdown 不盲目改写模型原文；若需要可逆呈现修复，保留复制原文，明确适用模式。保留既有 Mermaid、表格、代码高亮、图片、rook-view 等成熟能力，不引入第二套 Markdown parser。</p>
-<h2 id="section-10">5. Trajectory：源码级 UI parity</h2>
+<h2 id="section-11">5. Trajectory：源码级 UI parity</h2>
 <p>以 DSH 实际版本页面为唯一轨迹区域视觉基准。Rook 外层导航、认证、主题和本地化保持现有体系；核心 Trajectory 布局及行为不再以当前 Rook 为基准。先制作固定参考版本的视觉对照，不凭口述重新设计。用同一组脱敏 fixture 驱动 DSH 与 Rook 比对。</p>
 <div class="table-wrap"><table>
 <thead>
@@ -663,8 +673,8 @@ Turn 1
                                   Inspector: Input | Output | Timing
 </code></pre></figure>
 <p>实现以 web/developer-tools 为替换/收敛边界，优先移植 DSH 的虚拟列表、Timeline、Toolbar、Inspector、折叠/搜索算法。运行时依赖只引入实际缺少的库（如固定版本 TanStack Virtual）；保留许可证，避免引入 DSH Cordis Host。复用 Rook 现有权限、分页、网络层与读取数据，不同时维护两个轨迹 UI。逐个证据字段建立映射表：native ID、source、时钟、known/unknown、原生版本；未知 Step 以未关联记录呈现，禁止从工具序列猜测。允许加载窗口内搜索，与 DSH 相同明确搜索范围；需要全历史则显式加载或用现有已授权检索。无证据不显示假跨度、假 token 或假推理。图片/附件使用现有授权读取和缓存。迁移先固定 DSH 基线再评估组件提取兼容性，源码移植方式是建议选型，尚未构建验证。</p>
-<h2 id="section-11">6. Context 与请求观测：复用现有采集点</h2>
-<h3 id="section-12">6.1 每 Runtime 的采集路线</h3>
+<h2 id="section-12">6. Context 与请求观测：复用现有采集点</h2>
+<h3 id="section-13">6.1 每 Runtime 的采集路线</h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -693,11 +703,11 @@ Turn 1
 </table>
 </div>
 <p>现有 Provider 路径中的认证、模型选择、请求协议、重试、错误、取消、SSE、压缩、工具回执保持不变。对支持直连且无可靠请求证据的路径，明确记录 unavailable；不是删除支持或强制重路由。若 Claude Code 透明 relay 不能通过原生/性能等价，禁止默认上线，继续原生接口或已有 Provider 观测路径的可行性验证。产品范围不能悄悄缩成只有 Pi；必须给出逐 Runtime/协议覆盖矩阵，证明真实受限能力。不得拦截 TLS 或凭据来获取原生未授权数据。</p>
-<h3 id="section-13">6.2 请求关联与最小记录契约</h3>
+<h3 id="section-14">6.2 请求关联与最小记录契约</h3>
 <p>沿用 owner + sessionId + runId + execution generation 的执行绑定；每个逻辑模型请求有独立 requestId，重试用 attemptId，工具用原生 callId，关联 Step 与 parent call/thread ID（如可获取）。Producer 本地单调序号 + source 保证去重与稳定顺序，记录采集时间和原生时间来源。常驻进程切换 Run 前更新绑定；请求启动时冻结身份，迟到响应仍归属原 Run；禁止仅凭时间接近、相同内容、首个用户消息 hash 或全局 request 顺序进行跨用户/跨 Run 匹配。</p>
 <p>请求记录最小字段：identity、protocol、model、request kind（generation/compaction/辅助请求）、开始/首字节/首个有效 token/首文本/结束、status、usage 原值及计数语义、脱敏 input/response reference、组成和覆盖状态。优先使用 Runtime 可证明的 request/tool IDs；若协议端不能建立确定关联，显示 Run 内独立模型请求且标记 Step unknown，不能错连。Gateway 请求重试与 Runtime 重试分别标明，多个 HTTP attempt 不重复计算逻辑 Step。辅助标题生成等请求单独分类，不混进 Chat 主请求。Responses 的 server-held state、压缩/加密 reasoning、缓存引用缺失时只呈现可观察部分，禁止声称完整重建。</p>
 <p>上下文记录区分“实际发送的 request envelope”“Rook/Runtime 已知注入来源”“估算分类”。原始消息及 Tool Schema 按现有授权策略脱敏保存；工具摘要和完整授权详情分离。去重以 owner 范围内内容身份及版本为准，引用有生命周期；不要每 Step 重复存储全部历史。对可确认的 delta 保存 base reference + delta，基线缺失时 partial；不把拼接文本当作实际请求。每次可见请求可关联分项，而不是只记录 header 变化。优先复用已有 InputRecord/TraceStructure API 及证据存储，按需分页详情，避免扩大公共 SSE payload。</p>
-<h3 id="section-14">6.3 Context 页面产品验收</h3>
+<h3 id="section-15">6.3 Context 页面产品验收</h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -742,7 +752,7 @@ Turn 1
 </table>
 </div>
 <p>示例：Actual prompt 202K，cache 99.93% 时，能查看实际总数与估算类别；不得将 cache percentage 直接当作模型质量，也不宣称每个分类拥有独立 Provider 精确计数。对 cache_read/cache_write/input 是否重叠按协议规范计算。成本估算与真实计费分开。请求未发生、无响应、未采集、过期、脱敏省略及不支持有不同状态。用户提供的 Magpie 截图的 treemap 是参考，不强制使用 treemap；先对齐 dsh-context 的信息组织。</p>
-<h2 id="section-15">7. 不增加响应时延：关键路径契约</h2>
+<h2 id="section-16">7. 不增加响应时延：关键路径契约</h2>
 <p><strong>观测零等待，性能实测非劣化，而不是承诺数学上的零开销。</strong></p>
 <ul>
 <li>Chat 不等待诊断解析、tokenizer、哈希、压缩、对象存储、SQL 或 trace seal。原生工具必要执行收据与状态持久化保持现有语义；只把新增诊断详情移出收据，不削弱执行恢复契约。</li>
@@ -751,7 +761,7 @@ Turn 1
 <li>Chat SSE 继续只传显示需要的增量，不等待 Observer 聚合。Observer 按打开页面延迟加载、增量投影、虚拟滚动、局部更新；统计与大详情不进入未打开页面的热路径，不为每个 delta 重渲染整段历史。</li>
 <li>复用 event-journal 的有界 close 与诊断 seal 的异步语义。新增诊断不得占用/阻塞 RunEventJournal 的关键写入容量；后台故障、数据库故障、重试和超时均不能反向改变正常 Run 结果。</li>
 </ul>
-<h3 id="section-16">7.1 状态行为与收尾契约</h3>
+<h3 id="section-17">7.1 状态行为与收尾契约</h3>
 <figure class="code-block"><figcaption class="code-header"><span>text</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>Run execution (existing authority)
  running ------&gt; terminal (success / failed / stopped / interrupted)
     |                        |
@@ -767,7 +777,7 @@ Capture: open ---------&gt; draining (bounded)
                             UI displays coverage
 </code></pre></figure>
 <p>Capture 生命周期不控制 Run 生命周期。close 后新调用拒收；已接收的异步记录在原 generation 允许的 seal 边界内 drain。迟到完成、进程退出、数据库结果不确定或 lease lost 时按现有隔离与确认机制处置；不得跨 generation 补写、把 partial 静默翻成 complete。若现有存储禁止 terminal 后写，沿用已有诊断独立 seal/代际机制，先核对权限及事务条件，再调整必要边界；不能解除 RunEvent 的终态约束。刷新可看到已存在证据及“采集中/部分覆盖”，后续确认后增量更新，不能让 Chat completion 等待。实现状态变化前按 STATE_DESIGN.md 更新模型与故障交错检查。</p>
-<h3 id="section-17">7.2 性能门槛（建议冻结值，非已取得数据）</h3>
+<h3 id="section-18">7.2 性能门槛（建议冻结值，非已取得数据）</h3>
 <p>以合入 Native Performance Parity 的固定主线为 baseline，同 Runtime 版本、provider、模型、工作目录、同输入和并发、固定回放 Provider，交替 A/B 至少 30 次每组；真实模型另做代表性样本、记录 cache 与外部波动。对照 capture off / on / queue saturated、已有 relay off/on（仅本地能力对照）及普通 Rook Chat。不给远端模型波动当作本地回归解释。</p>
 <div class="table-wrap"><table>
 <thead>
@@ -805,14 +815,14 @@ Capture: open ---------&gt; draining (bounded)
 </table>
 </div>
 <p>上述数值是本方案建议的工程非劣化门槛，不是用户已确认的性能指标；实施前根据现有 parity 工具和噪声底复核，任何放宽必须明示评审，不能以新阈值掩盖回归。若某 Runtime 路径不满足门槛，停止该路径的默认接入，保留原生观测并继续优化。不得以关闭观测作为完整产品验收。</p>
-<h2 id="section-18">8. 实施与验收安排</h2>
+<h2 id="section-19">8. 实施与验收安排</h2>
 <p><strong>A — 固定参考与真实样本</strong>：固定 DSH/Alma 截图基线，核实 Rook 实际部署版本与源码，读取截图对应的原始 Markdown（授权范围内），建立三 Runtime 原生 event/request 能力矩阵。选取一轮纯问答、一轮真实 20+ tools、一次失败/重试、长任务/插话、压缩、跨 Turn 及并发工具；保存脱敏的 replay fixture 与原始来源。确认所有 Provider 配置路线，包括是否已有可用 Gateway 请求证据。阻塞仅限对应未核实路径；不等所有采集完成才改 Chat。</p>
 <p><strong>B — Chat 产品收敛</strong>：依照 Alma 验收公开进展、组/单条展开、完成分隔、系统消息、滚动、Markdown 与保存正文；复用 web/run-output.tsx 等。增加真实 fixture 的针对性回归，使用 scripts/check-chat-presentation.py、scripts/check-web-scroll.ts、scripts/benchmark-chat-presentation.py；仅对实际修改增加测试。真实 Runtime 输出 + 浏览器截图必须覆盖成功、失败、停止、刷新和长任务；合成测试不能替代。</p>
 <p><strong>C — Trajectory UI 移植</strong>：固定 DSH 源版本并保留许可证，建立同 fixture 下的参考 UI、使用现有 API 适配。把现有轨迹视图收敛到 DSH layout/inspector/timeline/search/virtual list；完成同 viewport 的对照图与交互记录。采用 scripts/check-trace-ui.ts、check-session-ui.ts，并验证长历史、缺证据、迟到、选择、搜索及移动端。可与 B 并行，但共有投影改动必须单一 owner。</p>
 <p><strong>D — Request/Context 证据补齐</strong>：先验证 Pi 原生 hook、Codex existing relay；Claude Code 确认 Provider 能力再做透明 relay A/B。将真实 request evidence 关联 Run/Step，完整授权工具详情按需读取。使用既有 trace-structure / input-records / event-journal 测试体系；新增原生请求、重试、跨 Run、隔离、故障与大输入的差分用例。任何改变存储的操作遵循现有迁移规范，新旧实例共享数据时兼容读写。不能要求普通 Run 等待观测。</p>
 <p><strong>E — Context 与人工诊断交付</strong>：实现 dsh-context 核心面板和相互定位；复用现有 Statistics/Diagnosis 读投影；以实际请求及执行证据对比 Provider 原始 usage、context 分类和时间线。至少覆盖每 Runtime 一个真实复杂任务并完成一次有证据的人工作业优化案例：识别重复上下文或超大工具结果/慢工具 → 定位原始请求 → 形成修订 → 相同场景复验。不建设 Eval 平台。</p>
 <p><strong>F — 整体验收与发布</strong>：严格区分本地、Multica、正式发布；真实部署回测同 SHA、同浏览器场景。所有门槛通过后按项目 MR 规则合入；不因 CI 排队自行绕过当前授权或项目规则。原生诊断采集按现有 developer-tools 范围逐步放开；UI 和 capture 可独立回退，继续读取兼容历史。一个需求 owner 维护共同验收矩阵，不让多个实现工作树各自定义事实源。</p>
-<h3 id="section-19">8.1 最终完成判据</h3>
+<h3 id="section-20">8.1 最终完成判据</h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -849,7 +859,7 @@ Capture: open ---------&gt; draining (bounded)
 </table>
 </div>
 <p>不能用“页面已经开发”“截图看起来类似”“模拟 Provider 通过”“工具调用成功”替代 G1–G6。历史缺失信息不可追补；现有 7 日保留范围保持，若需改变须另作决策。新采集数据应在用户授权范围内经过验证。</p>
-<h2 id="section-20">9. 三轮设计评审记录（本次自审）</h2>
+<h2 id="section-21">9. 三轮设计评审记录（本次自审）</h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
