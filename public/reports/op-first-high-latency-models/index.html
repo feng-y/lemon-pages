@@ -473,7 +473,117 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<h2 id="section-3">0. 目标与停止条件（冻结）</h2>
+<h2 id="section-3">优化前后一览（线上轮 3）</h2>
+<p>X 部署 2026-12-08 11:02–12:22 UTC+8，4 个臂按拉丁方轮换，同一时段对照。「优化前」是生产策略 d30。「优化后」有三种：</p>
+<ul>
+<li><strong>c20</strong>：D=20，按 (特征图, H 桶) 校准的显式 Worker 数。</li>
+<li><strong>sel30</strong>：保持 D=30，只给轮 2 选出的长尾 H 桶加 Worker。</li>
+<li><strong>d15</strong>：全局 D=15，作参照。</li>
+</ul>
+<p>三种都是静态配置。生产推荐的自动反馈（§7.2）尚未实现。</p>
+<p><strong>1. 长尾模型耗时</strong>（单元格为 P99 ms / 超过 40ms 的调用比例；目标 P99 ≤40ms）</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">长尾模型</th>
+<th scope="col">优化前 d30</th>
+<th scope="col">c20</th>
+<th scope="col">sel30</th>
+<th scope="col">d15</th>
+</tr>
+</thead>
+</table>
+</div>
+<p>| <strong>未达标模型数</strong> | <strong>18</strong> | <strong>0</strong> | <strong>2</strong> | <strong>0</strong> |</p>
+<p><strong>2. CPU 与吞吐</strong>（实例 cgroup CPU / 完成 RPC，相对同轮 d30；拉丁方回归，方括号为约 95% 区间）</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">指标</th>
+<th scope="col">c20</th>
+<th scope="col">sel30</th>
+<th scope="col">d15</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU / 完成 RPC</td>
+<td><strong>+1.9%</strong> [+1.4, +2.3]</td>
+<td><strong>+1.4%</strong> [+1.0, +1.9]</td>
+<td><strong>+5.2%</strong> [+4.7, +5.7]</td>
+</tr>
+<tr>
+<td>完成吞吐</td>
+<td>−0.1%</td>
+<td>−0.4%</td>
+<td>+0.1%</td>
+</tr>
+<tr>
+<td>错误</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>PV 窗口 latency_99（d30 114.2ms）</td>
+<td>−10.2%</td>
+<td>−9.2%</td>
+<td>−10.8%</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>PV 指标是 brpc 每个 pod 10 秒窗口分位数的周期中位数，只用来比较各臂，不是合并后的 PV P99。</p>
+<p><strong>3. 非长尾模型的影响</strong>（71 个模型，每臂调用 ≥2,000 次；d30 下 P99 中位 17ms；<code>x/run3/before_after.out</code>）</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">指标</th>
+<th scope="col">c20</th>
+<th scope="col">sel30</th>
+<th scope="col">d15</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P99 变化：中位 [p10, p90]</td>
+<td>0 [−7, 0] ms</td>
+<td>0 [−1, +1] ms</td>
+<td>−1 [−9, +1] ms</td>
+</tr>
+<tr>
+<td>P99 变慢最多</td>
+<td>+2ms</td>
+<td>+2ms</td>
+<td>+1ms</td>
+</tr>
+<tr>
+<td>P99 变慢 &gt;2ms 的模型数</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>P99 变快 &gt;2ms 的模型数</td>
+<td>11</td>
+<td>1</td>
+<td>27</td>
+</tr>
+<tr>
+<td>超过 40ms 比例最大增加</td>
+<td>+0.09pp</td>
+<td>+0.11pp</td>
+<td>+0.03pp</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li>三种策略都没有让非长尾模型变慢超过 2ms。P99 精度是 1ms，±1–2ms 在噪声范围内。</li>
+<li>c20 和 d15 也给部分非长尾模型加了 Worker，所以有 11 个和 27 个模型变快；这部分 CPU 花在本来不需要加速的模型上。sel30 只动长尾 H 桶，非长尾模型基本不变。</li>
+</ul>
+<p><strong>读法</strong>：c20 用 +1.9% CPU 让 18 个长尾模型全部达标，非长尾模型不受损。d15 也全部达标，但 CPU +5.2%，超出上限。sel30 最省（+1.4%），但漏了 2 个在轮 2 时还未超标的模型（41ms）。生产推荐的自动反馈目标是 sel30 的成本加 c20 的覆盖，尚未验证（§7.3）。</p>
+<h2 id="section-4">0. 目标与停止条件（冻结）</h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -510,7 +620,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </table>
 </div>
 <p>d 后的数字是 <code>hermes_op_first_worker_deadline_ms</code>（D，单位 ms）。生产为 30，X 部署配置为 10。deadline 是 Worker 数的规划目标，不是执行时限：规划 thread_num = clamp(ceil(W_pred/D), 1, 8)，编译后的 <code>worker_count</code> 取模拟中最大 owner+1，可能更小（<code>execution_optimizer.cpp:175</code>）。本文的 P 指实际 Worker 数。clamp 等效 deadline 不保证 P99。</p>
-<h2 id="section-4">1. 证据分层</h2>
+<h2 id="section-5">1. 证据分层</h2>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
@@ -574,8 +684,17 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<h2 id="section-5">2. 目标模型与未达标的 (特征图, H 桶)</h2>
-<p>轮 2 同轮 d30 下 15 个模型 P99 &gt;40ms，它们共享 8 张特征图（以 <code>catalog_id</code> 标识；<code>catalog_id</code> 是有序 (op_class, user/item) 的哈希，不是完整的特征图身份）。逐模型（ms，P99/P97/&gt;40ms 比例）：</p>
+<h2 id="section-6">2. 目标模型与未达标的 (特征图, H 桶)</h2>
+<p>轮 2 同轮 d30 下 15 个模型 P99 &gt;40ms，它们共享 8 张特征图（以 <code>catalog_id</code> 标识；<code>catalog_id</code> 是有序 (op_class, user/item) 的哈希，不是完整的特征图身份）。逐模型：</p>
+<p><strong>怎么读这张表</strong></p>
+<ul>
+<li><strong>行</strong>：一个模型。只列同轮 d30 下 cal_fea P99 &gt;40ms 的目标模型。「特征图」列是它使用的特征图 <code>catalog_id</code> 前 8 位。</li>
+<li><strong>列</strong>：deadline 参数 D。d30 即 D=30ms，生产就是 30。D 是规划 Worker 数用的目标：Worker = ceil(预估耗时 / D)。D 越小，同一次调用分到的 Worker 越多，CPU 也越高。</li>
+<li><strong>单元格</strong>：<code>P99 / P97（ms）/ 超过 40ms 的调用比例</code>。统计对象是该模型每次调用的 cal_fea 耗时，由同一臂各 pod 的逐调用直方图合并计算。</li>
+<li><strong>粗体</strong>：P99 &gt;40ms，未达标。P99 ≤40ms 等价于超过 40ms 的调用不超过 1%。</li>
+<li><strong>例</strong>：feat_key_delay ctcvr 在 d30 下，99% 的调用在 54ms 内完成，97% 在 47ms 内，6.0% 超过 40ms。D=20 时为 41ms / 1.1%，差一点达标；D=15 时为 33ms / 0.2%，达标。</li>
+</ul>
+<p><strong>这张表说明</strong>：这些模型在 d30 下慢，是因为 Worker 不够。全局把 D 降到 15 能全部达标，但所有模型都多加了 Worker，CPU/模型调用 +5.2%（§5），已经碰到 5% 上限。所以只给长尾的 H 桶加 Worker，效果和成本见「优化前后」一节。</p>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
@@ -1026,7 +1145,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>H 357–420（占 0.24%）：P4 仍有 4.5%，需要 P6。</li>
 <li>没有 (特征图, H 桶) 需要 P7–8。</li>
 </ul>
-<h2 id="section-6">2a. PV 视角：哪些调用值得加 Worker</h2>
+<h2 id="section-7">2a. PV 视角：哪些调用值得加 Worker</h2>
 <p>一个 PV 含多个模型，<code>PredictModel(V2)Module</code> 让它们以 bthread 并发后 join。PV 完工由关键路径决定，起始偏移、run_model、QServer 等都会影响。所以 per-model cal_fea 的和、最大值或跨模型分位数平均都不是 PV 完工时间；<code>async_cal_fea</code> 是单模型前台加后台累计 wall-time，也不是。</p>
 <p>广告精排 31 pod 采集（离线，观测成本 W）：</p>
 <div class="table-wrap"><table>
@@ -1117,7 +1236,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>选择性策略只给目标特征图加 Worker，非目标特征图的额外 Worker 启动与 d30 相同（0.11/PV）；d15 在非目标特征图上多 0.47/PV。</li>
 <li>广告精排还有 15% 的重调用在 X 未选中的特征图上。选择性范围必须按各部署自己的自然流量选，不能直接搬用 X 的 (特征图, H 桶) 表。</li>
 </ul>
-<h2 id="section-7">3. 原成本预估为什么失效</h2>
+<h2 id="section-8">3. 原成本预估为什么失效</h2>
 <p>生产预估：OP 成本 = intercept + per_item × H，系数按 (op_type_name, user/item) 跨特征图共用；规划用 H 桶中点；thread_num = clamp(ceil(W_pred/D), 1, 8)。离线逐项量化（每 pod 轮 1–2 训练、轮 3 测试；H ≥64 测试调用 55,930 次）：</p>
 <div class="table-wrap"><table>
 <thead>
@@ -1157,7 +1276,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </table>
 </div>
 <p><strong>结论</strong>：预估均值的偏差不大（特征图级 ±10%–30%），但重调用出现在同一 (特征图, H 桶) 内成本偏高的那部分调用上。规划期只知道 (特征图, H 桶)，任何均值修正都无法把这部分调用和同一 H 桶的其他调用区分开。只要求均值准确不够，必须给整个 H 桶足够的 Worker，使它的尾部也落在 40ms 内。</p>
-<h2 id="section-8">4. 简单校准候选（离线 + replay）</h2>
+<h2 id="section-9">4. 简单校准候选（离线 + replay）</h2>
 <p>候选都换算为同一规划基线 W_pred（H 桶中点）上的系数 k，再 clamp 到 [2/3, 2]（x=50%）：</p>
 <ul>
 <li>A：H 代表值用桶上界。</li>
@@ -1215,7 +1334,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>同一 D 下，A/B/C 把重调用 P 不足降低：D=30 4–7 个百分点，D=20 7–10，D=15 3–14。按离线完成时间 &gt;40ms 比例看，D=30 下 A/B/C 从 0.55% 降到 0.19%–0.26%，而 D=20 原预估就是 0.03%：改 D 的影响大一个量级。</li>
 <li>replay（exp 二进制 <code>c24de3d1d3a7ab57</code>，419 case）：a20、b20、c20、p9020、a15、b15、c15、p9015、sel30、mb30 全部 419/419 一致，0 次被拒、0 次 Check failed；显式 P 与 deadline P 不同的计划日志 150–760 条。replay 只证明正确性，不证明 P 在漂移界内：按真实 H 桶边界核对，上述 a/b/c/p90 manifest 在 481–1024 桶有 3–12 个越界 P（§8）。</li>
 </ul>
-<h2 id="section-9">5. deadline 对照（线上轮 2）</h2>
+<h2 id="section-10">5. deadline 对照（线上轮 2）</h2>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
@@ -1279,7 +1398,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>串行路径 P99 各臂相同，与各臂环境可比一致（可比性主要靠拉丁方设计保证）。</li>
 </ul>
 <p><strong>D=20 的规划约束与实际延迟</strong>：D=20、x=50% 时等效 deadline 上限为 30ms。实际 cal_fea 中，目标模型有 3.14% 调用 &gt;30ms（各模型 4.2% 中位、最大 5.5%），P99 37ms、P99.9 47ms；非目标并行模型 0.99% &gt;30ms。deadline 只决定 Worker 数，实际延迟还包含 W 的特征图内波动、调度和负载，所以规划约束不能当作延迟保证。</p>
-<h2 id="section-10">6. 候选交叉（线上轮 3）</h2>
+<h2 id="section-11">6. 候选交叉（线上轮 3）</h2>
 <p>臂：d30（基线）、sel30@30（D=30，轮 2 选出的 8 张目标特征图 40 个 H 桶用显式 P）、c20@20（D=20，C 校准，全部特征图的全部 H 桶显式 P）、d15（D=15）。16 期 × 5 分钟，2026-12-08 11:02–12:22 UTC+8。</p>
 <p>延迟只来自 5 个 pod：6frrf、7shbp、68jjc 在 12:03 / 12:11 / 12:19 被外部发布重建，逐调用直方图文件随容器丢失（§8）。每个 pod 在 16 期内轮流经过 4 个臂各 4 次，5 个 pod 的臂间暴露仍平衡。</p>
 <p>同轮 d30 下 18 个模型 P99 &gt;40ms（比轮 2 多出 3 个 feav2 <code>*_main_*</code> 模型，轮 3 d30 下 42–43ms，轮 2 d30 下 ≤40ms）。</p>
@@ -1528,8 +1647,8 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>sel30 比 c20 省 0.5 个百分点 CPU，但漏 2 个模型，PV 极端尾的收益约为 c20 的一半（latency_999/max −7.4%/−5.2% vs −12.9%/−12.1%）。c20 还给非目标特征图加了 Worker（非目标并行 P99 最大值 35 vs sel30 40），所以这一差距不全来自漏掉的 2 个模型。不为省 0.5pp 选 sel30。</li>
 <li>c20 的 manifest 在 481–1024 桶有 10 个越界 P（§8）。轮 3 有直方图的 5 个 pod 未命中这些项，实测结果不受影响；但 c20 的 manifest 本身不满足漂移约束，不能当作合规证据。</li>
 </ul>
-<h2 id="section-11">7. 延迟 / CPU 前沿与推荐</h2>
-<h3 id="section-12">7.1 前沿（线上轮 3，静态 P）</h3>
+<h2 id="section-12">7. 延迟 / CPU 前沿与推荐</h2>
+<h3 id="section-13">7.1 前沿（线上轮 3，静态 P）</h3>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
@@ -1606,7 +1725,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<h3 id="section-13">7.2 推荐：有界单步 +1 反馈（最终候选，未实现）</h3>
+<h3 id="section-14">7.2 推荐：有界单步 +1 反馈（最终候选，未实现）</h3>
 <p>静态 manifest 都不作为生产方案。(特征图, H 桶) 表依赖一次测量，跟不上阈值附近模型的变化（sel30）；边界口径出错时还会越界（c20 的 manifest）。生产形态是在现有计划刷新里加一个有界的单步修正。</p>
 <p><strong>为什么不能直接用现有 2% 采样</strong>：<code>HermesCostModelSample::Finish</code> 在 <code>cal_fea_timer.stop()</code> 之后提交（<code>feature_extract_provider.cpp:280</code>、<code>:328</code>），但持久化的 payload 只有 OP Run 累计 wall-time、model/catalog/H，不含 cal_fea、实际 Worker 数和计划身份。样本量也不够：</p>
 <div class="table-wrap"><table>
@@ -1777,7 +1896,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <p>D=30、x=50% 时 P_max = ceil(W_pred/15)，等于 d15 的 P。轮 3 的 d15 让全部 18 个目标模型达标，所以每个 H 桶在界内都有可行的 P。但 d15 的 CPU 是 +5.2%，超过硬上限；控制成本靠全局预算，界限本身不保证成本。</p>
 <p><strong>收敛时间估计</strong>：每一步需要一个判定窗口加一个验证窗口。按轮 2 的流量，中位模型每个窗口约 7 分钟，一步约 15 分钟；流量最低的模型一步约 2 小时。比例接近 1% 的模型，判定窗口更长（见上表）。需要 2–3 步的模型，中位约 30–45 分钟，最慢以小时计。</p>
 <p><strong>共享特征图</strong>：expa cvr/ctcvr 等模型共用同一特征图，但每个模型的 manager 各自编译计划。反馈只给超标的模型加 Worker，不会连带改同一特征图上的其他模型。轮 3 的静态 P 是对同一特征图上的所有模型同时加，所以这些结果不能直接当作按模型反馈的效果。其他模型只通过 CPU 竞争受影响，由全局预算和验收覆盖。</p>
-<h3 id="section-14">7.3 剩余验证</h3>
+<h3 id="section-15">7.3 剩余验证</h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -1815,7 +1934,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<h2 id="section-15">8. 未达成项、限制与偏差</h2>
+<h2 id="section-16">8. 未达成项、限制与偏差</h2>
 <ul>
 <li>
 <p><strong>H 桶边界口径错误（用户发现，已修正）</strong>：<code>s2_graph_bucket.py</code> 把最后一桶写成 [481, 4096]，生产 <code>BuildHBuckets</code> 用 <code>statistics_generation</code> 的 <code>max_logical_items</code>=1024，即 [481, 1024]；H&gt;1024 时运行时沿用最大桶（<code>fea_runner_op_first.cpp:212–217</code>）。中点从 2288 变成 752，481 桶的 W_pred 被高估约 3 倍。按真实 H 桶边界核对（<code>s11_bound_check.py</code>）：</p>
@@ -1875,7 +1994,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <p>Sub-path、合并小 Task、priority、B1 的证据见上一版报告，本轮未投入。</p>
 </li>
 </ul>
-<h2 id="section-16">9. 线上操作与恢复</h2>
+<h2 id="section-17">9. 线上操作与恢复</h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -1899,7 +2018,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </table>
 </div>
 <p>两批各 4 pod 依次切换，每批等全部 pod 恢复服务后再切下一批。轮 1 policy 日志 13,752–15,471 条/pod，manifest 被拒 0 次，Check failed 0 次。</p>
-<h2 id="section-17">产物</h2>
+<h2 id="section-18">产物</h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
