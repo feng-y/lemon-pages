@@ -476,39 +476,45 @@ table{border-collapse:collapse}table th,table td{border:1px solid color-mix(in s
 <h2 id="section-3">优化前后一览（线上轮 3）</h2>
 <h3 id="section-4">先看懂四个对照组</h3>
 <p>背景：一次特征计算可以拆给多个 Worker（并行线程）同时算。系统给每次计算定一个<strong>目标耗时 D</strong>，再按预估工作量算出要开几个 Worker：Worker 数 ≈ 预估耗时 ÷ D，最少 1 个，最多 8 个。D 越小，开的 Worker 越多，越快，也越费 CPU。</p>
+<p>代号的规则：字母表示 Worker 数怎么定，数字是目标耗时 D（ms）；正文里的 <code>@30</code>、<code>@20</code> 也是 D。</p>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
 <th scope="col">图表里的名字</th>
-<th scope="col">报告正文代号</th>
-<th scope="col">做了什么</th>
-<th scope="col">给谁加了 Worker</th>
+<th scope="col">代号</th>
+<th scope="col">字母含义</th>
+<th scope="col">Worker 数怎么定</th>
+<th scope="col">改动范围</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>优化前</td>
 <td>d30</td>
-<td>生产现状：D=30ms，Worker 数按原成本预估算</td>
-<td>—</td>
+<td>d = deadline</td>
+<td>生产现状。D=30ms，Worker 数 = ceil(原预估耗时 ÷ 30)，限 1–8</td>
+<td>不改</td>
 </tr>
 <tr>
 <td>①只补长尾</td>
-<td>sel30</td>
-<td>D 仍为 30ms；只在轮 2 找出的长尾位置（8 张特征图的 40 个 H 桶）手工多给 Worker</td>
-<td>只给长尾</td>
+<td>sel30（sel30@30）</td>
+<td>sel = selected，选中的位置</td>
+<td>D 仍为 30ms。轮 2 找出 8 张特征图的 40 个 (特征图, H 桶) 位置，写死 Worker 数：33 个取 d15 的值（其中 25 个比 d30 多 1–2 个），7 个保持 d30 的值。其余位置同 d30</td>
+<td>只改 40 个位置</td>
 </tr>
 <tr>
 <td>②目标 20ms</td>
-<td>c20</td>
-<td>D 改为 20ms，并用实测校准后的耗时重算每个位置的 Worker 数</td>
-<td>所有模型，按需</td>
+<td>c20（c20@20）</td>
+<td>c = §4 的校准方法 C</td>
+<td>D=20ms，原预估耗时先乘校准系数 k。k 按每个 (特征图, H 桶) 用采集轮 1–2 的实测均值 ÷ 原预估得出，样本不足时用整张特征图的系数，k 限在 [2/3, 2]。Worker 数 = ceil(原预估 × k ÷ 20)</td>
+<td>所有位置，按需多给</td>
 </tr>
 <tr>
 <td>③全局 15ms</td>
 <td>d15</td>
-<td>只把 D 改为 15ms，作参照</td>
-<td>所有模型，一律多给</td>
+<td>d = deadline</td>
+<td>只把 D 改为 15ms，公式同 d30</td>
+<td>所有位置，一律多给</td>
 </tr>
 </tbody>
 </table>
