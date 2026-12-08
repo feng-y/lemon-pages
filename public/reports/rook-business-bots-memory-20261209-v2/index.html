@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook 业务 Bot V2：角色、记忆与实际响应</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="section-1">Rook 业务 Bot 方案 V2：角色、记忆与实际响应</h1>
+<p>2026-12-09（北京时间） · 产品对齐复审 · 方案级通过，待实施 · 替代本专题 V1.0</p>
+<h2 id="section-2">0. 最终定位与范围</h2>
+<p>Bot 是长期存在、能够积累经验的业务角色，不是一个 Session、模板 Prompt 或独立执行器。当前只建设两个真实 System Bot：反馈分析、报警处理。Kanban 是本期业务应用入口，SuperAgent 负责已有调度、Wait/Timer、执行与恢复；不新增 Bot 工作台、Chat 业务入口、Bot Group、Chief、常驻记忆进程或通用编排。</p>
+<p>已有 V7（!394）仍按其实际交付推进，本方案是后续独立增量；不向该 MR 追加需求，不创建生产 Bot，不修改 webhook、cron、生产开关或部署。已有直聊能力保持兼容，不因本期不扩展 Chat 而删除、禁用或重构它。</p>
+<p>交付验收是两个 Bot 在原任务中实际解决业务问题，并在下一次工作中有效利用经验，不以长 Prompt、记忆条目数或页面数量衡量。Runtime-neutral 是硬约束：配置选用管理员批准的任一可用 Runtime/Model，Pi 首批实际验收，Claude Code/Codex 独立补验；角色模板和记忆格式不绑定 Pi。</p>
+<h2 id="section-3">1. 产品对齐与设计取舍</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">产品及核对依据</th>
+<th scope="col">已确认机制</th>
+<th scope="col">Rook 对齐与取舍</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://grok.com/news/designing-grok-bot">Grok Bot 产品设计</a>、<a href="https://docs.grok.com/grok-bot/team-bots">Team Bots</a>、<a href="https://docs.grok.com/grok-bot/bots">创建</a></td>
+<td>持久角色、独立 Memory、共享 Skills/Tools、按事件或计划工作；团队知识由 owner/Manager 管理，普通协作者的共享建议需审核，个人对话隔离</td>
+<td>一个 Bot 多个任务；共享业务经验与任务私有数据分开。管理员明确纠正直接保存，获准的普通经验自动维护，不为所有记忆创建审批队列；保留当前 owner/grant</td>
+</tr>
+<tr>
+<td><a href="https://orca.dev/docs/bots">Orca Bot</a>、<a href="https://orca.dev/docs/bots/use-cases">工作案例</a>；本地源码 b9f7d01b3b4</td>
+<td>SOUL.md、MEMORY.md、memory/&lt;topic&gt;.md；Bot 可以学习和忘记，保留 owner 规则，支持变更合并、来源与历史；正在进行的会话接收记忆变化</td>
+<td>保留独立职责与可编辑记忆，允许 Bot 更新自己的经验，用户纠正不可被自动覆盖。采用现有 DB/CAS，不复制每 Bot HOME、文件扫描、自动 Tidy-up 或 journal 平台</td>
+</tr>
+<tr>
+<td><a href="https://pages.lemonyhn.top/reports/todos-chief-system-prompt-v2/">Todos 大主管实测 Prompt V2</a>（此前本地抓取）</td>
+<td>save_memory 保存长期规则、经验及适用条件；可通过工具读取的当前状态不保存；主动读实际进展；事件/Watch 唤醒</td>
+<td>保存可跨任务复用的经验；主动取证、只在真正需要人时提问，以权威回执判断工作状态。不复制全局主管、派单工具、团队编排或跨 Task 持续循环</td>
+</tr>
+<tr>
+<td><a href="https://help.openai.com/en/articles/20001530-getting-started-with-your-dot">OpenAI Dots</a></td>
+<td>长期行为指令、独立记忆、任务上下文隔离、用户纠正和暂停</td>
+<td>同一角色跨任务积累知识；用户在原工作中纠正。当前只响应已授权 Kanban 事件，不建个人云电脑或全自动扫描</td>
+</tr>
+<tr>
+<td>Pi 生态（前期调研 <a href="https://github.com/burnoutIA/pi-dots">pi-dots</a>、<a href="https://github.com/openma-ai/pi-bot">Pibo</a>）</td>
+<td>持久身份、任务与 Inbox、按需执行</td>
+<td>复用 Rook 已有 SuperAgent；不采用特定 SDK、目录、进程或新增调度器</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>本轮读取 Grok/Orca/Dots 公开资料、Orca 实际本地源码与保存的 Todos Chief Prompt。Orca 证据：src/main/bots/bot-home.ts、bot-memory-record.ts、bot-turn-memory-update.ts、bot-memory-tidy-up-ops-prompt.ts。未运行这些第三方产品或验证其完整生产实现。核心取舍：学习产品机制，不照搬实现；Rook 已有 Task 工作面与执行基建。</p>
+<h2 id="section-4">2. 当前代码依据</h2>
+<p>12 月 9 日 00:08 前后核对开发工作树 /code/b/rook-bots-20261208；观察到候选更新至 5054e79、origin/main 为 3f4451f。不是最终合入确认，实施时重新读取最终主干与 !394 的实际交付。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">代码</th>
+<th scope="col">实际事实</th>
+<th scope="col">本方案动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>src/agents.ts、web/agents.tsx</td>
+<td>Agent 已含 instruction、owner/grantRef、runtime/model、skills、tools、consultBotIds、reviewEnabled；管理及模板已有</td>
+<td>复用 Definition 和编辑器，不增加 Profile 实体或第二套配置</td>
+</tr>
+<tr>
+<td>web/agents.tsx / investigationPrompt in src/agent-tasks.ts</td>
+<td>反馈模板重复多段诊断要求，并写三部分；后端要求四部分，附证据和私有调查权限</td>
+<td>保留后端输出权威，短职责指令，不再复制证据规则</td>
+</tr>
+<tr>
+<td>src/agent-tasks.ts 的 alarmBlock</td>
+<td>已有规则/采样、时间口径、alarmSummary、question、progress/ready、复查无变化静默等契约</td>
+<td>沿用原结构化结果及业务状态，角色补实际工作目标，不自建流程</td>
+</tr>
+<tr>
+<td>src/agent-memory.ts / TaskMemories</td>
+<td>加密 ConfigurationStore、taskId+agentId+owner、revision、mutationId、候选/确认/撤回</td>
+<td>复用存储/并发机制；独立 Bot Memory，不照搬 Task Note 必须人工确认的工作流</td>
+</tr>
+<tr>
+<td>src/agent-tasks.ts / acceptClaim、refreshTaskPrompt、withActiveClaim</td>
+<td>Task 受理、可信 claim、当前来源、执行身份与工具权限</td>
+<td>接入原响应，明确记忆读写授权；私有调查仍不能调用通用 Task Memory、consult 或写工具</td>
+</tr>
+<tr>
+<td>src/chat/schedule-tools.ts、原生 RPC/MCP</td>
+<td>公共工具声明、既有执行回执</td>
+<td>同一 Bot Memory 工具语义；不增加 Loader/Runtime adapter</td>
+</tr>
+<tr>
+<td>既有 BotConversations</td>
+<td>最新 df04efe 修复所有 Bot Turn 保持 botConversation 路径</td>
+<td>保留旧能力；本方案不以已合入直聊修复等价于本期扩展 Chat</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-5">3. 一个 Bot 的最小产品结构</h2>
+<figure><svg class="engineering" style="display:block;max-width:344px;width:100%;height:auto;margin:auto" viewBox="0 0 344 321" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="bizv2arch-title bizv2arch-desc"><title id="bizv2arch-title">一个角色持续存在，经验跨任务复用</title><desc id="bizv2arch-desc">一个角色持续存在，经验跨任务复用；当前事实、进展和权限仍由原任务及业务系统决定。</desc><defs><marker id="bizv2arch-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="var(--muted)"/></marker></defs><g data-role="node"><rect x="10" y="8" width="324" height="72" rx="6" fill="var(--accent)" fill-opacity=".06" stroke="var(--accent)" stroke-width="1.2"/><text x="172.0" y="38.5" font-size="15" text-anchor="middle" fill="currentColor">一个持久 Bot</text><text x="172.0" y="59.5" font-size="15" text-anchor="middle" fill="currentColor">Instruction · Skills · Tools · Grant</text></g><path d="M172 80 V104" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#bizv2arch-arrow)"/><g data-role="node"><rect x="10" y="104" width="324" height="55" rx="6" fill="var(--accent)" fill-opacity=".06" stroke="var(--accent)" stroke-width="1.2"/><text x="172.0" y="126.0" font-size="15" text-anchor="middle" fill="currentColor">独立 Bot Memory</text><text x="172.0" y="147.0" font-size="15" text-anchor="middle" fill="currentColor">跨 Task 可复用的经验</text></g><path d="M172 159 V182" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#bizv2arch-arrow)"/><g data-role="node"><rect x="10" y="182" width="324" height="49" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="172.0" y="201.0" font-size="15" text-anchor="middle" fill="currentColor">既有 SuperAgent</text><text x="172.0" y="222.0" font-size="15" text-anchor="middle" fill="currentColor">Run · Session · Wait · Timer</text></g><path d="M84 231 V257" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#bizv2arch-arrow)"/><path d="M260 231 V257" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#bizv2arch-arrow)"/><g data-role="node"><rect x="6" y="257" width="156" height="55" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="84.0" y="279.0" font-size="15" text-anchor="middle" fill="currentColor">Task A</text><text x="84.0" y="300.0" font-size="15" text-anchor="middle" fill="currentColor">独立任务记忆</text></g><g data-role="node"><rect x="182" y="257" width="156" height="55" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="260.0" y="279.0" font-size="15" text-anchor="middle" fill="currentColor">Task B</text><text x="260.0" y="300.0" font-size="15" text-anchor="middle" fill="currentColor">独立任务记忆</text></g></svg><figcaption>一个角色持续存在，经验跨任务复用；当前事实、进展和权限仍由原任务及业务系统决定。</figcaption></figure>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">组成</th>
+<th scope="col">权威信息</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Instruction（SOUL）</td>
+<td>持久职责、目标、工作原则，管理员维护</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>Bot 自己跨任务积累的可复用方法、经验和纠正</td>
+</tr>
+<tr>
+<td>Skills</td>
+<td>现有领域知识、工具用法及排查方法的权威实现，公共能力按既有机制复用</td>
+</tr>
+<tr>
+<td>Tools / Owner / Grant</td>
+<td>实际可执行能力与身份授权，不由 Prompt 或记忆授予</td>
+</tr>
+<tr>
+<td>当前工作</td>
+<td>现有 Task、参与 Session、Task Memory、工具/业务回执、Wait/Timer</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>区分稳定规则和学习结果：强制职责写 instruction，普适领域规则维护 Skill，当前证据和进展保存在 Task/Run，跨任务经验才写 Bot Memory。不要把 SOUL、公共 Skill 或后端 JSON 协议重复写入记忆。两个 Bot 新建时 Memory 默认空；已有管理员明确长期规则可直接初始化，但不把设计者编写的规则当历史学习成果。</p>
+<h2 id="section-6">4. Bot Memory：一个可维护的独立记忆</h2>
+<h3 id="section-7">4.1 最小数据与权限</h3>
+<p>复用 ConfigurationStore 加密文档、新独立逻辑 scope（候选 agent-bot-memory），按稳定 botId 及现有 owner 绑定隔离。字段建议：revision、entries、已有 mutation receipts；条目含 id、topic、text、updatedAt、origin（Bot / 管理员）、服务端 sourceRef（任务或明确纠正、必要版本），以及撤回记录。人类明确纠正可以直接添加/更新；Bot 自己产生的经验是可编辑的工作参考，不是经过审批的权威事实。复用已有 CAS/幂等机制而非新建 RDS 表、向量索引、知识图谱或自动审核服务。</p>
+<p>改名、Runtime/model 切换、重启、新 Task 或停启不清空自己的记忆。删除再创建、owner 变化、另一 Bot 不隐式继承；如需迁移另行明确授权。角色共享不等于 owner 资源共享。读写由 Backend 绑定可信 Bot/owner/参与/来源/当前 grant，不接受模型传任意 Bot ID 或 owner 直接访问。历史 grant 不授予新操作；来源访问权改变后停止投影相关记录；不依赖私人来源的可共享规则仍可使用，不要求所有一般记忆因任何配置修改而作废。</p>
+<h3 id="section-8">4.2 自主管理，而非知识审批系统</h3>
+<figure><svg class="engineering" style="display:block;max-width:344px;width:100%;height:auto;margin:auto" viewBox="0 0 344 365" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="bizv2memory-title bizv2memory-desc"><title id="bizv2memory-title">概念工作流：自动学习仅来自明确可共享的有效来源</title><desc id="bizv2memory-desc">概念工作流：自动学习仅来自明确可共享的有效来源；私有材料保留原工作，获准推广后才跨任务复用。</desc><defs><marker id="bizv2memory-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="var(--muted)"/></marker></defs><g data-role="node"><rect x="10" y="8" width="324" height="60" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="172.0" y="32.5" font-size="15" text-anchor="middle" fill="currentColor">实际业务工作</text><text x="172.0" y="53.5" font-size="15" text-anchor="middle" fill="currentColor">新证据 / 人工纠正</text></g><path d="M172 68 V91" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#bizv2memory-arrow)"/><g data-role="node"><rect x="10" y="91" width="324" height="57" rx="6" fill="var(--accent)" fill-opacity=".06" stroke="var(--accent)" stroke-width="1.2"/><text x="172.0" y="124.5" font-size="15" text-anchor="middle" fill="currentColor">可复用且允许跨任务共享？</text></g><path d="M84 148 V176" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#bizv2memory-arrow)"/><path d="M260 148 V176" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#bizv2memory-arrow)"/><g data-role="node"><rect x="6" y="176" width="156" height="62" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="84.0" y="201.5" font-size="15" text-anchor="middle" fill="currentColor">是</text><text x="84.0" y="222.5" font-size="15" text-anchor="middle" fill="currentColor">保存或更新经验</text></g><g data-role="node"><rect x="182" y="176" width="156" height="62" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="260.0" y="201.5" font-size="15" text-anchor="middle" fill="currentColor">否 / 未确认</text><text x="260.0" y="222.5" font-size="15" text-anchor="middle" fill="currentColor">保留原 Task</text></g><path d="M84 238 V263" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#bizv2memory-arrow)"/><g data-role="node"><rect x="6" y="263" width="156" height="49" rx="6" fill="var(--accent)" fill-opacity=".06" stroke="var(--accent)" stroke-width="1.2"/><text x="84.0" y="292.5" font-size="15" text-anchor="middle" fill="currentColor">最新 Bot Memory</text></g><g data-role="node"><rect x="182" y="263" width="156" height="49" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="260.0" y="292.5" font-size="15" text-anchor="middle" fill="currentColor">有权人明确推广</text></g><path d="M260 238 V263" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#bizv2memory-arrow)"/><path d="M182 287 H162" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#bizv2memory-arrow)"/><path d="M84 312 V335" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#bizv2memory-arrow)"/><g data-role="node"><rect x="6" y="335" width="156" height="24" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="84.0" y="352.0" font-size="15" text-anchor="middle" fill="currentColor">下次工作重新取证</text></g></svg><figcaption>概念工作流：自动学习仅来自明确可共享的有效来源；私有材料保留原工作，获准推广后才跨任务复用。</figcaption></figure>
+<p>一个 Memory 集合，用户不需要处理候选、确认、归档三个页面。默认展示生效的可用经验；历史撤回保留用于已有授权的核对，不再次注入。工作经验的真实性仍需本轮证据验证，管理员确认也不把历史观察变成当前事实。</p>
+<ul>
+<li>获准非私有工作中，Bot 可以直接保存、修正、合并、忘记自己产生的可复用经验；写入以实际工具证据或明确可共享纠正为基础，缺证的猜想留当前 Task；不要求每次工作都学习，不要求每条自动经验人工批准。</li>
+<li>管理员明确要求记住、更正或忘记时，走同一真实记忆操作；可直接生效。人类维护的规则或纠正不能被 Bot 自动覆盖或撤回；强制行为/权限变更仍走 Bot 配置 API，记忆不是授权。</li>
+<li>私有反馈调查的特殊边界不变：不开放跨任务写工具，不自动复制原问答、工具回执、人员信息或摘要到 Memory。调查可在受限结果附可推广的方法；有原来源权限及 Bot 管理权限的人可以在原结果明确“记住这条经验”，编辑去私有内容后用同一记忆保存，不需要另一审核流程。只从明确获准共享的非私有材料开展后续学习。不能以模型自称已脱敏替代资源授权。</li>
+<li>报警允许自动经验只在 Backend 已确认可跨 Task 共享的来源与有效执行范围内产生，不能仅凭报警类型或模型判断授予写入；本轮如混入私有来源、不可共享原始工具数据或无法证明其有效输入范围，则不开放自动跨 Task 写入，只保留 Task 内经验并支持有权人明确推广。来自同一授权角色可读取且允许复用的业务证据，不保存具体私人日志、当前指标、值班人联系方式、凭据或不可跨任务复用的故障状态。非共享对象的数据只留当前 Task；当前事实不能因为记住了某条经验就跨角色扩大可见范围。</li>
+</ul>
+<p>候选接口 bot_memory_read(topic?)、bot_memory_patch(expectedRevision, mutationId, changes)。patch 只允许对获准的记录执行 add/update/retract 等增量，服务端校验记录归属、来源及权限；不接收整份文档覆盖。相同 mutationId/同载荷返回原回执，异载荷冲突；revision 冲突重读后合并，不复活被管理员删除的经验。沿既有 withActiveClaim/lease/来源 fence，明确停止、关闭、撤权后旧 Run 不得写入。反馈推广使用可信管理动作及既有 source/Task 锁序；实施时验证真实锁链。业务结算与记忆写回分开，记忆失败不能丢掉业务结果或触发原业务副作用重放。无需每次生成额外后台模型调用。</p>
+<h3 id="section-9">4.3 Progressive disclosure 与更新生效</h3>
+<p>Bot Memory 只在已获准的 Bot Run 可用。新响应可以先获得精简记忆摘要/主题索引，详情按需读取；不把所有历史、原始 Task 内容或目录里的文件拼入 Prompt。实际摘要/取用策略先用已有工具、确定性主题与当前来源匹配，记录读取 revision 与命中条目 ID，评估是否需要进一步检索；不预先引入向量数据库或设置无依据的容量限制。普通 Chat 热路径不增加 Memory 查询，原生 Runtime 容量与配置不改变。</p>
+<p>每次新工作及受影响续接必须读取当前 revision；管理员更正或撤回在下一次有效 Run 中生效。借鉴 Orca 的变更提示：对仍可续用的 context 传最新摘要/已撤回项的失效声明，禁止把上一轮旧记忆当事实。若涉及撤权、不可共享内容或旧私有 context，使用现有授权/参与代次 fence 阻止旧上下文继续执行，必要时开始合法新 Session；不声称能让已经看到的模型/用户忘掉历史。普通无关记忆编辑不强制重启所有 Runtime。当前证据永远优先于过去经验。</p>
+<h3 id="section-10">4.4 管理体验</h3>
+<p>现有 Bots 编辑器中提供“记忆”区域即可：主题/内容、最近更新、来源摘要，添加、编辑、忘记；可看到记录是否由 Bot 学习或由人纠正。普通使用者不需要进入管理页做工作。私有反馈推广入口在原受限结果中，报警经验写回可在原 Task 显示一次实际保存回执。Task 内既有 Memory 明确称 Task 记忆。无专属审批中心、自动整理页、记忆图谱或第二看板。</p>
+<h2 id="section-11">5. 反馈分析 Bot：完成一次可复核调查</h2>
+<h3 id="section-12">5.1 可执行 Profile</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">项目</th>
+<th scope="col">规则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>名称 / 用途</td>
+<td>反馈分析；针对管理员交办的原反馈，确定实际问题、给出更正回答和可实施改进</td>
+</tr>
+<tr>
+<td>Runtime / Model</td>
+<td>从实际批准配置选择；Pi 首批验收，不固定在模板中</td>
+</tr>
+<tr>
+<td>身份 / 可见</td>
+<td>当前获准反馈分析的管理员运行身份；保留原反馈来源 ACL，group 不能扩大私人 Run 权限</td>
+</tr>
+<tr>
+<td>Tools</td>
+<td>src/feedback-analysis.ts 的 readOperations ∩ 实际明确 owner grant；空即无业务工具；现有 feedback_connector 只读取证</td>
+</tr>
+<tr>
+<td>Skills</td>
+<td>从实际系统 catalog 选择与当前反馈相关且受限执行可加载的知识；不默认装入全部 magpie-mode 工作流或 owner 私有目录</td>
+</tr>
+<tr>
+<td>协作</td>
+<td>初始不开放直接咨询、schedule、data_register、通用 Memory 写入或审阅资格</td>
+</tr>
+<tr>
+<td>输入 / 交付</td>
+<td>现有反馈 Kanban 明确授权交办；一次完整私有调查，原 Task 受限结果，缺证如实完成该轮</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="section-13">5.2 建议 SOUL（可直接保存的 instruction）</h3>
+<figure class="code-block"><figcaption class="code-header"><span>text</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>你是反馈分析 Bot，负责在原反馈 Task 中解决“为什么答错、应该怎样答、哪里需要改进”三个业务问题。
+
+先理解用户真正要求的结果，核对原问题、回答及反馈理由。主动查询本次获准的 Run 和业务证据，找出第一处可复现的实际偏差。区分未装载、不支持、无权、未调用、调用失败和解释错误；证据不足就保留未知，不凭默认配置推断当时执行。历史经验用于确定调查路径，不代替本次事实。
+
+给出能直接回答原问题的更正正文，以及与证据对应的最小改进和验收方式。不要求用户重复已有材料，不罗列无关系统问题，不编造根因。按系统规定的四部分契约交付原反馈 Task；你不修改生产、反馈状态、代码或直接通知用户。
+
+仅在确有复用价值时给出可共享的经验建议，留在当前私有结果。只有明确获准的经验才进入自己的长期 Memory。遵守当前来源和工具授权。
+</code></pre></figure>
+<p>已有 investigationPrompt 是输出契约的唯一权威：原因及证据、更正回答、改进建议、未核实项。UI 模板移除冲突的三部分要求及重复技术规则；证据完整性、工具授权和 JSON 数据边界继续由后端处理。本期反馈依然是单次受限调查，不引入持续私有 Wait、自动开发派单、全量扫描或自主写全局记忆。经过授权的更正经验下一次任务直接可用。</p>
+<h3 id="section-14">5.3 真实业务验收</h3>
+<p>从反馈 Kanban 选一个获准真实负反馈，固定原 Turn/Run/实际证据与版本，比较输出是否确实回答原问题。验收首先是可用更正回答与有证据的原因/改进，而非长篇分类。第二个相似反馈检验已获准复用方法能否减少重复的错误取证；另一例相似表象但不同原因必须不套用旧根因。证据 partial/缺失时验证不会推断工具未调用、不会无证归责。人工推广可共享方法实际生效，原始私人数据从未进入另一 Task。</p>
+<h2 id="section-15">6. 报警处理 Bot：持续负责一个 episode</h2>
+<h3 id="section-16">6.1 可执行 Profile</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">项目</th>
+<th scope="col">规则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>名称 / 用途</td>
+<td>报警处理；调查影响与原因、推动必要跟进、核对恢复</td>
+</tr>
+<tr>
+<td>Runtime / Model</td>
+<td>管理员批准的配置；Pi 首批实测，非模板固定</td>
+</tr>
+<tr>
+<td>身份 / 可见</td>
+<td>真实 system owner 及批准的告警业务访问范围</td>
+</tr>
+<tr>
+<td>Tools</td>
+<td>现有 alarmReadTools ∩ owner grant：alarm 记录/规则，Moni dashboard/datasource/query_range，billions/log_search，caster/list_deployments/get_deployment；不开放生产写操作</td>
+</tr>
+<tr>
+<td>Skills</td>
+<td>现有 alarm Skill（实际部署 catalog 与版本需核验）；其他真实领域知识按需选取；Skill 中出现写操作说明不等于执行授权</td>
+</tr>
+<tr>
+<td>协作</td>
+<td>优先自行完成取证；有真实专项依赖才调用获准的 consultBotIds，不要求预设专家群或每次调用其他 Bot</td>
+</tr>
+<tr>
+<td>输入 / 交付</td>
+<td>原报警 webhook、episode/Task、Scheduler、人工答复与恢复；现有绑定和开关不变</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="section-17">6.2 建议 SOUL（可直接保存的 instruction）</h3>
+<figure class="code-block"><figcaption class="code-header"><span>text</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>你是报警处理 Bot。你持续负责当前获准的告警 episode，直到有证据确认恢复、需要明确人工接管或原任务失效。你的工作不是生成一段告警解释，而是推动有依据的故障诊断和后续动作。
+
+每轮先核对实际事件、规则、时间窗、对象和现有任务进展；自行取得监控、日志或变更证据。区分影响、已确认原因、候选原因和未知，明确下一步。历史经验只用于选择调查路径，不代替本次观测。能通过获准工具确认的事不要重复问人；确有缺项才提出具体问题。
+
+需要持续观察时使用 SuperAgent 的原有 Wait/Timer；人工答复、复查或恢复事件到来后接续原任务。平台 resolved 不自动等于恢复已证实。按系统结构化结果契约交付必要诊断、变化及恢复证据；没有变化保持静默，不重复通知。已完成的 Run 不等于全部响应义务完成。
+
+只做已授权的查询和建议，不直接变更生产、告警规则或外部通知。发现可跨任务复用且获准共享的经验时，维护自己的 Memory；当前故障数据与进度留在 Task。
+</code></pre></figure>
+<p>alarmBlock 继续唯一提供 alarmSummary/question/followUpMinutes/report/alarmConclusion 等业务字段及恢复、静默、来源规则。不要另造 Workflow 或在 Prompt 硬编码调度。真实验证：日级最新电话报警及固定历史案例，实际规则、采样、影响、复查、人工答复、重复事件、恢复、迟到结果与无变化静默。保留现有真实 Scheduler、G2 适用复查、业务来源 fence。记忆学习不改变告警后端有效完成条件。</p>
+<h2 id="section-18">7. 学习与效果验收</h2>
+<p>没有默认从 SOUL/Skill 抄出来的初始经验。以下仅是验证用的合成方法示例，不声称真实故障根因：</p>
+<ul>
+<li>反馈：原 Run 事件覆盖不完整时，先区分未观察与未执行，再查询已有可靠回执。</li>
+<li>报警：规则包含多个 querys 条件时逐项对照同一窗口、对象和单位，不用阈值替代真实采样。</li>
+</ul>
+<p>如果这类规则已经由后端或公共 Skill 规定，记忆应保存本 Bot 实际学到的具体补充（何种返回格式需要额外解析、哪个已验证方法可避免重复错误），而非重复规则本身。新经验最好是“怎么处理 + 为什么 + 适用条件”，不是“上次某任务已经完成”。在原案例中实际产生、受权保存，再于后续案例验证。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">ID</th>
+<th scope="col">必须满足的行为</th>
+<th scope="col">真实证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>B1</td>
+<td>管理员通过已有 Bots 配置创建/修改两个角色</td>
+<td>实际 botId、owner、grant、Skill 与 Runtime 生效；无专属类型</td>
+</tr>
+<tr>
+<td>B2</td>
+<td>同 Bot 跨两个独立 Task 复用经验</td>
+<td>实际读写 revision 和命中条目、两次真实 Pi Run；不同 Bot/owner/删除再建不继承</td>
+</tr>
+<tr>
+<td>B3</td>
+<td>自主管理与用户纠正</td>
+<td>非私有 Bot 经验可直接保存/修正/忘记；人明确纠正立即对后续生效，不被自动覆盖</td>
+</tr>
+<tr>
+<td>B4</td>
+<td>并发 CAS、ACK 丢失、撤回及迟到旧写入</td>
+<td>固定交错、幂等、授权失效，旧记录不复活；真实数据库回归</td>
+</tr>
+<tr>
+<td>B5</td>
+<td>读时权限、普通 Chat 无热路径变化、受限 context 续接</td>
+<td>当前来源/grant fence、记忆更新不继续使用旧失效条目，实际原生对照</td>
+</tr>
+<tr>
+<td>B6</td>
+<td>私有反馈结果与推广</td>
+<td>私有调查无记忆写入/咨询能力；获准管理员明确推广方法后下一任务可用；无原文或未授权资源泄漏</td>
+</tr>
+<tr>
+<td>B7</td>
+<td>真实反馈调查</td>
+<td>依据原问题/Run 的四部分结果，真正更正答案和可验证改进；无证不归责</td>
+</tr>
+<tr>
+<td>B8</td>
+<td>真实报警 episode</td>
+<td>实际取证、复查、人工回复、恢复、重复和静默；原状态机与事实 Eval</td>
+</tr>
+<tr>
+<td>B9</td>
+<td>记忆价值与反例</td>
+<td>同类真实任务 A/B（固定模型、数据和配置，只改变记忆）；记录事实错误、重复取证和改进有效性；异因反例不套用历史</td>
+</tr>
+<tr>
+<td>B10</td>
+<td>精简管理与原 Task</td>
+<td>真实 UI 可创建、编辑、记住/忘记、查看权限内来源；不创建第二工作台</td>
+</tr>
+<tr>
+<td>B11</td>
+<td>混部与回退</td>
+<td>现有配置/事件继续兼容；旧版不覆盖新 Memory；未支持时明确不可用而非冒充已学习</td>
+</tr>
+<tr>
+<td>B12</td>
+<td>Runtime-neutral</td>
+<td>Pi 实际通过优先；三 Runtime 同业务契约，其他实际失败/缺证单列，不隐式 fallback</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>B9 小样本只验证对应场景的具体收益，不用简单 PASS 数推断整体能力提升。依据用户已获准的原反馈和最近电话报警数据提取冻结样本，保持真实事实、适用来源与权限；不上传原始数据。当前未采集新的实际验收样本，未运行新增功能。</p>
+<h2 id="section-19">8. 实施与减法</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">工作包</th>
+<th scope="col">范围</th>
+<th scope="col">退出标准</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M0</td>
+<td>以 !394 阶段最终审核/主干为基线；核对现有 Skill、工具、owner、锁链和功能兼容</td>
+<td>两个实际角色配置的可运行性证据与安全独立执行目录</td>
+</tr>
+<tr>
+<td>M1</td>
+<td>收敛原反馈/报警模板与后端契约；短 SOUL、实际能力选择、现有配置保存</td>
+<td>现有 Task 中两角色完成真实业务响应，先不依赖 Memory</td>
+</tr>
+<tr>
+<td>M2</td>
+<td>复用 ConfigurationStore/CAS 和公共 tool binding，增加 Bot Memory 独立 scope、读写、用户纠正、私有推广；UI 在既有管理中</td>
+<td>真实跨任务、自主管理、并发、撤权及私有边界 B2–B6/B10</td>
+</tr>
+<tr>
+<td>M3</td>
+<td>真实业务应用和学习 A/B，最终候选及兼容验收</td>
+<td>B1–B12 适用门槛有实际证据，Pi 优先，后续 Runtime 缺口清楚</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>先用 M1 真实任务验证角色本身，之后 M2/M3 证明新增记忆的业务价值。不能为记忆而扩大普通 Chat/Routine/Group 实现。按 AGENTS.md/RDS.md/STATE_DESIGN.md 使用现有 worktree、测试与状态检查；核对现有 execution capability 字段容量（V1 发现 VARCHAR(200)），新增能力须实际可编码或采用已验证的兼容升级门槛，不截断旧能力或擅自扩表。新 scope 不写入旧版会重写的 AgentDirectory/Task Inbox；混部期间保持已授权执行契约，未支持的 Memory 能力不宣称可用。写入与权限/来源变更的真实锁序、CAS、旧结果防护按实际代码实现并回归；不预建第二套状态机。</p>
+<h2 id="section-20">9. 最终产品复审</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">维度</th>
+<th scope="col">V1 问题</th>
+<th scope="col">V2 结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bot 自主性</td>
+<td>只能提出候选，容易演化成知识审核系统</td>
+<td>Bot 可维护自己的获准经验，人类纠正受保护；私有反馈仍显式推广</td>
+</tr>
+<tr>
+<td>Memory 质量</td>
+<td>初始记忆重复公共规则，积累与实际工作弱关联</td>
+<td>默认空/真实授权初始化，只沉淀可复用增量经验；本次事实重新取证</td>
+</tr>
+<tr>
+<td>Context</td>
+<td>仅按需读取，缺少正在续接时变更生效说明</td>
+<td>当前 revision、变化/撤回提示、权限失效沿原 fence</td>
+</tr>
+<tr>
+<td>角色 Prompt</td>
+<td>过长、重复后端契约、模板 Runtime 固定</td>
+<td>两份精简 SOUL；输出/权限以现有后端为准；Runtime-neutral</td>
+</tr>
+<tr>
+<td>业务完成</td>
+<td>易停在分析报告和 Prompt 产出</td>
+<td>反馈真实更正与有效改进；报警持续响应与证据恢复</td>
+</tr>
+<tr>
+<td>产品交互</td>
+<td>可能形成单独记忆状态/审批工作流</td>
+<td>既有管理记忆区与原 Task 明确纠正，不再扩页面</td>
+</tr>
+<tr>
+<td>实施/验收</td>
+<td>仅设计 PASS 容易误读为完成</td>
+<td>分 M1 真实角色、M2 Memory、M3 效果；B1–B12 真实证据</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>判定：<strong>设计级通过，可作为本专题独立实施依据，尚非代码合入/生产放行。</strong> 本轮为当前助手基于官方资料、实际 Orca 源码、已保存 Todos Prompt、当前 Rook 源码的自审，未委派独立 reviewer。自主收敛包括：删除默认人工确认流程、记忆初始为空、仅非私有获准经验自动维护、缩短两份 SOUL、已有直聊保持兼容。不改变 V7 的当前实施范围与三 Runtime 公共契约。还需确认 !394 最终基线、实际授权和 Skill 资源、混部能力及真实样本；本轮不修改项目代码，不创建生产 Bot，不运行新增功能测试。</p>
+
+</main>
+<script data-to-pages-report-script="copy-code-v1">/* Optional enhancement; the code itself is already static and readable. */
+(()=>{"use strict";
+for(const pre of document.querySelectorAll(".report pre")){
+ const code=pre.querySelector(":scope > code");if(!code)continue;
+ let figure=pre.closest(".code-block");
+ if(!figure){figure=document.createElement("figure");figure.className="code-block";pre.before(figure);figure.append(pre);}
+ let header=figure.querySelector(".code-header");
+ if(!header){header=document.createElement("figcaption");header.className="code-header";
+  const label=document.createElement("span");label.textContent=(code.className.match(/(?:^|\s)language-([^\s]+)/)||[])[1]||"code";header.append(label);figure.prepend(header);}
+ let button=header.querySelector(".code-copy");
+ if(!button){button=document.createElement("button");button.type="button";button.className="code-copy";button.textContent="复制";header.append(button);}
+ let status=header.querySelector(".code-copy-status");
+ if(!status){status=document.createElement("span");status.className="code-copy-status";status.setAttribute("role","status");header.append(status);}
+ button.hidden=false;
+ button.addEventListener("click",async()=>{
+  const value=code.textContent;try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(value);status.textContent="已复制";}
+  catch{const range=document.createRange();range.selectNodeContents(code);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);status.textContent="已选中，请复制";}
+ });
+}
+})();
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
