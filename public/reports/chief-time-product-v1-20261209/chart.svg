@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="pele pele-state" viewBox="0 0 872 1181" width="872" height="1181" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_tw:var(--pele-title-weight,bold);--_fm:var(--pele-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="state"><style>
+.pele {
+  --pele-bg: #ffffff;
+  --pele-fg: #1c1c1c;
+  --pele-muted: #656565;
+  --pele-line: #808080;
+  --pele-surface: #fcfcfc;
+  --pele-surface-alt: #f1f1f1;
+  --pele-border: #c9c9c9;
+}
+.pele .blue rect { fill: #c3e0ff; }
+.pele .orange rect { fill: #f0d3bf; }
+.pele .purple rect { fill: #e3d5ff; }
+.pele .yellow rect { fill: #f0dcbf; }
+.pele .teal rect { fill: #bfe3df; }
+.pele .tan rect { fill: #e5d9ce; }
+.pele .pink rect { fill: #ffcbe6; }
+.pele .breaks rect {
+  fill: #ffecee !important;
+  stroke: #e72e3b !important;
+  stroke-width: 2.5px !important;
+}
+.pele .breaks text {
+  fill: #cd2834 !important;
+}
+.pele .mayBreak rect {
+  fill: #fff3e6 !important;
+  stroke: #e8730c !important;
+  stroke-width: 2.5px !important;
+}
+.pele .mayBreak text {
+  fill: #b85a06 !important;
+}
+.pele .bugPath rect {
+  stroke: #1680f3 !important;
+  stroke-width: 2.5px !important;
+}
+.pele .repeats rect {
+  stroke: #9b35d6 !important;
+  stroke-width: 2.5px !important;
+  stroke-dasharray: 6 3;
+}
+@media (prefers-color-scheme: dark) {
+  .pele {
+    --pele-bg: #1f1f1f;
+    --pele-fg: #f5f5f5;
+    --pele-muted: #acacac;
+    --pele-line: #939393;
+    --pele-surface: #121212;
+    --pele-surface-alt: #2c2c2c;
+    --pele-border: #4e4e4e;
+  }
+  .pele .blue rect { fill: #1b3857; }
+  .pele .orange rect { fill: #573117; }
+  .pele .purple rect { fill: #3c2e57; }
+  .pele .yellow rect { fill: #573d17; }
+  .pele .teal rect { fill: #174641; }
+  .pele .tan rect { fill: #3d3127; }
+  .pele .pink rect { fill: #57233e; }
+  .pele .breaks rect {
+    fill: #2e2021 !important;
+    stroke: #cf2b35 !important;
+  }
+  .pele .breaks text {
+    fill: #ff6463 !important;
+  }
+  .pele .mayBreak rect {
+    fill: #2e2619 !important;
+    stroke: #d0700f !important;
+  }
+  .pele .mayBreak text {
+    fill: #ffa257 !important;
+  }
+  .pele .bugPath rect {
+    stroke: #116dd2 !important;
+  }
+  .pele .repeats rect {
+    stroke: #9a3fcf !important;
+  }
+}
+</style><text class="pele-title" font-weight="var(--_tw)" text-anchor="middle" xml:space="preserve"><tspan x="436" y="25.6">Chief 单次唤醒与动作结算（有限抽象）</tspan></text><g transform="translate(0,36)"><g class="pele-clusters"><g class="pele-cluster pele-state-composite" data-id="legend"><rect x="448" y="8" width="349.39" height="112" rx="10" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)"/><path d="M448,44H797.39" fill="none" stroke="var(--_b)"/><text class="pele-cluster-label" x="622.7" y="31.6" text-anchor="middle">Legend</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge pele-transition" data-id="edge0"><path d="M401,120L401,157"/><path class="pele-marker" d="M401,164L397.64,156L404.36,156Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge1"><path d="M409,208L409,216.09C409,221.3 450.5,221.3 450.5,226.5L450.5,270"/><path class="pele-marker" d="M450.5,277L447.14,269L453.86,269Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge2"><path d="M458.5,321C458.5,330.25 479.64,330.25 479.64,339.5L479.64,383"/><path class="pele-marker" d="M479.64,390L476.28,382L483,382Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge3"><path d="M442.5,321C442.5,332.5 229.5,334.25 229.5,345.75L229.5,520.75C229.5,528.72 255.75,528.72 255.75,536.69L255.75,542"/><path class="pele-marker" d="M255.75,549L252.39,541L259.11,541Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge4"><path d="M472.3,434L472.3,447C472.3,463.74 457.05,474 432.15,474C407.26,474 392,484.64 392,502L392,527C392,532.63 308,532.63 308,538.25L308,542"/><path class="pele-marker" d="M308,549L304.64,541L311.36,541Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge5"><path d="M520.3,434L520.3,447C520.3,498 816,498 816,549L816,593C816,667 725.63,667 725.63,741L725.63,747"/><path class="pele-marker" d="M725.63,754L722.27,746L728.99,746Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge6"><path d="M440.3,434L440.3,447C440.3,477.63 63,477.63 63,508.25L63,1086"/><path class="pele-marker" d="M63,1093L59.64,1085L66.36,1085Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge7"><path d="M239.75,549L239.75,536.69C239.75,529.55 97.5,527.89 97.5,520.75L97.5,232.75C97.5,229.42 393,222.77 393,219.44L393,215"/><path class="pele-marker" d="M393,208L396.36,216L389.64,216Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge8"><path d="M292,549L292,502C292,477.2 323.22,462 374.15,462C425.09,462 456.3,456.02 456.3,446.25L456.3,441"/><path class="pele-marker" d="M456.3,434L459.66,442L452.94,442Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge9"><path d="M704.5,798L704.5,841.5C704.5,844.97 419,851.91 419,855.38L419,860"/><path class="pele-marker" d="M419,867L415.64,859L422.36,859Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge10"><path d="M693.63,754L693.63,741C693.63,724.26 684.96,714 670.81,714C656.67,714 648,703.36 648,686L648,661C648,636.2 586.77,621 486.88,621C386.98,621 325.75,615.02 325.75,605.25L325.75,600"/><path class="pele-marker" d="M325.75,593L329.11,601L322.39,601Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge11"><path d="M403,867L403,854C403,826 488.3,826 488.3,798L488.3,441"/><path class="pele-marker" d="M488.3,434L491.66,442L484.94,442Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge12"><path d="M387,867L387,754C387,680 293.75,680 293.75,606L293.75,600"/><path class="pele-marker" d="M293.75,593L297.11,601L290.39,601Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge13"><path d="M388.67,911L388.67,954.5C388.67,959.41 231.75,963.47 231.75,968.38L231.75,973"/><path class="pele-marker" d="M231.75,980L228.39,972L235.11,972Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge14"><path d="M709.63,754L709.63,741C709.63,710.38 697,710.38 697,679.75L697,549C697,498 504.3,498 504.3,447L504.3,441"/><path class="pele-marker" d="M504.3,434L507.66,442L500.94,442Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge15"><path d="M309.75,593L309.75,606C309.75,622.74 353.88,633 425.88,633C497.87,633 542,643.64 542,661L542,686C542,710.8 567.77,726 609.81,726C651.86,726 677.63,731.99 677.63,741.75L677.63,747"/><path class="pele-marker" d="M677.63,754L674.27,746L680.99,746Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge16"><path d="M211.5,1024L211.5,1067.5C211.5,1073.31 79,1075.56 79,1081.38L79,1086"/><path class="pele-marker" d="M79,1093L75.64,1085L82.36,1085Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge17"><path d="M215.75,980L215.75,967C215.75,939 232,939 232,911L232,754C232,680 257,680 257,606L257,600"/><path class="pele-marker" d="M257,593L260.36,601L253.64,601Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge18"><path d="M277.75,593L277.75,606C277.75,680 289,680 289,754L289,798C289,826 368.67,826 368.67,854L368.67,860"/><path class="pele-marker" d="M368.67,867L365.31,859L372.03,859Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge19"><path d="M241,593L241,606C241,680 183,680 183,754L183,973"/><path class="pele-marker" d="M183,980L179.64,972L186.36,972Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="14"><g class="pele-edge-label" data-id="edge1"><rect x="390.5" y="228.5" width="120" height="21" rx="3" fill="var(--_bg)"/><text x="450.5" y="243.9" text-anchor="middle">领取（自动模式）</text></g><g class="pele-edge-label" data-id="edge2"><rect x="447.64" y="341.5" width="64" height="21" rx="3" fill="var(--_bg)"/><text x="479.64" y="356.9" text-anchor="middle">匹配回执</text></g><g class="pele-edge-label" data-id="edge3"><rect x="197.5" y="401.5" width="64" height="21" rx="3" fill="var(--_bg)"/><text x="229.5" y="416.9" text-anchor="middle">投递不明</text></g><g class="pele-edge-label" data-id="edge4"><rect x="353" y="504" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="392" y="519.4" text-anchor="middle">中断或重启</text></g><g class="pele-edge-label" data-id="edge5"><rect x="770" y="560.5" width="92" height="21" rx="3" fill="var(--_bg)"/><text x="816" y="575.9" text-anchor="middle">保存动作意图</text></g><g class="pele-edge-label" data-id="edge6"><rect x="10" y="765.5" width="106" height="21" rx="3" fill="var(--_bg)"/><text x="63" y="780.9" text-anchor="middle">记录处置并确认</text></g><g class="pele-edge-label" data-id="edge7"><rect x="58.5" y="401.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="97.5" y="416.9" text-anchor="middle">证明未送达</text></g><g class="pele-edge-label" data-id="edge8"><rect x="253" y="504" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="292" y="519.4" text-anchor="middle">确认已消费</text></g><g class="pele-edge-label" data-id="edge9"><rect x="658.5" y="818.5" width="92" height="21" rx="3" fill="var(--_bg)"/><text x="704.5" y="833.9" text-anchor="middle">调用外部工具</text></g><g class="pele-edge-label" data-id="edge10"><rect x="609" y="663" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="648" y="678.4" text-anchor="middle">中断或重启</text></g><g class="pele-edge-label" data-id="edge11"><rect x="449.3" y="765.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="488.3" y="780.9" text-anchor="middle">证明未发生</text></g><g class="pele-edge-label" data-id="edge12"><rect x="348" y="765.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="387" y="780.9" text-anchor="middle">中断或重启</text></g><g class="pele-edge-label" data-id="edge13"><rect x="349.67" y="931.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="388.67" y="946.9" text-anchor="middle">核实已发生</text></g><g class="pele-edge-label" data-id="edge14"><rect x="644" y="560.5" width="106" height="21" rx="3" fill="var(--_bg)"/><text x="697" y="575.9" text-anchor="middle">取消未发送意图</text></g><g class="pele-edge-label" data-id="edge15"><rect x="503" y="663" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="542" y="678.4" text-anchor="middle">确认已消费</text></g><g class="pele-edge-label" data-id="edge16"><rect x="158.5" y="1044.5" width="106" height="21" rx="3" fill="var(--_bg)"/><text x="211.5" y="1059.9" text-anchor="middle">记录处置并确认</text></g><g class="pele-edge-label" data-id="edge17"><rect x="193" y="878.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="232" y="893.9" text-anchor="middle">中断或重启</text></g><g class="pele-edge-label" data-id="edge18"><rect x="250" y="765.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="289" y="780.9" text-anchor="middle">确认已消费</text></g><g class="pele-edge-label" data-id="edge19"><rect x="144" y="765.5" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="183" y="780.9" text-anchor="middle">确认已消费</text></g></g><g class="pele-nodes"><g class="pele-node pele-state blue" data-id="s0" transform="translate(401,186)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">待消费</text></g><g class="pele-node pele-state blue" data-id="s1" transform="translate(450.5,299)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">投递中</text></g><g class="pele-node pele-state blue" data-id="s2" transform="translate(479.64,412)"><rect x="-56" y="-22" width="112" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">运行：判断</text></g><g class="pele-node pele-state orange" data-id="s3" transform="translate(286,571)"><rect x="-72" y="-22" width="144" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">结果不明：对账</text></g><g class="pele-node pele-state blue" data-id="s4" transform="translate(704.5,776)"><rect x="-56" y="-22" width="112" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">已记录意图</text></g><g class="pele-node pele-state teal" data-id="s5" transform="translate(75,1115)"><rect x="-40" y="-22" width="80" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">已结算</text></g><g class="pele-node pele-state orange" data-id="s6" transform="translate(388.67,889)"><rect x="-72" y="-22" width="144" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">动作结果待核对</text></g><g class="pele-node pele-state blue" data-id="s7" transform="translate(211.5,1002)"><rect x="-56" y="-22" width="112" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">已核对动作</text></g><g class="pele-node pele-state-start" data-id="root_start" transform="translate(401,113)"><circle r="7" fill="var(--_l)"/></g><g class="pele-node pele-state teal" data-id="lg0" transform="translate(493.34,82)"><rect x="-29.34" y="-22" width="58.69" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">end</text></g><g class="pele-node pele-state orange" data-id="lg1" transform="translate(611.59,82)"><rect x="-48.9" y="-22" width="97.81" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">uncertain</text></g><g class="pele-node pele-state blue" data-id="lg2" transform="translate(740.94,82)"><rect x="-40.45" y="-22" width="80.9" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">normal</text></g></g></g></svg>
