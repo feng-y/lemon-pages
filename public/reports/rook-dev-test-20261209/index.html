@@ -435,7 +435,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>告警回放对 Fresh 与历史回归两个数据集都通过，六个 Gate 全 PASS。</li>
 <li>ClawSec 工具调用、SSO 传递和错误回传在线上正常；定时任务在发布后的整点全部成功结算。</li>
 <li>Bot 直聊缺陷的根因已复现并修复，小流量环境上发布后实测成功，回复内容正确。</li>
-<li>代码评审发现的 7 个缺口已修复并合入主线，流水线通过。</li>
+<li>代码评审发现的 7 个缺口已修复并合入主线，流水线通过，修复后的版本已发布到小流量环境并通过 Bot 直聊回测。</li>
 </ul>
 <p>未验证的部分集中在部署专属行为和两个已知风险项，见文末。</p>
 <h2 id="section-3">受测对象与范围</h2>
@@ -638,7 +638,10 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </table>
 </div>
 <p>验证：<code>tsc --noEmit</code> 通过；告警回放测试文件 43/43 通过（新增 3 个）；<code>npm run lint</code> 退出码 0；流水线的检查作业 202.1 秒、测试作业 181.6 秒均通过。评审中「环境故障计入 FAIL」一项保留原设计，因为没有可靠信号区分案例级 Provider 故障和模型回归。</p>
-<h2 id="section-11">缺陷与遗留项</h2>
+<h3 id="section-11">评审缺口修复的发布验收</h3>
+<p>最新主线版本发布到小流量环境：2 副本滚动，用时 593 秒。两台 Pod 版本一致，<code>/healthz</code>、<code>/readyz</code> 返回 200，<code>/readyz</code> 的 <code>blockers</code> 为空。</p>
+<p>Bot 直聊在同一会话再次实测：Run 终态 <code>succeeded</code>，回复 <code>bot ok</code>。</p>
+<h2 id="section-12">缺陷与遗留项</h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -648,11 +651,6 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tr>
 </thead>
 <tbody>
-<tr>
-<td>最新主线版本的小流量发布验收</td>
-<td>未验证</td>
-<td>构建与发布进行中，尚未回测</td>
-</tr>
 <tr>
 <td>Kanban 在新版本上的线上任务</td>
 <td>未验证</td>
@@ -686,7 +684,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<h2 id="section-12">证据与限制</h2>
+<h2 id="section-13">证据与限制</h2>
 <ul>
 <li>本地测试为单次全量运行，耗时可作为参考，不构成性能基线。</li>
 <li>线上证据来自发布单、实例查询、真实 HTTPS 请求和真实 Run 的结算记录；运行产物保留在私有数据根，不放入本报告。</li>
