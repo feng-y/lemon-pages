@@ -571,7 +571,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <p>对比使用同一时间窗和同一查询口径。除数差异只影响量级，不影响比值；同一份对比内部保持一致即可。</p>
 <h3 id="section-12">预热窗口 W</h3>
 <p>Pod healthy 后等满 W 再判数值。默认 45 分钟；应用有登记值时按登记值。W 内只观察，不下结论：新 Pod 刚 healthy 时 QPS 未爬满、内存未吃满，这些差异属于预热，不是回归。</p>
-<h3 id="section-13">检查项</h3>
+<h3 id="section-13">通用指标（任意应用）</h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -598,7 +598,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tr>
 <tr>
 <td>repo 直接约束的指标</td>
-<td>按目标 repo 的 metrics 定义核对，如 CoreDump、错误码、队列和加载状态</td>
+<td>按目标 repo 的 metrics 定义核对，如错误码、队列、加载状态和结果码</td>
 </tr>
 <tr>
 <td>业务指标</td>
@@ -608,6 +608,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </table>
 </div>
 <p>先判存在性再判数值。空结果不等于 0：先确认指标上报与 label 匹配。</p>
+<p>DaVinci 族不复用本节的查询口径：它的 CPU/内存、CoreDump、对外耗时和打分使用专属数据源、指标名和 label，见下文「DaVinci 业务质变观察」。</p>
 <h3 id="section-14">判据</h3>
 <ul>
 <li>通过：各项落在旧 Pod 分布内，或偏差不超过噪声底；CoreDump 增量为 0；版本分布与本阶段目标一致。</li>
@@ -749,11 +750,11 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <tbody>
 <tr>
 <td>普通指标</td>
-<td>健康或注册未恢复；CPU、GPU、内存或对外耗时超出旧 Pod 分布且超过噪声底；repo 直接约束的指标违反其定义，如 CoreDump 增量大于 0</td>
+<td>健康或注册未恢复；CPU、GPU、内存或对外耗时超出旧 Pod 分布且超过噪声底；repo 直接约束的指标违反其定义，如错误码非零、队列或加载状态异常</td>
 </tr>
 <tr>
 <td>DaVinci 特有</td>
-<td>预热 W 满后，按 <code>(model, score_type, scene)</code> 对齐加权的打分超出旧 Pod 分布和噪声底；本次变更的额外验证点未通过。结构性缺序列或恒零序列单列报告，不进入均值；只有与本次变更目标相关时才算失败</td>
+<td>CoreDump 增量大于 0；预热 W 满后，按 <code>(model, score_type, scene)</code> 对齐加权的打分超出旧 Pod 分布和噪声底；本次变更的额外验证点未通过。结构性缺序列或恒零序列单列报告，不进入均值；只有与本次变更目标相关时才算失败</td>
 </tr>
 <tr>
 <td>证据缺失</td>
@@ -764,8 +765,8 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </div>
 <p>阻断时统一 <code>pause_deployment</code>，报对象、窗口、对照和数据，不重试、不自动回滚。继续放量、回滚或中止由用户决定。</p>
 <h2 id="section-17">DaVinci 业务质变观察</h2>
-<p>目标应用属于 DaVinci 族（<code>sycpb.model.davinci-*</code>、<code>sycpb.cpm.davinci-*</code>）时，除通用阶段检查外读取本节。判断一律是 Pod 间对比：前 2 台新 Pod 对比同阶段仍未更新的 Pod，并叠加噪声底（旧 vs 旧）与同 Pod 更新前后。</p>
-<h3 id="section-18">取数</h3>
+<p>目标应用属于 DaVinci 族（<code>sycpb.model.davinci-*</code>、<code>sycpb.cpm.davinci-*</code>）时，除通用阶段检查外读取本节。本节列出的指标名、数据源和 label 只适用于 DaVinci 族，不能套用到其他应用；通用指标也不替代这里的打分检查。判断一律是 Pod 间对比：前 2 台新 Pod 对比同阶段仍未更新的 Pod，并叠加噪声底（旧 vs 旧）与同 Pod 更新前后。</p>
+<h3 id="section-18">DaVinci 特有指标与取数</h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -852,7 +853,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <p>除数：只影响量级不影响比值（看板 <code>/1e8</code>，部分查询 <code>/1000</code>），同一份对比内部一致即可，按实际数据自动识别。</p>
 </li>
 <li>
-<p>失败判定：W 满后，任一可对齐的 <code>(model, score_type, scene)</code> 加权打分超出旧 Pod 分布和噪声底，或本次变更的额外验证点未通过，即阻断。结构性缺序列和恒零序列单列，不进入均值；只有与本次变更目标相关时才算失败。阻断时 <code>pause_deployment</code>，报数据与对照，不自动回滚。</p>
+<p>失败判定：CoreDump 增量大于 0，或 W 满后任一可对齐的 <code>(model, score_type, scene)</code> 加权打分超出旧 Pod 分布和噪声底，或本次变更的额外验证点未通过，即阻断。结构性缺序列和恒零序列单列，不进入均值；只有与本次变更目标相关时才算失败。阻断时 <code>pause_deployment</code>，报数据与对照，不自动回滚。</p>
 </li>
 </ol>
 <h3 id="section-20">专属误判</h3>
