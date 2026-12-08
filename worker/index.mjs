@@ -44,7 +44,7 @@ const redirect=(location,cookie)=>{
 const uiCsp=nonce=>"default-src 'none'; style-src 'unsafe-inline'; script-src "+(nonce?"'nonce-"+nonce+"'":"'none'")+"; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 const html=(body,status=200,nonce="")=>common(new Response(body,{status,headers:{"Content-Type":"text/html; charset=utf-8"}}),{"Content-Security-Policy":uiCsp(nonce)});
 const shareCsp=(env,token="")=>"default-src 'none'; img-src "+(token?"https://"+env.SHARE_HOST+"/s/"+token+"/ ":"")+"data:; style-src 'unsafe-inline'; font-src data:; script-src 'none'; object-src 'none'; frame-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
-const INTERACTIVE_VERSION=6, INTERACTIVE_MAX_BYTES=512*1024;
+const INTERACTIVE_VERSION=6, FALLBACK_VERSION=7, INTERACTIVE_MAX_BYTES=512*1024;
 const interactiveEligible=report=>!!report&&Object.keys(report.files).length===1&&
   report.files["index.html"].bytes>0&&report.files["index.html"].bytes<=INTERACTIVE_MAX_BYTES;
 const isInteractive=r=>r?.renderVersion===INTERACTIVE_VERSION;
@@ -54,7 +54,7 @@ const isInteractive=r=>r?.renderVersion===INTERACTIVE_VERSION;
 const interactiveFrameCsp=env=>"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://"+env.SHARE_HOST+"; sandbox allow-scripts";
 const interactiveShellCsp=(env,token)=>"default-src 'none'; style-src 'unsafe-inline'; frame-src https://"+env.SHARE_HOST+"/s/"+token+"/interactive.html; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 function interactiveShell(env,record){
-  return enc.encode('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(record.title)+' · 交互分享</title><style>html,body{margin:0;height:100%;font:14px system-ui,sans-serif;color-scheme:light dark}body{display:flex;flex-direction:column}header{padding:8px 12px;border-bottom:1px solid #aaa;overflow-wrap:anywhere}iframe{border:0;flex:1;width:100%;min-height:0}a{color:inherit}</style></head><body><header>交互分享 · '+esc(record.title)+' · 到期 '+esc(new Date(record.expiresAt).toISOString())+' · <a href="'+esc(ownerOrigin(env)+"/"+record.path+"/")+'">原始报告（需要密码）</a></header><iframe title="交互原型" sandbox="allow-scripts" referrerpolicy="no-referrer" src="interactive.html"></iframe></body></html>').buffer;
+  return enc.encode('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(record.title)+' · 交互分享</title><style>html,body{margin:0;height:100%;font:14px system-ui,sans-serif;color-scheme:light dark}body{display:flex;flex-direction:column}header{padding:8px 12px;border-bottom:1px solid #aaa;overflow-wrap:anywhere}iframe{border:0;flex:1;width:100%;min-height:0}a{color:inherit}</style></head><body><header>交互分享 · '+esc(record.title)+(record.autoFallback?' · 静态分享不可用，未发布的资源可能不可见':'')+' · 到期 '+esc(new Date(record.expiresAt).toISOString())+' · <a href="'+esc(ownerOrigin(env)+"/"+record.path+"/")+'">原始报告（需要密码）</a></header><iframe title="交互原型" sandbox="allow-scripts" referrerpolicy="no-referrer" src="interactive.html"></iframe></body></html>').buffer;
 }
 const componentVersion=v=>v===4||v===5;
 const fastVersion=v=>v===3||v===5;
@@ -221,6 +221,7 @@ function selectedImage(raw,env,path,files){
 const REMOVE=new Set(["script","iframe","frame","frameset","object","embed","portal","form","input","textarea","select","button","base","link","video","audio","source","track","template","noscript","foreignobject","animate","animatetransform","set"]);
 async function staticSnapshot(env,path,report,source,expiresAt,renderVersion=1){
   const selected=new Set();
+  const fallback=renderVersion===FALLBACK_VERSION;
   let missing=false;
   const rewrite=new HTMLRewriter()
     .on("*",{element(el){
@@ -253,7 +254,16 @@ async function staticSnapshot(env,path,report,source,expiresAt,renderVersion=1){
               el.setAttribute(attr,image.name+(image.fragment||""));
               continue;
             }
-          }catch{missing=true;}
+          }catch{
+            missing=true;
+            if(fallback){
+              el.setAttribute("data-lp-image-unavailable","1");
+              if(name==="img"){
+                el.setAttribute("alt",(el.getAttribute("alt")||"图片")+"（分享中不可用）");
+                el.setAttribute("title","图片未随报告发布或不在分享范围内");
+              }
+            }
+          }
         }
         el.removeAttribute(attr);
       }
@@ -264,12 +274,12 @@ async function staticSnapshot(env,path,report,source,expiresAt,renderVersion=1){
       const original=renderVersion>=2
         ?' · <a id="lp-original-report" href="'+esc(ownerOrigin(env)+"/"+path+"/")+'" rel="noreferrer" referrerpolicy="no-referrer" style="color:inherit;text-decoration:underline;display:inline-block;padding:6px 0">'+(fastVersion(renderVersion)?"原始报告（部署后可访问，需要密码）":"原始报告（需要密码）")+'</a>'
         :"";
-      el.prepend('<div style="font:14px/1.5 system-ui;padding:12px 16px;border-bottom:1px solid #aaa;overflow-wrap:anywhere">Lemon Pages · '+(fastVersion(renderVersion)?"Commit 快照分享":"临时分享")+' · 到期 '+esc(new Date(expiresAt).toISOString())+original+'</div>',{html:true});
+      el.prepend('<div style="font:14px/1.5 system-ui;padding:12px 16px;border-bottom:1px solid #aaa;overflow-wrap:anywhere">Lemon Pages · '+(fastVersion(renderVersion)?"Commit 快照分享":fallback?"降级静态分享（部分图片不可用）":"临时分享")+' · 到期 '+esc(new Date(expiresAt).toISOString())+original+'</div>',{html:true});
       if(componentVersion(renderVersion))el.append('<script data-to-pages-report-script="components-v1">'+COMPONENTS_V1+'</script>',{html:true});
     }});
   const res=rewrite.transform(new Response(source,{headers:{"Content-Type":"text/html; charset=utf-8"}}));
   const body=await res.arrayBuffer();
-  if(missing)throw new Error("required local image missing from share allowlist");
+  if(missing&&!fallback)throw new Error("required local image missing from share allowlist");
   if(body.byteLength>25*1024*1024||selected.size>100)throw new Error("snapshot size limit");
   let total=body.byteLength;
   for(const f of selected)total+=report.files[f].bytes;
@@ -322,11 +332,29 @@ async function createShare(env,path,minutes,mode="static"){
   const id=random(16);
   const createdAt=Date.now(),expiresAt=createdAt+minutes*60000;
   const source=await checkedAsset(env,path,"index.html",report.files["index.html"]);
-  if(mode==="interactive"&&!interactiveEligible(report))throw new Error("interactive share requires a single HTML file");
-  const renderVersion=mode==="interactive"?INTERACTIVE_VERSION:chooseRenderVersion(source,false);
-  const {body,selected}=mode==="interactive"
-    ?{body:interactiveShell(env,{path,title:report.title,expiresAt}),selected:new Set()}
-    :await staticSnapshot(env,path,report,source,expiresAt,renderVersion);
+  // All alternatives are prepared before the single registry mutation.
+  // Authentication, source integrity and registry errors never trigger retries.
+  let renderVersion,prepared,autoFallback=false;
+  const interactive=()=>{
+    if(!interactiveEligible(report))throw new Error("interactive share requires a single HTML file");
+    renderVersion=INTERACTIVE_VERSION;
+    return {body:interactiveShell(env,{path,title:report.title,expiresAt,autoFallback}),selected:new Set()};
+  };
+  if(mode==="interactive"){
+    prepared=interactive();
+  }else{
+    renderVersion=chooseRenderVersion(source,false);
+    try{prepared=await staticSnapshot(env,path,report,source,expiresAt,renderVersion);}
+    catch{
+      autoFallback=true;
+      try{prepared=interactive();}
+      catch{
+        renderVersion=FALLBACK_VERSION;
+        prepared=await staticSnapshot(env,path,report,source,expiresAt,renderVersion);
+      }
+    }
+  }
+  const {body,selected}=prepared;
   const files={"index.html":{type:"text/html; charset=utf-8",sha256:await digest(body),bytes:body.byteLength}};
   // build.py has verified the exact deployment asset inventory. Each referenced
   // image is checked again by hash before being served. Avoid one subrequest per
@@ -334,7 +362,7 @@ async function createShare(env,path,minutes,mode="static"){
   for(const f of [...selected].sort())files[f]=report.files[f];
   if(expiresAt<=Date.now())throw new Error("share preparation exceeded TTL");
   const record={id,path,title:report.title,version:report.version,createdAt,expiresAt,revokedAt:null,
-    sourceSha256:report.files["index.html"].sha256,renderVersion,files};
+    sourceSha256:report.files["index.html"].sha256,renderVersion,files,...(autoFallback?{autoFallback:true}:{})};
   await registry(env).insert(record);
   return record;
 }
@@ -484,7 +512,7 @@ async function admin(req,env,url,fetcher){
         const record=await createShare(env,p,1440,interactiveShare?"interactive":"static");
         const result={url:await shareUrl(env,record.id),expires_at:record.expiresAt,
           source_sha256:record.sourceSha256,content_sha256:record.files["index.html"].sha256,
-          content_bytes:record.files["index.html"].bytes,...(interactiveShare?{mode:"interactive"}:{})};
+          content_bytes:record.files["index.html"].bytes,mode:isInteractive(record)?"interactive":record.renderVersion===FALLBACK_VERSION?"fallback":"static",...(record.autoFallback?{auto_fallback:true}:{})};
         return common(new Response(JSON.stringify(result),{status:201,headers:{"Content-Type":"application/json; charset=utf-8"}}));
       }catch{return text(interactiveShare?"Cannot create interactive share":"Cannot create static share",409);}
     }
