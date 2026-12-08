@@ -498,6 +498,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <p><strong>版本对比</strong>。两次运行只有在冻结数据、评分版本、案例摘要和运行指纹（运行时、Bot 指令、依赖锁文件、构建产物）一致时才比较；不一致直接拒绝，不给出“无变化”。旧运行缺少这些字段，与当前运行比较会明确返回阻塞。</p>
 <p><strong>每日任务</strong>。每天首次运行前检查 Provider、SSO、MySQL、回归集、采集水位和目标分支拉取，缺失时写入具体阻塞项。每次尝试都采集到当次截止，采集失败不推进水位，当天最多重试三次，没有新告警的日子也回放回归集。</p>
 <p><strong>每日任务</strong>。合入 main 后用同一份日常脚本重跑：preflight 检查通过，采集 16 页、3006 条记录，取到 2 条电话告警，其中一条是本次新到达的告警，说明每次尝试按当次截止重新采集；当日样本 2 例与固定回归集 3 例全部 PASS，结果写入当日状态文件。</p>
+<p><strong>前置检查与失败语义</strong>。真实 CLI 下缺少 Provider 时整日任务立即写 <code>preflight_missing:provider</code> 并退出；回归集数据缺失时报 <code>preflight_missing:regression</code>。用真实样本的副本把一例的触发报文置空后，入口拒绝、不会创建 Task，该案例判 FAIL（生命周期失败、诊断未验证），其余案例继续执行，整次结果不是环境阻塞；报告对未完成案例指向其部分回执。这个场景在收尾时暴露过报告生成把失败运行误报成阻塞的缺陷，已修复并复验。</p>
 <p><strong>每日 cron</strong>。真实非交互执行已经跑通：进程树里 <code>node</code> 由 <code>sh -c</code> 启动，再上层是 cron 本身。那一次由 cron 自己拉取目标分支最新提交（再和服务端代码一起回放改动后的回放脚本），当日样本 2 例与回归集 3 例全部 PASS，结果写入当日状态文件。密钥不在 crontab、仓库或日志中。</p>
 <p><strong>工程检查</strong>。<code>npm run check</code>（lint / RDS schema / tsc）通过；回放单测 21 项全部通过。</p>
 <h2 id="section-6">遗留事项</h2>
