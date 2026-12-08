@@ -1,0 +1,785 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Bots V7：响应式 Bot 与 Kanban 应用最终执行方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="section-1">Rook Bots V7：响应式 Bot 与 Kanban 应用最终执行方案</h1>
+<p>2026-12-08（北京时间） · Final Review · READY TO IMPLEMENT · 基线 d95ec5b</p>
+<h2 id="section-2">0. 最终放行与范围</h2>
+<p>用户确认：Bot 是响应式业务能力，当前应用入口为 Kanban；SuperAgent 调度并持续执行；Chat 后续开放同一能力，Bot Group 更远期。反馈工作必须回到反馈 Kanban，告警回到告警 Kanban。产品统一称 Bot（复数 Bots），不建设独立工作台。V7 取代 V1–V6，以下正文是唯一实施契约，不叠加旧版本中的候选范围。</p>
+<p>结论：三个前置专项均已实际合入 main，可以开始本期实施。已合入不等于全部专项验收通过；不等待完整 CLI parity 或全部性能优化。当前基线最终 CI、真实受限执行、私有反馈、咨询及实际告警诊断仍按本方案验收。用户本次要求的是最终方案审核，不是启动开发或发布。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">阶段</th>
+<th scope="col">范围</th>
+<th scope="col">明确出口</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>当前 P0</td>
+<td>System Bots 管理、Kanban 交办及审阅、反馈/告警响应、一层直接咨询</td>
+<td>原 Task 交付、有证据的响应及持续工作，Pi / Claude Code / Codex 各自验收</td>
+</tr>
+<tr>
+<td>后续 P1</td>
+<td>在现有 Chat 显式选择同一 Bot</td>
+<td>独立对话，简单问答不需要建 Task</td>
+</tr>
+<tr>
+<td>远期 P2</td>
+<td>Bot Group，多 Bot / RD 协作</td>
+<td>共享事项及消息，复用同一 Bot 和通信契约</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>对话式配置是管理方式，不是 P0 Chat 业务应用。P0 知识类 Bot 可以在现有 Task 内回答或受咨询；普通 RD 不需要先进入 Bots 页面。直接咨询不等同 Group，多 Bot 可独立参与同一 Task。非目标：个人 Bot、自由递归调用、独立调度/Inbox、Trigger Builder、长期团队记忆、全量自动反馈调查、新 Runtime/Skill 框架。</p>
+<h2 id="section-3">1. 最新代码基线与前置依赖</h2>
+<p>实际远端 main 与本地 origin/main 一致：d95ec5b957f9d8604c0cd8dd797e04c33c92493e，2026-12-08 17:46:52 +08:00。已核对 AGENTS.md、SKILL_INSTALLATION.md、RUNTIME_CLI_PARITY_PLAN.md、RUNTIME_CONTRACTS.md、SUPERAGENT_KANBAN_STATE_MACHINE.md、STATE_DESIGN.md、UI_DESIGN.md、WEBHOOK_REPLAY.md、TODO.md 与实际调用点。开发使用此基线或含它的更新 main，而不是仍在使用的旧分支或被删除的 worktree。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">依赖</th>
+<th scope="col">实际合入与证据</th>
+<th scope="col">直接影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Webhook Replay !386、!390</td>
+<td>8237b99 / db508c8；!386 最终 92869e5 的 CI 12096697 success，Fresh 2/2、Regression 3/3，另有真实时钟单例；!390 修复失败报告</td>
+<td>采集、冻结、隔离回放、G1–G6、真实 Timer、结果保存均复用；不重写 Runner</td>
+</tr>
+<tr>
+<td>Replay TODO !392</td>
+<td>69fcc71，已记录诊断三类误判、完整 A/B runId 及日级周期核验</td>
+<td>仍须关闭与 Bot 实际验收有关的事实核对和对比，不重复构建 Eval 平台</td>
+</tr>
+<tr>
+<td>Runtime CLI Parity !389 / !393</td>
+<td>3328807 / 9811ee2；!389 的最终流水线失败，!393 修复普通 Pi step clock，9811ee2 主干 pipeline 12099366 三作业 success</td>
+<td>普通 Chat 使用稳定 HOME / 原生发现，受限 Run 仍是独立固定资源执行；不恢复 per-Run 普通 Skill copy/snapshot</td>
+</tr>
+<tr>
+<td>Native Performance Parity !391</td>
+<td>d95ec5b，候选 76e0ce0；MR 状态 merged，相关测试及独立审查通过，候选流水线 12099928 当时 rook-tests success、rook-check pending</td>
+<td>RunEvent 异步 journal、事件完整性 seal、原生 context 增量及 admission 优化已经进入主干</td>
+</tr>
+<tr>
+<td>主干 CI</td>
+<td>pipeline 12100635，审核时仍 pending/running</td>
+<td>开发前核对最终结果；失败先归因并处理相关回归，不提前声称全绿</td>
+</tr>
+<tr>
+<td>旧 Bot !337</td>
+<td>6afdb4c，未合入；相对 d95ec5b 落后 335、独有 2 提交</td>
+<td>吸收资格审阅、术语及适用测试，不整体合入，不复活旧告警/反馈写回</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>新增实际运维发现：本机有 1 条 webhook-replay-daily.sh cron，工作目录仍为已删除的 /code/b/rook-chat-render-20261203，目录和脚本都不存在。必须修复 launcher 的稳定执行目录并核验实际日级任务；不阻塞 Bot 代码开发，但阻塞日级运行验收。本次仅检查，不改 crontab。旧 !389 报告仍明确 CLI 全等价未完成，!391 仍有原生配对、durable lag 等性能项未完成；这些长期目标不作为 P0 全局前置。</p>
+<h3 id="section-4">1.1 代码对照</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">实际代码/契约</th>
+<th scope="col">已具备</th>
+<th scope="col">本期变化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>src/agents.ts / web/agents.tsx</td>
+<td>唯一 Agent 配置、owner、runtime/model、tools、visibility、enabled、enabledAt/grantRef、目录 CAS、模板、管理接口</td>
+<td>精简管理与命名；少量能力字段、配置草稿；去除新建隐式 Pi；模板切换不继承旧授权</td>
+</tr>
+<tr>
+<td>src/kanban.ts / src/agent-tasks.ts / kanban-actions.ts</td>
+<td>Task、参与、assignAgent/followUpAgent、Run/Wait/Timer/Memory/Outbox、builtin Rook 审阅</td>
+<td>复用；将合资格审阅从固定 builtinAgentId 收敛到稳定 Bot ID；新增私有反馈来源</td>
+</tr>
+<tr>
+<td>feedback-task.ts / feedback-analysis.ts / feedback-admin.ts / bot-conversations.ts</td>
+<td>差评唯一 planning Task、自动问题提炼、旧独立分析 POST/GET、feedbackEvidence、受限历史读取</td>
+<td>正式调查回原 Task；旧 POST 排空停止新工作；保留自动问题提炼兼容；三 Runtime 受限执行</td>
+</tr>
+<tr>
+<td>alarm-deliveries.ts / alarm-webhook.ts / alarm-tools.ts</td>
+<td>episode、投递去重、告警 Task、来源 fence、读操作交集</td>
+<td>复用现有协议，真实领域配置与诊断，接入直接咨询</td>
+</tr>
+<tr>
+<td>chat/manager.ts / session-skills.ts / native.ts / isolated.ts / runtime/*</td>
+<td>普通 stable HOME、受限 snapshot、三 Runtime 执行与现有 MCP / RPC 工具通道</td>
+<td>只扩充必要的受限 Bot 能力与工具注册，不修改普通 Chat 的原生行为</td>
+</tr>
+<tr>
+<td>chat/event-journal.ts / chat/store.ts</td>
+<td>展示事件异步写、eventCoverage: partial、持久 started_tools/pending_tools、Run/lease 结算</td>
+<td>证据完整性显式投影；业务咨询/反馈回执不能由展示事件推断</td>
+</tr>
+<tr>
+<td>scripts/webhook-replay/* / WEBHOOK_REPLAY.md</td>
+<td>冻结采集/回放、实际 Scheduler、compare、score、daily</td>
+<td>复用实际接口，补三 Runtime 执行配置与证据核验，修复 cron 路径</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-5">2. 架构与统一 Bot 定义</h2>
+<figure><svg class="engineering" style="display:block;max-width:344px;width:100%;height:auto;margin:auto" viewBox="0 0 344 325" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="v5arch-title v5arch-desc"><title id="v5arch-title">当前 Kanban 受理工作，SuperAgent 按 Bot 配置调度原生 Runtime</title><desc id="v5arch-desc">当前 Kanban 受理工作，SuperAgent 按 Bot 配置调度原生 Runtime；Chat 和 Bot Group 后续复用，不预建独立执行系统。</desc><defs><marker id="v5arch-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="var(--muted)"/></marker></defs><g data-role="node"><rect x="6" y="8" width="156" height="72" rx="6" fill="var(--accent)" fill-opacity=".06" stroke="var(--accent)" stroke-width="1.2"/><text x="84.0" y="28.0" font-size="15" text-anchor="middle" fill="currentColor">Kanban Task</text><text x="84.0" y="49.0" font-size="15" text-anchor="middle" fill="currentColor">当前业务入口</text><text x="84.0" y="70.0" font-size="15" text-anchor="middle" fill="currentColor">协作 · 人工验收</text></g><g data-role="node"><rect x="182" y="8" width="156" height="72" rx="6" fill="var(--accent)" fill-opacity=".06" stroke="var(--accent)" stroke-width="1.2"/><text x="260.0" y="28.0" font-size="15" text-anchor="middle" fill="currentColor">Bot Definition</text><text x="260.0" y="49.0" font-size="15" text-anchor="middle" fill="currentColor">职责 · Skills · Tools</text><text x="260.0" y="70.0" font-size="15" text-anchor="middle" fill="currentColor">运行身份与授权</text></g><path d="M84 80 V110" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5arch-arrow)"/><path d="M260 80 V110" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5arch-arrow)"/><g data-role="node"><rect x="12" y="110" width="320" height="91" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="172.0" y="139.5" font-size="15" text-anchor="middle" fill="currentColor">现有 SuperAgent</text><text x="172.0" y="160.5" font-size="15" text-anchor="middle" fill="currentColor">Inbox · Scheduler · Queue</text><text x="172.0" y="181.5" font-size="15" text-anchor="middle" fill="currentColor">Run · Wait · Timer · Recovery</text></g><path d="M172 201 V233" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5arch-arrow)"/><g data-role="node"><rect x="12" y="233" width="320" height="76" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="172.0" y="255.0" font-size="15" text-anchor="middle" fill="currentColor">现有 Native Runtime</text><text x="172.0" y="276.0" font-size="15" text-anchor="middle" fill="currentColor">Pi · Claude Code · Codex</text><text x="172.0" y="297.0" font-size="15" text-anchor="middle" fill="currentColor">同一业务契约</text></g></svg><figcaption>当前 Kanban 受理工作，SuperAgent 按 Bot 配置调度原生 Runtime；Chat 和 Bot Group 后续复用，不预建独立执行系统。</figcaption></figure>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">模块</th>
+<th scope="col">职责</th>
+<th scope="col">边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kanban</td>
+<td>来源、Task、人工协作、进展、验收</td>
+<td>不负责执行与调度</td>
+</tr>
+<tr>
+<td>Bot</td>
+<td>职责、领域知识、获准能力、响应与分析</td>
+<td>不自建任务/调度系统</td>
+</tr>
+<tr>
+<td>SuperAgent</td>
+<td>事件受理、可靠调度、Session/Run、Queue、Wait、Timer、Memory、恢复、结果回传</td>
+<td>不承担领域判断</td>
+</tr>
+<tr>
+<td>Native Runtime</td>
+<td>原生模型、Skill、工具、Session 与 context</td>
+<td>不承担业务状态和身份授权</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>保留 Agent（内部代码名）及已有 id/name/description/instruction/runtime/model/owner/visibility/tools/enabled/enabledAt/grantRef。建议最小新增：skills（可选系统公共领域 Skill 名称）、consultBotIds（可咨询目标的稳定 ID），以及 !337 已有设计的 reviewEnabled（管理员授权交付审阅，内置 Rook 保持资格）。不以 alarm/feedback/knowledge/chief 划分不同 Bot 类型，不新增表或独立配置服务。skills 是领域知识选择而非任意文件 ACL；真实可用性及授权由现有安装与受限资源机制决定。旧字段缺省保持兼容，旧 Bot 不自动获 peer 或 review 授权。API 使用现有 Agents.create/update/remove 与目录 CAS，增加实际字段校验；新增创建请求幂等回执复用 ConfigurationStore。模型建议不能直接保存或发放授权。</p>
+<p>owner 在创建时确定，内置 Rook 沿用管理员绑定；发起人、运行 owner、Task 角色和来源授权分别校验。group 仅代表可触发，非 owner 资源共享。配置更新对新 Run 生效；runtime/model 改变必须明确产生新运行代次/Session（当前 parseAgent 只对内置 Rook 的 runtime 变化更新时间，需补齐其他 Bot），避免沿用不匹配的旧 Session。新增 skills/peer/review 以及既有 tools/visibility 的授权变化纳入 grantRef 或现有等价授权版本；已提交的业务回执保留，旧 claim/Wait/咨询在受影响的权限或来源失效时不得继续。Instruction 普通修改不必无条件废弃旧工作：新 Run 读取实际目录 revision，仍需履行有效授权。</p>
+<h3 id="section-6">2.1 Runtime 与公共 Skill：直接继承最新契约</h3>
+<p>普通 Chat 的 stable HOME、SSO、Workspace、个人配置/env 不因 Bot 需求改变。AGENTS.md 已增加原生 CLI 等价和 runtime-gate 约束；公共 Skill 按系统安装管理，Runtime 原生发现，禁止新增普通 Chat per-Run 枚举、复制、快照、哈希、默认 Skill、禁用原生配置或新 adapter。用户级 Skill 不因 System Bot 运行在 owner 下自动进入 Bot 的受限知识。</p>
+<p>实际 latest ordinaryRun（chat/native.ts）区分 review、runContext、feedbackAnalysis 和 tools 限制；chat/manager.ts、session-skills.ts 已保留受限固定资源路径，backgroundReview 非 feedbackAnalysis 的 skillBinding 仍是空 paths。因此 Bot 不能简单套普通 Chat 的 stable HOME，也不能把 owner 个人 HOME 全部授予受限 Task。新 Bot 配置的系统公共 Skill 按现有安装 catalog、bind/capture、SkillExecutionBinding / 固定资源授权及各 Runtime 原生受限入口接入；确需多个系统 Skill 时仅扩展已有选择/绑定逻辑，不另造 Loader、目录、版本平台。以现有安装来源/实际授权确定选择，缺失明确错误，不默认为 magpie-mode 或借用户私有资源。只对真实受限 Run 使用必要的 snapshot；普通 Chat 不受影响。管理页展示实际可选 Skill、运行配置和授权摘要，部署后使用原有更新机制。Pi 使用 RPC 路径，不退回 SDK；Claude Code、Codex 走各自原生接口。现有 runtime-gate 棘轮不能通过自动刷新基线逃避，若影响普通路径必须跑 CLI 差分探针与用户隔离回归。</p>
+<h2 id="section-7">3. 当前业务响应与审阅</h2>
+<figure><svg class="engineering" style="display:block;max-width:344px;width:100%;height:auto;margin:auto" viewBox="0 0 344 382" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="v5response-title v5response-desc"><title id="v5response-title">响应不是统一 Workflow：有些直接完成，有些经 Wait、Timer 或咨询继续</title><desc id="v5response-desc">响应不是统一 Workflow：有些直接完成，有些经 Wait、Timer 或咨询继续；业务终态归原 Task。</desc><defs><marker id="v5response-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="var(--muted)"/></marker></defs><g data-role="node"><rect x="12" y="8" width="320" height="57" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="172.0" y="31.0" font-size="15" text-anchor="middle" fill="currentColor">业务事件 / RD 明确交办</text><text x="172.0" y="52.0" font-size="15" text-anchor="middle" fill="currentColor">告警 · 反馈 · 需求审阅</text></g><path d="M172 65 V86" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5response-arrow)"/><g data-role="node"><rect x="12" y="86" width="320" height="62" rx="6" fill="var(--accent)" fill-opacity=".06" stroke="var(--accent)" stroke-width="1.2"/><text x="172.0" y="111.5" font-size="15" text-anchor="middle" fill="currentColor">原 Kanban Task</text><text x="172.0" y="132.5" font-size="15" text-anchor="middle" fill="currentColor">来源 · 参与 · 当前授权</text></g><path d="M172 148 V169" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5response-arrow)"/><g data-role="node"><rect x="12" y="169" width="320" height="64" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="172.0" y="195.5" font-size="15" text-anchor="middle" fill="currentColor">SuperAgent 调度 Bot</text><text x="172.0" y="216.5" font-size="15" text-anchor="middle" fill="currentColor">理解 · 取证 · 响应</text></g><path d="M59 233 V260" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5response-arrow)"/><path d="M172 233 V260" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5response-arrow)"/><path d="M285 233 V260" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5response-arrow)"/><g data-role="node"><rect x="4" y="260" width="110" height="54" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="59.0" y="292.0" font-size="15" text-anchor="middle" fill="currentColor">直接交付</text></g><g data-role="node"><rect x="117" y="260" width="110" height="54" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="172.0" y="281.5" font-size="15" text-anchor="middle" fill="currentColor">Wait / Timer</text><text x="172.0" y="302.5" font-size="15" text-anchor="middle" fill="currentColor">原参与续接</text></g><g data-role="node"><rect x="230" y="260" width="110" height="54" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="285.0" y="281.5" font-size="15" text-anchor="middle" fill="currentColor">专项咨询</text><text x="285.0" y="302.5" font-size="15" text-anchor="middle" fill="currentColor">结果回传</text></g><path d="M59 314 V337" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5response-arrow)"/><path d="M172 314 V337" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5response-arrow)"/><path d="M285 314 V337" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5response-arrow)"/><g data-role="node"><rect x="12" y="337" width="320" height="39" rx="6" fill="var(--accent)" fill-opacity=".06" stroke="var(--accent)" stroke-width="1.2"/><text x="172.0" y="361.5" font-size="15" text-anchor="middle" fill="currentColor">结果回原 Task · 人工验收</text></g></svg><figcaption>响应不是统一 Workflow：有些直接完成，有些经 Wait、Timer 或咨询继续；业务终态归原 Task。</figcaption></figure>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">场景</th>
+<th scope="col">受理</th>
+<th scope="col">结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>告警</td>
+<td>原 webhook 按 episode 创建或更新告警 Task，可信目标配置</td>
+<td>告警 Kanban：诊断、跟进、人工答复、恢复</td>
+</tr>
+<tr>
+<td>反馈</td>
+<td>原差评创建反馈组 Task，有权人明确交办完整分析</td>
+<td>反馈 Kanban：受限分析、更正回答、改进建议</td>
+</tr>
+<tr>
+<td>需求 / 领域知识</td>
+<td>原 Task 选择 Bot、交办或 @ 已参与 Bot</td>
+<td>原 Task：结论、后续沟通</td>
+</tr>
+<tr>
+<td>交付审阅</td>
+<td>当前 reviewer 显式选择合资格的 Bot</td>
+<td>原交付与审阅流程，验收仍由 RD</td>
+</tr>
+<tr>
+<td>定时复查 / Bot 咨询</td>
+<td>已有 Scheduler / 可信 typed event</td>
+<td>原参与续接，不另开业务任务</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>复用 AgentTasks.submitEvent、AgentEventInbox、Queue、Task participation/Memory、Run/Wait/Timer/Outbox。人类交办与可信系统事件分别绑定来源，不冒充 RD；Bot 任意文本的 @ 不触发。Bot 未参与时仍走现有邀请机制，后续 @ 和答复走既有 action。不同 Bot 可在同一 Task 有各自上下文。Run 完成不等于响应义务结束，更不等于 Task 验收；没有继续义务就结束，缺人工资料才 Wait，需要复查才 Timer，等待咨询不占模型执行槽。Task 关闭、参与结束、来源/授权失效阻断新写回；空闲不调用模型，静默复查不重复通知。</p>
+<p>吸收 !337 的有效部分：产品文案、可选 reviewEnabled/isReviewAgent、现有 requestRookReview 可选 targetAgentId、审阅用例。保持旧请求未指定时默认内置 Rook。原 Task 同一时刻一个审阅绑定；选择不同 Bot 时，同事务结束旧绑定、失效其未消费 Wait/Timer 和旧 delivery claim，原有审阅 Run 即使结束也不能写回。最新代码中 review admission、scheduleReview/fireReviewTimers、withActiveClaim、agentWrite、annotations、历史 Run 读取仍多处固定 builtinAgentId；将它们统一按当前可信 binding ID/owner/grant/deliveryId 校验，不能只加 UI 选择器。reviewEnabled 变更仅管理员，资格撤销立即阻止受影响后续工作。既有审阅保留受限工具及资料边界，不因资格扩大为 owner 全权限。复用原状态机与测试，不另造 Review Bot 类型，不复制 !337 的旧独立结果写回，也不直接 merge/rebase 整个旧 MR。</p>
+<h2 id="section-8">4. 界面和统一命名</h2>
+<p><strong><a href="#ui-design">查看精简管理与 Kanban 应用视觉稿</a></strong>。</p>
+<figure id="ui-design"><div class="report-grid"><section style="min-width:0;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--surface)"><strong style="font-size:16px">Bots</strong><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">管理员 · 仅配置管理</div><hr style="margin:10px 0"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0"><span style="font-size:13px;display:inline-block;padding:5px 10px;border-radius:6px;border:1px solid var(--accent);color:var(--accent);line-height:1.4">＋ 新建 Bot</span></div><div style="padding:11px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><strong style="font-size:14px">告警分析</strong><span class="muted" style="font-size:12px">启用 · 告警来源</span></div><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">响应告警、取证、跟进恢复</div></div><div style="padding:11px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><strong style="font-size:14px">反馈分析</strong><span class="muted" style="font-size:12px">启用 · 反馈 Kanban</span></div><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">核对原问答、分析及改进建议</div></div><div style="padding:11px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><strong style="font-size:14px">模型工程</strong><span class="muted" style="font-size:12px">启用</span></div><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">专项领域问答与咨询</div></div><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">点击名称编辑。没有独立工作、Chat 或调度页。</div></section><section style="min-width:0;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--surface)"><strong style="font-size:16px">新建 Bot</strong><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">唯一编辑器 · 配置草稿</div><hr style="margin:10px 0"><div style="margin:10px 0;min-width:0"><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">描述职责</div><div style="font-size:13px;border:1px solid var(--line);border-radius:5px;padding:7px 9px;overflow-wrap:anywhere">核对真实告警证据，持续跟进恢复。</div></div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0"><span style="font-size:13px;display:inline-block;padding:5px 10px;border-radius:6px;border:1px solid var(--line);color:var(--ink);line-height:1.4">生成配置建议</span><span style="font-size:13px;display:inline-block;padding:5px 10px;border-radius:6px;border:1px solid var(--line);color:var(--ink);line-height:1.4">模板</span></div><div style="margin:10px 0;min-width:0"><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">名称</div><div style="font-size:13px;border:1px solid var(--line);border-radius:5px;padding:7px 9px;overflow-wrap:anywhere">告警分析</div></div><div style="margin:10px 0;min-width:0"><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">运行配置</div><div style="font-size:13px;border:1px solid var(--line);border-radius:5px;padding:7px 9px;overflow-wrap:anywhere">请选择可用 Runtime / Model</div></div><div style="margin:10px 0;min-width:0"><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">使用范围</div><div style="font-size:13px;border:1px solid var(--line);border-radius:5px;padding:7px 9px;overflow-wrap:anywhere">仅创建者 / 默认组</div></div><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">能力与授权 ▸ 公共 Skills、Tools、咨询对象（未授予）</div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0"><span style="font-size:13px;display:inline-block;padding:5px 10px;border-radius:6px;border:1px solid var(--accent);color:var(--accent);line-height:1.4">创建</span><span style="font-size:13px;display:inline-block;padding:5px 10px;border-radius:6px;border:1px solid var(--line);color:var(--ink);line-height:1.4">取消</span></div></section><section style="min-width:0;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--surface)"><strong style="font-size:16px">告警 Kanban · 原 Task</strong><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">RD / 当前授权的处理人</div><hr style="margin:10px 0"><div style="padding:11px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><strong style="font-size:14px">告警已触发</strong><span class="muted" style="font-size:12px">跟进中</span></div><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">实际规则与采样待核对</div></div><div style="padding:11px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><strong style="font-size:14px">告警分析 Bot</strong><span class="muted" style="font-size:12px">等待答复</span></div><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">证据：规则、监控采样与时间窗</div></div><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">请确认错误码是否来自下游依赖。</div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0"><span style="font-size:13px;display:inline-block;padding:5px 10px;border-radius:6px;border:1px solid var(--accent);color:var(--accent);line-height:1.4">在此 Task 答复</span><span style="font-size:13px;display:inline-block;padding:5px 10px;border-radius:6px;border:1px solid var(--line);color:var(--ink);line-height:1.4">查看证据</span></div><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">复查和恢复使用原 Task，不跳 Bot 工作台。</div></section><section style="min-width:0;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--surface)"><strong style="font-size:16px">反馈 Kanban · 原 Task</strong><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">授权反馈管理员</div><hr style="margin:10px 0"><div style="padding:11px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><strong style="font-size:14px">用户差评</strong><span class="muted" style="font-size:12px">规划中</span></div><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">原问题及回答仅授权查看</div></div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0"><span style="font-size:13px;display:inline-block;padding:5px 10px;border-radius:6px;border:1px solid var(--accent);color:var(--accent);line-height:1.4">交办反馈分析 Bot</span></div><div style="padding:11px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><strong style="font-size:14px">分析已完成</strong><span class="muted" style="font-size:12px">受限结果</span></div><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">原因、更正回答、改进建议</div></div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0"><span style="font-size:13px;display:inline-block;padding:5px 10px;border-radius:6px;border:1px solid var(--line);color:var(--ink);line-height:1.4">查看受限分析</span><span style="font-size:13px;display:inline-block;padding:5px 10px;border-radius:6px;border:1px solid var(--line);color:var(--ink);line-height:1.4">共享必要结论</span></div><div class="muted" style="font-size:12px;line-height:1.5;margin:4px 0">普通 RD 仅见获准状态及已共享内容；不暴露原 Run。</div></section></div><figcaption>V7 关键界面（合成视觉稿，不是实际产品截图）：Bot 管理只有列表和编辑器，业务使用及结果归各自 Kanban Task。</figcaption></figure>
+<p>Bots 页面只负责创建、编辑、启停、授权和实际可用性；列表显示名称、职责、启用/未就绪/停用，必要来源摘要。一个编辑窗口，一个保存路径，无 Bot 专属 Chat 工作区、四页签、工作管理、计划管理、Group 页。Task 的既有 Bot selector、Timeline、Wait/Timer、证据与结果入口承担业务操作。普通 RD 直接在原 Task 交办，不要求访问管理页。保留已有 owner-only /agents 深链及历史只读结果。</p>
+<p>新建先描述职责，可选择现有模板或手填同一草稿（交付审阅、告警分析、需求梳理、反馈分析，可增领域知识）。模板只带入建议，不复制 grant、凭据、owner、历史或自动任务；切换模板清除旧能力建议，已明确选择的 Runtime/范围保持并复核。展示名称、职责、Runtime/model 与权限摘要；公共 Skills、Tools、咨询和审阅资格按需展开。管理员可以自然语言生成可信结构化配置提案（bot_config_propose 候选名），基于同一 schema 与保存接口，不建立 Builder 服务、不让普通 Bot 执行管理写入。提案由服务端绑定当前管理员，取消无副作用，只有明确保存才生效；先实现模板/手填可用，再验证真实提案，U2 属于本期。新建明确 Runtime、有效模型或明确采用其 owner 默认，拒绝无 Runtime 的新建而非 fallback 到 Pi；旧记录及未修改字段兼容。重复 mutationId/requestId + 同载荷返回原 botId/回执，异载荷或目录 revision 冲突提示保留草稿，不覆盖新 grant。启用不意味着绑定生产来源或立即执行。只在必要的现有 UI 显示真实状态与权限，沿用 ModelPicker/dialog/设计 token。</p>
+<p>产品文案统一：导航 Bots、创建/编辑 Bot、交办 Bot、移除 Bot、Bot 身份/记忆、等待 Bot、错误提示、通知、模板、aria-label、title 和新文档。web/agents.tsx、sidebar.tsx、main.tsx、kanban.tsx、chat-activity.ts，以及 src/agent-tasks.ts、agents.ts、kanban.ts、preview-features.ts、server.ts 的产品文案须核对。内部 Agent/AgentTasks、数据库字段、/api/agents、旧深链、旧错误码保持。previousRookDescription 等历史匹配值不要批量替换。Runtime 原生 subagent 使用“委派执行”等实际机制，不把外部凭据授权与 Bot 配置混淆。不创建命名框架，只用现有 UI/测试覆盖修改的实际入口。</p>
+<h2 id="section-9">5. 反馈 Kanban：私有来源的一次完整调查</h2>
+<h3 id="section-10">5.1 唯一入口和兼容</h3>
+<p>ensureFeedbackTask 保持差评按 feedbackId 与既有 manual_request_key 空值唯一自动 Task、planning、反馈组和人工 triage；好评不建 Task。已有 Task/手动移交语义保留。正式调查仅通过反馈 Task 内“交办反馈分析 Bot”，当前不新增自动完整分析、全量调查或 Trigger Builder；已存在的自动问题提炼保持 applyFeedbackProblem 引句校验、planning/taskRevision/description CAS。只有行为等价且不双写时才进一步收敛其内部受理，不强制与本次完整调查同改。新正式调查接入现有 Task participation，而非从新 UI 调旧 /analysis POST；旧 GET 历史只读，新语义开启前排空旧 POST，全部兼容实例到位后拒绝旧新建并指引原 Task。切换时同一来源版本的完整调查不双派发；人工明确重新调查用新请求及参与代次，重复提交同请求幂等。分析完成不自动 handled，不自动发布更正答复给原用户或关闭 Task。</p>
+<h3 id="section-11">5.2 可信来源与权限</h3>
+<ul>
+<li>正式反馈调查由明确授权的 Task action 产生 typed source，绑定 taskId、feedbackId、sourceVersion、activityId、发起人、Bot ID/owner/grant、参与代次。仅原反馈分析权限的管理员发起且运行 owner 有对应权限；普通 assignee/reviewer 的反馈正文阅读权并不授予完整原 Run 调查权。普通 Bot 交办只读已有显式共享 Task 材料。</li>
+<li>单 Task/Bot 只允许一个有效参与。完整调查使用独立新参与代次及 Session，不与普通 Task 上下文混用；已有不兼容活跃参与先结束，不隐式提升。复用 agentTaskSession/participationWorkRef 及 claim fence，受限来源和授权改变后失效。P0 私有完整调查是单次结果交付，缺证据如实列出，不增私有 Wait/Timer/consultation 或共享 Memory。更复杂继续协作在获得明确共享材料后使用普通 Task 交办。</li>
+<li>feedbackEvidence 取原 Turn/Run/工具事件，当前代码无法证明原 Run 的实际装载 Skill、完整 prompt 或当前 Session model 就是原模型，不编造；可复用获授权 Observer 的真实记录。!391 新增 eventCoverage: partial，必须把该标记及事件读取失败/缺失作为取证质量输出；部分事件仅作已观察证据，不能推出未观察工具未调用、根因已证实或可安全重跑。</li>
+<li>保留现有 feedbackTools 的只读 operation 列表，但新路径必须使用显式 Bot tools 与 source allowlist 的交集；空 grant 为无业务查询。当前 feedbackTools 空列表反而允许 readOperations，是需修复的旧语义，不向新路径传播。ClawSec 仍用真实 SSO 与原准入；模型传来的外部材料、路径或请求不是授权。</li>
+<li>当前 native.ts 的 feedbackAnalysis 标记与 pi-feedback-tools.ts 只有 Pi 专用 feedback_connector/skill_read/feedback_read，且直接拒绝其他 Runtime。新 Task 受限来源不能靠删除该判断或仅套普通执行解决。复用现有固定 Skill 资源、ClawSec shim 与公共 Rook tool 注册/MCP/RPC 通道，将已存在的 feedback_connector describe/call 能力注册到三 Runtime 的可信受限绑定；尽量复用其 schema/实际实现，原生 Skill 按已获准系统资源装载，必要参考文件只能读授权目录。Claude Code 使用已有 restrictedTools 的工具 allowlist/strictMcpConfig；Codex 使用现有 model-only/read-only 受限入口与获准 Rook MCP，确保无任意 shell/写工具/私有 HOME 扩张；Pi 保持 RPC 的受限工具集合。若现有 model-only 禁用授权 Skill 原生发现，扩展最窄的已授权受限配置，不放宽普通运行或增加私有 Loader。真实三 Runtime 必须证明原 Skill、只读取证和拒绝外部写；不以删掉 Pi 专用 guard 或 prompt 约束替代执行边界。</li>
+<li>现有 manager.ts 的 memoryAllowed 可以令 bindScheduleTools 同时注册 data_register；新受限来源必须按具体能力显式传入 tool handler，不从一般 Memory 或 scheduleAllowed 推导额外能力。私有调查不允许普通 schedule_<em>、data_register、bot_</em>、普通共享 Memory 或任意原生写能力。以真实 provider 工具列表与越权操作测试验收，非只检查 UI。</li>
+</ul>
+<h3 id="section-12">5.3 状态、版本与结算</h3>
+<figure><img src="feedback.svg" alt="反馈 Task 受限分析状态图" style="display:block;max-width:100%;height:auto;width:680px;margin:auto"><figcaption>前期实际 TLC 生成的反馈状态图：146 状态、384 转换；7 个图示状态和 15 条边。</figcaption></figure>
+<p>复用现有 AgentInput/participations/batches/Run 等持久记录，新增最小 feedback source 元数据和回执引用。sourceVersion 由当前源记录的单调 updated_at、关联 ID/分享状态与必要 digest 表示；saveFeedback 已在内容变化时推进 updated_at，但 FeedbackAdmin.handle 只改 handled_at，handled→unhandled 可能回到同一状态形成 ABA。修复有效处理状态变化的单调版本或用现有事务内等价 generation fence；不得用时间相等、当前 rating 相等或无关 Task revision 代替来源变更。来源修改/撤回/handled/unhandled、授权变化、Task 关闭或新参与使旧 claim 失效。问题提炼继续严格保护人工正文；完整调查不因无关评论而无效。</p>
+<p>事务锁顺序：现有 store.withLease / Queue admission 先持 Session；反馈创建、handled 写路径是 feedback row→Task；现有 agentWrite/Task action 先锁 Task、再 Inbox。本期新增受限 action、admission、settle、取证授权按 Session（若已持有）→反馈源→Task→Inbox/claim 的有序路径组织。需要先无锁读关联只用作定位，实际锁内重新核对 taskId/feedbackId/版本和当前权限。禁止在已持 Task/Inbox 回调中反向加源锁；检查配置/identity/Queue 的真实锁链，若现有机制要求调整则使用同等严格的事务版本 fence，不把跨事务一次读当最终校验。写回时来源、claim、grant、有效 Run 与唯一结算一同确认；源变更先提交则旧结果不可写回，结算先提交则历史保留但后续读取检查当前权限/来源。测试真实 saveFeedback、handle、Queue admission/agentWrite 并发及 ABA，避免死锁与覆盖人工决策。</p>
+<p>结果：原因及证据、更正回答、改进建议、未核实项。普通 Timeline 只显示状态或安全提示。沿用 feedback_result 受限活动与已存在的加密 Run/结果引用，默认不复制全文；只向当前仍具有反馈分析权限且获准原发起人/运行身份投影完整结果，不能仅依赖 canViewFeedbackSource（含 assignee/reviewer）或一般 admin-only Run 详情。普通 RD 看原有授权材料及共享结论。原有有权 RD 的显式共享动作发布必要摘要/正文，不新增审批流，不自动把原问答/Run/工具日志转成公共评论、Memory、Artifact、通知或咨询。普通 agentContext 排除私有结果。现有 Timeline、notes、Run/evidence、搜索/计数/分页/直接 API、通知投影分别验证授权；若使用现有 data tool 生成共享 Artifact，必须在另一次明确共享范围工作内授权，本期私有调查禁用。</p>
+<p>状态前期证据：V5 的反馈模型实际 TLC 146 状态、384 转换、10 项规则通过，负向 155 状态/406 转换，去掉已领取回执版本匹配后 CurrentResult 失败（旧版结果写入新版本）。本轮沿用已验证的来源/claim 抽象，不因更新文档重新跑同一模型；ABA 是实现层新增反例要求。抽象模型不证明真实 ACL、锁序、任意并发、数据不泄漏或活性，实际 F1–F6 回归不可省。</p>
+<h2 id="section-13">6. 告警 Kanban：实际应用及回放</h2>
+<figure><svg class="engineering" style="display:block;max-width:344px;width:100%;height:auto;margin:auto" viewBox="0 0 344 389" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="v5alarm-title v5alarm-desc"><title id="v5alarm-title">告警沿用现有 episode、Wait、Timer 与 Recovery</title><desc id="v5alarm-desc">告警沿用现有 episode、Wait、Timer 与 Recovery；恢复后旧来源不再写回，Task 仍由 RD 验收。</desc><defs><marker id="v5alarm-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="var(--muted)"/></marker></defs><g data-role="node"><rect x="12" y="8" width="320" height="60" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="172.0" y="32.5" font-size="15" text-anchor="middle" fill="currentColor">Cloud Alarm Webhook</text><text x="172.0" y="53.5" font-size="15" text-anchor="middle" fill="currentColor">firing / resolved</text></g><path d="M172 68 V91" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5alarm-arrow)"/><g data-role="node"><rect x="12" y="91" width="320" height="59" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="172.0" y="115.0" font-size="15" text-anchor="middle" fill="currentColor">既有 episode / Task</text><text x="172.0" y="136.0" font-size="15" text-anchor="middle" fill="currentColor">去重 · source fence</text></g><path d="M172 150 V173" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5alarm-arrow)"/><g data-role="node"><rect x="12" y="173" width="320" height="65" rx="6" fill="var(--accent)" fill-opacity=".06" stroke="var(--accent)" stroke-width="1.2"/><text x="172.0" y="200.0" font-size="15" text-anchor="middle" fill="currentColor">主 Bot · 原 Task Session</text><text x="172.0" y="221.0" font-size="15" text-anchor="middle" fill="currentColor">真实规则/Moni/Memory</text></g><path d="M59 238 V263" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5alarm-arrow)"/><path d="M172 238 V263" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5alarm-arrow)"/><path d="M285 238 V263" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5alarm-arrow)"/><g data-role="node"><rect x="4" y="263" width="110" height="54" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="59.0" y="284.5" font-size="15" text-anchor="middle" fill="currentColor">专项取证</text><text x="59.0" y="305.5" font-size="15" text-anchor="middle" fill="currentColor">咨询返回</text></g><g data-role="node"><rect x="117" y="263" width="110" height="54" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="172.0" y="284.5" font-size="15" text-anchor="middle" fill="currentColor">人工答复</text><text x="172.0" y="305.5" font-size="15" text-anchor="middle" fill="currentColor">Wait</text></g><g data-role="node"><rect x="230" y="263" width="110" height="54" rx="6" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)" stroke-width="1.2"/><text x="285.0" y="284.5" font-size="15" text-anchor="middle" fill="currentColor">定时复查</text><text x="285.0" y="305.5" font-size="15" text-anchor="middle" fill="currentColor">Timer</text></g><path d="M59 317 V342" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5alarm-arrow)"/><path d="M172 317 V342" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5alarm-arrow)"/><path d="M285 317 V342" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#v5alarm-arrow)"/><g data-role="node"><rect x="12" y="342" width="320" height="39" rx="6" fill="var(--accent)" fill-opacity=".06" stroke="var(--accent)" stroke-width="1.2"/><text x="172.0" y="366.5" font-size="15" text-anchor="middle" fill="currentColor">原 Task · 恢复核对</text></g></svg><figcaption>告警沿用现有 episode、Wait、Timer 与 Recovery；恢复后旧来源不再写回，Task 仍由 RD 验收。</figcaption></figure>
+<p>保留 alarm webhook 认证、incident/episode、delivery 去重、原 ROOK_ALARM_BOT_ID / ROOK_ALARM_PROCESSING / upgraded fleet gate，保持现有 Task/Memory/Wait/Timer/Outbox 状态机。生产模板与回放共用实际 Bot Definition、领域 Skill、有效 grant 和工具契约，不另写容易通过的回放 Prompt。firing 核实真实规则 querys[]、采样、对象、时窗、阈值、单位及多条件关系；必要时日志、发布和专项咨询；将平台状态、事实、候选原因与未知分别表达。沿用原 alarmSummary/question/report/followUpMinutes/alarmConclusion，人工问题只在有缺项时发生，现有补偿/连续失败升级与无实质变化静默不变。resolved 入 Inbox 与取消旧计划/occurrence 原子；旧 Run、Wait 答复或咨询不再修改当前 Memory/结果/计划/通知，平台恢复与证据确认区分，恢复时间未知写未知，人工验收 Task。</p>
+<p>最新 scripts/webhook-replay/runner.ts 已支持冻结输入、受控到期推进与 --real-timer 实际时钟；G2 现以 expectsResolved 判复查是否必需（不是旧版每例强制 Timer）。不重复修改已解决的逻辑。复用已合入 npm run webhook:replay -- collect/run/compare/score/daily、实际 HTTP、隔离 MySQL、冻结工具响应和 Scheduler；按 WEBHOOK_REPLAY.md 保持 exit 0/1/2/3 的意义。当前 runner 使用 preparePiWorkerFixture 和 fingerprint.runtime=pi，扩展已有运行配置/fixture 以覆盖三 Runtime，而非再造 Runner。最终有效配置记录真实 runtime/model/实际 Skill、授权、评分版本、数据集 digest 和 case SHA；没有实时证据可得记 REVIEW/BLOCKED，缺证不能 PASS。每个 Runtime 至少真实 Fresh/固定历史回归及适用的复查/恢复；不强求三个模型文本完全一致。仍保留真实 --real-timer 专项证明。</p>
+<p>当前 TODO.md 明确诊断误判三反例：错误声称指标始终高于阈值、仅数字加“未知”、把 97 台机器与 90 个实例混为同一口径。W3 增强事实 Eval 按指标/关系/单位/对象/时间窗与冻结观测核验，三例不得 PASS；不靠关键词堆叠，不降低 G1/G2/G6。compare 已做 digest、scoring、fingerprint 校验，仍按 SHA 取最新 run，需支持明确 runId、完整同一数据集覆盖与可比较指纹，落实不同真实版本 A/B（仅变化字段可作为显式 experiment）。将 RunEvent partial 作为诊断证据完整性输入，Lifecycle 与 Diagnosis 分离，不用一次成功 Run 代替事实正确。缺已观测关键工具证据保持 REVIEW，而不是把 partial 自动当全部失败或全量成功。修复日级 cron 旧目录：复用现有 daily.sh 和已有私有配置，选择长期稳定的合法执行入口（不得绑定短期 worktree），验证目录、脚本、北京时间门槛、真实非交互与下一自然日回执。不要改生产开关、不把凭据或原始告警数据放入报告。</p>
+<h2 id="section-14">7. Bot 间直接咨询：仅原 Task</h2>
+<p>同一原 Task 中主 Bot 可以向管理员获准的专业 Bot 发送专项问题，目标独立 Session/owner/grant/Runtime，不需要 RD 先邀请，不成为 Task participant、不获直接写回/通知或额外 Task 权限；目标只返回给源参与。允许一层多个直接咨询，不递归/广播，不提前建设 Group。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">公共工具</th>
+<th scope="col">契约</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>bot_list</td>
+<td>仅当前可信源 Run 可咨询的 ID/名称/职责</td>
+</tr>
+<tr>
+<td>bot_send</td>
+<td>targetBotId、question、必要已授权 evidenceRefs、稳定 requestId；返回持久 consultId/accepted，不同步等待目标</td>
+</tr>
+<tr>
+<td>bot_result</td>
+<td>读取同 root 下获准 receipt/结果/失败或撤权状态；不要求模型轮询</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>公共 RookToolName / chat/schedule-tools.ts bindScheduleTools / native-worker / schedule-mcp 是当前三 Runtime 共用注册通道。新增 consult handler 仅从可信 Queue/Task 绑定注册，与 schedule/data/memory handler 独立；普通 Chat 无新增默认 Bot 工具，目标咨询 Run 不注册再咨询能力，私有反馈不注册 bot_*。告警当前受限 tools 使 scheduleAllowed=false，不能通过放开 scheduleAllowed 或把 tools 改为 * 来获得 bot_send。按实际授权 handler 注册；复用 withActiveClaim（withLease + Task/Inbox 当前 claim 检查）及现有 source fencing，在 tool 调用和接收/结算/消费检查当前有效权限。源请求人须有当前任务及目标触发授权，源 Bot 配置明确 consultBotIds；目标实际 owner/当前 grant 单独校验，输入只取获准共享范围。目标操作不得超出本来源允许的资源和只读 operation 交集；不能借另一 owner/SSO 取得源无权的数据。有效期内变更权限需重新核对。Rook 公共工具注册不等于 ClawSec connector grant；私有证据仅从原授权投影获得，不把引用视为授权。</p>
+<p>在 AgentTasks.submitEvent / AgentEventInbox / ConfigurationStore 增加最小 typed bot-consult / bot-result 与 receipt。rootRef 由 Backend 派生为原 taskId、参与代次、源活动/来源 fence（告警当前 source、review delivery 等）；源 run/claim 作为首次受理和调用授权，不作为每次重试都变化的根标识。consultId 由有效 rootRef、source Bot ID、requestId 派生；固定目标及输入摘要，重复同内容返回已有结果，异内容冲突。记录源、目标绑定及当前授权、独立 Session、持久 Run/结果引用、终态和消费回执。发送工具必须在持久受理提交之后 ACK，重复调用/ACK 丢失返回原 receipt。目标完成与唯一结果事件原子写入（现有可靠 inbox/outbox 等价语义亦可），源原参与收到结果事件后续接。接受的咨询不会因源 Run 终态或展示事件丢失而消失；源释放执行槽后目标可获槽，多个咨询按有效 pending/consumed 集合决定响应完成，首结果不能宣布全部结束。没有消费义务时直接结算；有未消费有效咨询时即使模型输出 ready，SuperAgent 不结束该响应。目标失败/撤权也是可消费状态。源停止、移除参与、关闭 Task、反馈源/告警恢复 fence 或授权变化使旧 root 失效，结果只留获准审计，不能唤醒或写入新工作。不得自动解析 Bot 文本 @，不得新增第二任务状态机或独立调度器。</p>
+<figure><img src="consultation.svg" alt="单次 Bot 咨询状态图" style="display:block;max-width:100%;height:auto;width:652px;margin:auto"><figcaption>复用前期 BotConsult 有限模型生成图；V7 保留通信状态契约，新增真实持久回执验收。</figcaption></figure>
+<h3 id="section-15">7.1 与 !391 异步持久化的衔接</h3>
+<p>RunEventJournal 是展示与观测事件：Runtime ACK 表示受理，不是业务写入或事件落库完成。Run/lease、Tool starts、Task Inbox、consult receipt、结算效果是业务权威。bot_send、目标结算、反馈受限结果、返回消费均以实际持久回执为准，绝不由 text_delta/tool_completed、模型文本、SSE 或 Observer 推断成功。已提交的业务回执即使对应事件 partial、ACK 丢失也不可重复执行；未知提交先按同一 receipt 对账，不盲重放。现有 ChatStore.startedTools 使用持久 started_tools、TOOL_STARTS_CAPABILITY 等并在未知返回 NaN；interruptedBeforeTools 仅明确 0 才允许重排。新工具必须接入现有持久工具开始与结果未知语义，不因为异步展示未见事件就视为 0；保留 lease、pending_tools、checkpoint/原生 context 恢复及 Run 终态契约。不要把所有 RunEvent 恢复为同步持久化。旧 Backend 对 event_seal_v1 可能忽略，混部时按 capability/真实收敛保证受限新业务不会被旧 Worker 错误消费；不把“没有 seal”单独当完整证据。</p>
+<p>前期模型：单咨询 112 状态/245 转换、8 项规则；双咨询单槽 13,607 状态/9 项规则；负向模型识别源 Run 结束提前结束响应。公共业务状态未改变，本轮保留模型、实际实现要额外验证 ACK 丢失、展示事件丢失、部分覆盖、unknown 及同一持久业务回执。模型不代替真实数据库并发或跨 Runtime 验收。</p>
+<h2 id="section-16">8. 对齐既有产品及减法</h2>
+<p>参考前期公开机制调研（未重新执行第三方产品）：<a href="https://grok.com/news/designing-grok-bot">Grok Bot</a>、<a href="https://orca.dev/docs/bots">Orca Bots</a>、<a href="https://todos.dev/docs/agents">Todos</a>、<a href="https://help.openai.com/en/articles/20001530-getting-started-with-your-dot">OpenAI Dots</a>、<a href="https://github.com/burnoutIA/pi-dots">pi-dots</a>、<a href="https://github.com/Crokily/pi-durable-bot">Pots</a>、<a href="https://github.com/openma-ai/pi-bot">Pibo</a>、<a href="https://github.com/codeany-ai/codeany">CodeAny</a>。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">参考</th>
+<th scope="col">吸收</th>
+<th scope="col">本期取舍</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Grok Bot / Todos</td>
+<td>同一职责与身份、对话配置、消息、按需唤醒</td>
+<td>现有 Task 为当前工作面；不提前建设 Group、Chief 或跨 Task 工作台</td>
+</tr>
+<tr>
+<td>Orca</td>
+<td>模板、事件响应、结果回原工作</td>
+<td>不复制独立 Home、Bot 工作树或 Scheduler</td>
+</tr>
+<tr>
+<td>Dots</td>
+<td>持续跟进、进展与人工控制</td>
+<td>只做明确来源与复查，不建个人 Dot 云电脑</td>
+</tr>
+<tr>
+<td>Pi 生态 / Pibo</td>
+<td>持久 Inbox、非阻塞消息、闲置不运行</td>
+<td>只学习机制，不绑定 Pi 或其进程/SDK</td>
+</tr>
+<tr>
+<td>Alma / CodeAny</td>
+<td>原生执行、Session、续接</td>
+<td>复用现有 Runtime 和 Observer，不新建执行层</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>P1 在现有 Chat 显式选择同一 Bot，后续 BotConversations 扩展 requester 与 owner 分离、独立 thread 和结果授权；普通 Chat 不自动升级。P2 按明确共享事项设计多 Bot/RD 消息、交接、选择性唤醒、共享授权；协调者仍是普通 Bot。P0 仅保留稳定 Bot ID、source/rootRef、结果关联及现有工具协议，不提前建后续表、页面或权限框架。</p>
+<h2 id="section-17">9. 实施顺序、范围与兼容</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">工作包</th>
+<th scope="col">可执行落点</th>
+<th scope="col">退出标准</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>W0 基线</td>
+<td>以 d95ec5b 或其最新后继 main；核对本次及最终 CI、现有真实 source/lease/Task/Inbox/Queue 锁链、当前安装与授权；审查 !337 两个提交，记录实际吸收范围</td>
+<td>三个依赖均在基线；必要实现接口/状态图；无重叠 worktree</td>
+</tr>
+<tr>
+<td>W1 Bot 定义和管理</td>
+<td>agents.ts、web/agents.tsx、导航/状态文案、现有配置与模板，最小能力字段及原生公共 Skill；管理员配置提案</td>
+<td>单一 Bot/配置保存、UI、原生 Skill/身份、权限/代次、实际创建/编辑</td>
+</tr>
+<tr>
+<td>W2 Kanban 响应与反馈</td>
+<td>kanban.ts、agent-tasks.ts、kanban-actions/types、feedback-analysis/task/admin、bot-conversations、现有受限执行工具与 UI；审阅资格吸收 !337</td>
+<td>原 Task 交办和任意合资格审阅、私有反馈一次完整调查、来源/版本/权限、旧入口兼容</td>
+</tr>
+<tr>
+<td>W3 告警应用</td>
+<td>原 webhook/episode/Task/Memory/Wait/Timer/Outbox；实际 Bot 定义/Skill；已合入 replay 配置、事实核验、runId 比较及稳定 cron</td>
+<td>实际业务回放、三 Runtime、证据质量与真实时钟；日级入口可用</td>
+</tr>
+<tr>
+<td>W4 直接咨询</td>
+<td>AgentTasks.submitEvent、现有 Inbox/ConfigurationStore、可信工具通道、有效 root/source/claim 与独立目标 Run、唯一回传</td>
+<td>跨 Runtime 直接咨询、双咨询单槽、幂等、失效、partial/unknown、无借权</td>
+</tr>
+<tr>
+<td>W5 验收</td>
+<td>最新最终 SHA、必要 CI/真实业务回放、三 Runtime、权限、UI、延迟、混部/回退、项目契约</td>
+<td>交付可审查 MR、真实证据、未覆盖和阻塞，不宣称专项外指标完成</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>顺序 W0→W1→W2/W3→W4→W5。可以按实际独立性并行，优先单 Bot 响应稳定，不需要等待任何未合入前置专项；不强制委派。!337 只吸收有效行为与测试，避免再次处理335 个提交的旧分支冲突。现有 /code/b/rook 与其他会话目录尚有会话，不直接切换/覆盖；按 AGENTS.md 确认当前需求安全执行目录，以 release_fix/ 分支从最新 main 开始，不擅自新增 worktree。方案没有授权立即合入或生产发布。新增状态动作先更新实际 SUPERAGENT_KANBAN_STATE_MACHINE.md/STATE_DESIGN.md 受影响部分；可机械判定规则在现有 lint/state-check 与定向测试体现，不新增治理平台。原生运行不得引入未经用户同意的新容量/截断/等待限制。</p>
+<p>Rook 与 Multica 共用 DB/Worker，不是隔离测试。新增可选字段旧记录缺省兼容；旧 Backend 写配置可能丢字段，旧 Worker 可能不认新事件及 review target。新语义通过已有 upgraded fleet / queue requires / capability 检查并在全部活跃实例兼容后启用；必要新增 capability 仅限该协议，不新开 Runtime 放开系统。旧反馈独立 POST 与新正式路径不可同时受理同源；先排空旧已受理项再切换，旧 GET 历史保留。无 schema 必要时优先现有 ConfigurationStore/Inbox/活动；有必要变更 RDS 按规则。回退先停新受理，保留或明确取消未处理 receipt，不能经旧路径重新发送。实际旧版/最终候选混部及回退用隔离 DB，覆盖新事件错误领取、字段丢失、受限数据投影及事件完整性。合入前核对最新候选 CI，而非仅以依赖 MR 已合入为准。</p>
+<h2 id="section-18">10. 可执行验收矩阵</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">ID</th>
+<th scope="col">业务或故障场景</th>
+<th scope="col">必须取得的结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D1</td>
+<td>管理员真实创建/编辑、模板切换、重复 requestId、ACK 丢失、revision 冲突</td>
+<td>唯一 Bot 与同 botId、真实有效配置；无模板残留/隐式 Pi</td>
+</tr>
+<tr>
+<td>D2</td>
+<td>系统公共 Skill 发现/装载/更新、个人 Skill 隔离、缺失/空 grant</td>
+<td>三 Runtime 实际 read/realpath/调用；不扩大 owner 权限；普通 Chat native contract 不回退</td>
+</tr>
+<tr>
+<td>D3</td>
+<td>非内置 Bot runtime/model 更新、权限/peer/review 修改、停启</td>
+<td>新 Session/代次生效，旧不匹配 claim、grant 和后续 work 失效，不误用旧 Runtime</td>
+</tr>
+<tr>
+<td>K1</td>
+<td>两 RD 不同 Task 使用同 Bot，同 Task 后续追问、Stop</td>
+<td>原参与/Session 隔离和持续响应，RD 无配置写权限</td>
+</tr>
+<tr>
+<td>K2</td>
+<td>重复事件、容量、重启、关闭 Task</td>
+<td>唯一受理/效果，恢复或明确 unknown，Task 人工验收</td>
+</tr>
+<tr>
+<td>K3</td>
+<td>内置/获准非内置 Bot 审阅、切换、撤资格、旧 delivery/Wait/Timer 迟到</td>
+<td>旧默认兼容，只有当前合法绑定写回，不因 reviewEnabled 扩大资料/工具授权</td>
+</tr>
+<tr>
+<td>F1</td>
+<td>真实差评/好评、重复创建、无自动分析配置</td>
+<td>唯一反馈组 Task；好评不建；未交办/缺证可见</td>
+</tr>
+<tr>
+<td>F2</td>
+<td>原反馈 Task 交办完整调查</td>
+<td>原 Turn/实际 Run/工具证据与更正及改进；同 Task 私有结果</td>
+</tr>
+<tr>
+<td>F3</td>
+<td>无权 RD/Bot/token、普通/受限会话、共享结果、搜索/分页/Run/notes、空 grant</td>
+<td>私有上下文隔离，显式共享只放授权结论，三 Runtime 禁止越权操作</td>
+</tr>
+<tr>
+<td>F4</td>
+<td>source 更新、handled→unhandled、人工正文、撤权、关闭、旧 claim</td>
+<td>单调版本/claim fence，不覆盖人工决定；真实 DB 并发无死锁</td>
+</tr>
+<tr>
+<td>F5</td>
+<td>旧 POST/历史 GET、旧自动提炼、排空/混部/回退</td>
+<td>无双派发、历史兼容，严格 CAS/引句校验保留</td>
+</tr>
+<tr>
+<td>F6</td>
+<td>RunEvent partial、工具事件缺失或读取错误</td>
+<td>显示证据完整性，未知不编造，不把丢失事件推为未调用</td>
+</tr>
+<tr>
+<td>A1</td>
+<td>真实最新电话告警与固定历史三类、firing/duplicate/resolved</td>
+<td>真实 webhook、唯一 Task、真实取证、诊断与恢复；缺证不 PASS</td>
+</tr>
+<tr>
+<td>A2</td>
+<td>适用 Wait、Timer、静默、恢复先到、迟到 Run/咨询、失败升级</td>
+<td>真 Scheduler 到期或受控推进及真实时钟单例，原 source fence 无无效计划</td>
+</tr>
+<tr>
+<td>A3</td>
+<td>TODO 误判反例、完整不同 SHA/runId A/B、稳定 cron</td>
+<td>三类事实反例不 PASS，完整可比数据集/指纹/评分；非交互实际入口及自然日回执</td>
+</tr>
+<tr>
+<td>C1</td>
+<td>同 Task 主 Bot 咨询另一 Runtime</td>
+<td>独立目标 Session、无 Task 写回权、结果关联原参与</td>
+</tr>
+<tr>
+<td>C2</td>
+<td>无 peer/资源权、伪造 caller、循环、私有反馈传递、额外 tools</td>
+<td>拒绝无副作用；普通 Chat/私有调查不暴露 bot_*，受限告警无额外 schedule/data</td>
+</tr>
+<tr>
+<td>C3</td>
+<td>双 Worker、重复 send/result、ACK 丢失及结算后重启</td>
+<td>唯一 receipt/返回与消费，不重复业务效果</td>
+</tr>
+<tr>
+<td>C4</td>
+<td>源关闭/恢复/撤权/停止、未知提交与迟到</td>
+<td>不复活旧 root；对账/unknown，不盲重放</td>
+</tr>
+<tr>
+<td>C5</td>
+<td>双咨询单执行槽</td>
+<td>源释放槽、目标推进，首结果不提前宣布完成</td>
+</tr>
+<tr>
+<td>C6</td>
+<td>业务已提交、RunEvent 丢失/partial、持久 startedTools=0 或 NaN</td>
+<td>业务回执仍可恢复，已执行/未知工具不重放，只有明确无启动才能按原规则重排</td>
+</tr>
+<tr>
+<td>R1</td>
+<td>Pi / Claude Code / Codex 分别执行 D2/K1/K3/F2/F3/A1/A2/C1/C3</td>
+<td>真实 Runtime/Skill/Provider/工具/身份/权限/结果，不 fallback，不把 skipped 当通过</td>
+</tr>
+<tr>
+<td>R2</td>
+<td>每个 Runtime 分别作为源、目标，跨 Runtime 咨询</td>
+<td>同一公共业务契约；结果/失败/撤权一致</td>
+</tr>
+<tr>
+<td>U1</td>
+<td>Bots 管理、原 Task 交办/审阅/反馈/告警，真实 UI 角色/异常/窄屏/浅深主题</td>
+<td>无第二工作台，Bot 文案统一；桌面/320/390/402px、键盘和实际操作证据</td>
+</tr>
+<tr>
+<td>U2</td>
+<td>可信对话配置提案、模板/手动同草稿、取消、伪造/旧授权</td>
+<td>管理员明确保存才创建，模型和 RD 无管理写权限</td>
+</tr>
+<tr>
+<td>PERF1</td>
+<td>各 Runtime 原 Task 路径同环境配对，已合入 !391 基线</td>
+<td>受理/Queue/wake/首事件与非模型 P50/P95，检查不恢复事件同步写、不等整轮调度；100ms 增量为前期待测预算，不虚构实测</td>
+</tr>
+<tr>
+<td>M1</td>
+<td>真旧版+候选共用隔离 DB、升级/回退及旧 event seal 行</td>
+<td>新事件不被旧 Worker 误消费，配置/授权不丢、无重复效果；历史可读</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>执行入口按现有仓库：tests/agents.test.ts、agent-read-api.test.ts、session-skills.test.ts、managed-session-skill-runs.test.ts、runtime-admission.test.ts、kanban.test.ts、feedback-task/problem/analysis/index.test.ts、alarm-webhook/delivery/dispatch.test.ts、superagent-inbox/recovery/memory/memory-runtime.test.ts、schedule-mcp.test.ts、webhook-replay.test.ts、event-journal.test.ts、chat-store/chat-manager.test.ts、pi-lease-recovery/settlement-recovery.test.ts、实际 UI 检查；!337 的 review-agent.test.ts 适配最新代码。按修改范围使用 node --import tsx --test --test-concurrency=1 tests/对应文件，复用真实 MySQL fixture 与已锁定 Runtime。superagent-memory-runtime 需 Linux/root、ROOK_TEST_MYSQL_SOCKET、ROOK_TEST_MYSQL_DATABASE、ROOK_TEST_CLAUDE_CODE、ROOK_TEST_CODEX_APP_SERVER（适用），检查未跳过。只使用 AGENTS.md/RDS.md 规定的测试库或隔离 fixture。必要 npm run lint:state、npm run check、npm run test:ci、npm run test:mysql:ci、npm run build；CI 延续三分钟规则，真实业务回放独立，不重复无变化的测试。改动普通 Runtime 路径复用 runtime-gate/CLI 差分，不自动更新豁免基线。</p>
+<p>确定性状态、幂等、授权、工具与来源事实程序断言；真实反馈/告警质量用独立 rubric（准确性、完整性、证据、可行动、未知表达），分开 Lifecycle/Diagnosis/Runtime/ACL，记录实际来源、数据版本、评分、最终 SHA 与实际操作。观察代表性 RD/管理员首次交办、配置能否独立完成；视觉稿不是已完成产品。每个门槛标 PASS/FAIL/REVIEW/BLOCKED，必需测试 skip/todo 或 Provider/证据不可用不算 PASS。最终以可检查真实证据交付，不把已有旧版本通过、有限模型或 HTML 检查当新功能验收。</p>
+<h2 id="section-19">11. 最终 Review 与执行决定</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">复审</th>
+<th scope="col">核对内容</th>
+<th scope="col">收敛结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R1 依赖及范围</td>
+<td>实际远端 main、!386/!389/!391/!393、!337、最新 AGENTS</td>
+<td>三个前置均合入；记录最终 CI 未全绿证据、长期优化不阻塞；!337 吸收有效成果</td>
+</tr>
+<tr>
+<td>R2 产品与原生机制</td>
+<td>当前 Kanban 工作面、统一命名、Runtime CLI stable HOME、Skill 受限绑定、管理 UI</td>
+<td>原有组件与原生机制，避免普通 Chat 回退及 Bot 绑定 Pi</td>
+</tr>
+<tr>
+<td>R3 反馈与授权</td>
+<td>最新 native_feedback_analysis_unavailable、feedbackTools 空 grant、saveFeedback/handle、agentContext/withActiveClaim/Tool binder</td>
+<td>明确通用只读 broker、私有参与、单调 sourceVersion/ABA、事务锁序、授权投影</td>
+</tr>
+<tr>
+<td>R4 通信与异步事件</td>
+<td>最新 RunEventJournal、eventCoverage、startedTools、现有工具通道、前期状态模型</td>
+<td>业务 receipt 持久化，partial/unknown、原参与唤醒、双咨询单槽不提前结算</td>
+</tr>
+<tr>
+<td>R5 告警和验收</td>
+<td>实际 replay runner/G2/compare/TODO、cron 路径、实际测试入口</td>
+<td>复用已有回放，三 Runtime、事实误判及稳定 cron 作为 W3 验收</td>
+</tr>
+<tr>
+<td>R6 执行收口</td>
+<td>W0–W5、27 项验收、旧数据/混部、UI/术语、非目标</td>
+<td>READY TO IMPLEMENT；设计依据明确，当前无未合入的全局前置依赖</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>本轮是当前助手基于真实代码、MR/CI、当前机器入口及前期实际有限模型的六维独立复核（自审，未新委派 Reviewer）。未修改 Rook 代码、未运行新功能测试、未验证本次新功能的真实权限/业务效果、未执行生产部署或修改 cron。具体自主收口：吸收 !337 合资格审阅但不直接合入旧 MR；完整反馈默认明确交办、私有调查单次交付；直接咨询不递归；对新增受限来源采用既有固定资源与公共工具通道；事件展示与业务 receipt 严格区分；修复稳定回放入口为 W3 验收而非新平台。本轮不要求等待非阻塞的完整原生 CLI/性能专项目标；已有 !391 主干 CI 结果需 W0 复核。实际验收不通过时标具体阻塞并修复，不退回 Pi-only 或宽授权。</p>
+<p>最终交接：基于实际最新 main，按 W0–W5 开展完整 P0 到可审查 MR。交付最终 commit、运行定义/权限/Skill、真实反馈 Kanban/告警回放、三个 Runtime、咨询、状态恢复、真实 UI 和兼容测试及未覆盖。P1 Chat 和 P2 Bot Group 明确不实施。本文件取代 V6，不再使用旧方案的依赖判断。</p>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
