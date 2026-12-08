@@ -1,0 +1,936 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Chat 与 Observer 产品等价收敛方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+.report .code-block .c { color: #3D7B7B; font-style: italic } /* Comment */
+.report .code-block .err { border: 1px solid #F00 } /* Error */
+.report .code-block .k { color: #008000; font-weight: bold } /* Keyword */
+.report .code-block .o { color: #666 } /* Operator */
+.report .code-block .ch { color: #3D7B7B; font-style: italic } /* Comment.Hashbang */
+.report .code-block .cm { color: #3D7B7B; font-style: italic } /* Comment.Multiline */
+.report .code-block .cp { color: #9C6500 } /* Comment.Preproc */
+.report .code-block .cpf { color: #3D7B7B; font-style: italic } /* Comment.PreprocFile */
+.report .code-block .c1 { color: #3D7B7B; font-style: italic } /* Comment.Single */
+.report .code-block .cs { color: #3D7B7B; font-style: italic } /* Comment.Special */
+.report .code-block .gd { color: #A00000 } /* Generic.Deleted */
+.report .code-block .ge { font-style: italic } /* Generic.Emph */
+.report .code-block .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.report .code-block .gr { color: #E40000 } /* Generic.Error */
+.report .code-block .gh { color: #000080; font-weight: bold } /* Generic.Heading */
+.report .code-block .gi { color: #008400 } /* Generic.Inserted */
+.report .code-block .go { color: #717171 } /* Generic.Output */
+.report .code-block .gp { color: #000080; font-weight: bold } /* Generic.Prompt */
+.report .code-block .gs { font-weight: bold } /* Generic.Strong */
+.report .code-block .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
+.report .code-block .gt { color: #04D } /* Generic.Traceback */
+.report .code-block .kc { color: #008000; font-weight: bold } /* Keyword.Constant */
+.report .code-block .kd { color: #008000; font-weight: bold } /* Keyword.Declaration */
+.report .code-block .kn { color: #008000; font-weight: bold } /* Keyword.Namespace */
+.report .code-block .kp { color: #008000 } /* Keyword.Pseudo */
+.report .code-block .kr { color: #008000; font-weight: bold } /* Keyword.Reserved */
+.report .code-block .kt { color: #B00040 } /* Keyword.Type */
+.report .code-block .m { color: #666 } /* Literal.Number */
+.report .code-block .s { color: #BA2121 } /* Literal.String */
+.report .code-block .na { color: #687822 } /* Name.Attribute */
+.report .code-block .nb { color: #008000 } /* Name.Builtin */
+.report .code-block .nc { color: #00F; font-weight: bold } /* Name.Class */
+.report .code-block .no { color: #800 } /* Name.Constant */
+.report .code-block .nd { color: #A2F } /* Name.Decorator */
+.report .code-block .ni { color: #717171; font-weight: bold } /* Name.Entity */
+.report .code-block .ne { color: #CB3F38; font-weight: bold } /* Name.Exception */
+.report .code-block .nf { color: #00F } /* Name.Function */
+.report .code-block .nl { color: #767600 } /* Name.Label */
+.report .code-block .nn { color: #00F; font-weight: bold } /* Name.Namespace */
+.report .code-block .nt { color: #008000; font-weight: bold } /* Name.Tag */
+.report .code-block .nv { color: #19177C } /* Name.Variable */
+.report .code-block .ow { color: #A2F; font-weight: bold } /* Operator.Word */
+.report .code-block .w { color: #BBB } /* Text.Whitespace */
+.report .code-block .mb { color: #666 } /* Literal.Number.Bin */
+.report .code-block .mf { color: #666 } /* Literal.Number.Float */
+.report .code-block .mh { color: #666 } /* Literal.Number.Hex */
+.report .code-block .mi { color: #666 } /* Literal.Number.Integer */
+.report .code-block .mo { color: #666 } /* Literal.Number.Oct */
+.report .code-block .sa { color: #BA2121 } /* Literal.String.Affix */
+.report .code-block .sb { color: #BA2121 } /* Literal.String.Backtick */
+.report .code-block .sc { color: #BA2121 } /* Literal.String.Char */
+.report .code-block .dl { color: #BA2121 } /* Literal.String.Delimiter */
+.report .code-block .sd { color: #BA2121; font-style: italic } /* Literal.String.Doc */
+.report .code-block .s2 { color: #BA2121 } /* Literal.String.Double */
+.report .code-block .se { color: #AA5D1F; font-weight: bold } /* Literal.String.Escape */
+.report .code-block .sh { color: #BA2121 } /* Literal.String.Heredoc */
+.report .code-block .si { color: #A45A77; font-weight: bold } /* Literal.String.Interpol */
+.report .code-block .sx { color: #008000 } /* Literal.String.Other */
+.report .code-block .sr { color: #A45A77 } /* Literal.String.Regex */
+.report .code-block .s1 { color: #BA2121 } /* Literal.String.Single */
+.report .code-block .ss { color: #19177C } /* Literal.String.Symbol */
+.report .code-block .bp { color: #008000 } /* Name.Builtin.Pseudo */
+.report .code-block .fm { color: #00F } /* Name.Function.Magic */
+.report .code-block .vc { color: #19177C } /* Name.Variable.Class */
+.report .code-block .vg { color: #19177C } /* Name.Variable.Global */
+.report .code-block .vi { color: #19177C } /* Name.Variable.Instance */
+.report .code-block .vm { color: #19177C } /* Name.Variable.Magic */
+.report .code-block .il { color: #666 } /* Literal.Number.Integer.Long */
+@media(prefers-color-scheme:dark){
+:root:not([data-theme="light"]) .report .code-block .c { color: #959077 } /* Comment */
+:root:not([data-theme="light"]) .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root:not([data-theme="light"]) .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root:not([data-theme="light"]) .report .code-block .k { color: #66D9EF } /* Keyword */
+:root:not([data-theme="light"]) .report .code-block .l { color: #AE81FF } /* Literal */
+:root:not([data-theme="light"]) .report .code-block .n { color: #F8F8F2 } /* Name */
+:root:not([data-theme="light"]) .report .code-block .o { color: #FF4689 } /* Operator */
+:root:not([data-theme="light"]) .report .code-block .x { color: #F8F8F2 } /* Other */
+:root:not([data-theme="light"]) .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root:not([data-theme="light"]) .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root:not([data-theme="light"]) .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root:not([data-theme="light"]) .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root:not([data-theme="light"]) .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root:not([data-theme="light"]) .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root:not([data-theme="light"]) .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root:not([data-theme="light"]) .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root:not([data-theme="light"]) .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root:not([data-theme="light"]) .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root:not([data-theme="light"]) .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root:not([data-theme="light"]) .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root:not([data-theme="light"]) .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root:not([data-theme="light"]) .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root:not([data-theme="light"]) .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root:not([data-theme="light"]) .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root:not([data-theme="light"]) .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root:not([data-theme="light"]) .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root:not([data-theme="light"]) .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root:not([data-theme="light"]) .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root:not([data-theme="light"]) .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root:not([data-theme="light"]) .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root:not([data-theme="light"]) .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root:not([data-theme="light"]) .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root:not([data-theme="light"]) .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root:not([data-theme="light"]) .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root:not([data-theme="light"]) .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root:not([data-theme="light"]) .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root:not([data-theme="light"]) .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root:not([data-theme="light"]) .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root:not([data-theme="light"]) .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root:not([data-theme="light"]) .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root:not([data-theme="light"]) .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root:not([data-theme="light"]) .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root:not([data-theme="light"]) .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root:not([data-theme="light"]) .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root:not([data-theme="light"]) .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root:not([data-theme="light"]) .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root:not([data-theme="light"]) .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root:not([data-theme="light"]) .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root:not([data-theme="light"]) .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root:not([data-theme="light"]) .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root:not([data-theme="light"]) .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root:not([data-theme="light"]) .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root:not([data-theme="light"]) .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root:not([data-theme="light"]) .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root:not([data-theme="light"]) .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root:not([data-theme="light"]) .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root:not([data-theme="light"]) .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root:not([data-theme="light"]) .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root:not([data-theme="light"]) .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root:not([data-theme="light"]) .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root:not([data-theme="light"]) .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root:not([data-theme="light"]) .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root:not([data-theme="light"]) .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root:not([data-theme="light"]) .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root:not([data-theme="light"]) .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root:not([data-theme="light"]) .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root:not([data-theme="light"]) .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root:not([data-theme="light"]) .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root:not([data-theme="light"]) .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root:not([data-theme="light"]) .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root:not([data-theme="light"]) .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root:not([data-theme="light"]) .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root:not([data-theme="light"]) .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root:not([data-theme="light"]) .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root:not([data-theme="light"]) .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+}
+:root[data-theme="dark"] .report .code-block .c { color: #959077 } /* Comment */
+:root[data-theme="dark"] .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root[data-theme="dark"] .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root[data-theme="dark"] .report .code-block .k { color: #66D9EF } /* Keyword */
+:root[data-theme="dark"] .report .code-block .l { color: #AE81FF } /* Literal */
+:root[data-theme="dark"] .report .code-block .n { color: #F8F8F2 } /* Name */
+:root[data-theme="dark"] .report .code-block .o { color: #FF4689 } /* Operator */
+:root[data-theme="dark"] .report .code-block .x { color: #F8F8F2 } /* Other */
+:root[data-theme="dark"] .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root[data-theme="dark"] .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root[data-theme="dark"] .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root[data-theme="dark"] .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root[data-theme="dark"] .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root[data-theme="dark"] .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root[data-theme="dark"] .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root[data-theme="dark"] .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root[data-theme="dark"] .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root[data-theme="dark"] .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root[data-theme="dark"] .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root[data-theme="dark"] .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root[data-theme="dark"] .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root[data-theme="dark"] .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root[data-theme="dark"] .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root[data-theme="dark"] .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root[data-theme="dark"] .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root[data-theme="dark"] .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root[data-theme="dark"] .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root[data-theme="dark"] .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root[data-theme="dark"] .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root[data-theme="dark"] .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root[data-theme="dark"] .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root[data-theme="dark"] .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root[data-theme="dark"] .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root[data-theme="dark"] .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root[data-theme="dark"] .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root[data-theme="dark"] .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root[data-theme="dark"] .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root[data-theme="dark"] .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root[data-theme="dark"] .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root[data-theme="dark"] .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root[data-theme="dark"] .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root[data-theme="dark"] .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root[data-theme="dark"] .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root[data-theme="dark"] .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root[data-theme="dark"] .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root[data-theme="dark"] .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root[data-theme="dark"] .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root[data-theme="dark"] .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root[data-theme="dark"] .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root[data-theme="dark"] .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root[data-theme="dark"] .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root[data-theme="dark"] .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root[data-theme="dark"] .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root[data-theme="dark"] .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root[data-theme="dark"] .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root[data-theme="dark"] .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root[data-theme="dark"] .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root[data-theme="dark"] .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root[data-theme="dark"] .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root[data-theme="dark"] .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root[data-theme="dark"] .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root[data-theme="dark"] .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root[data-theme="dark"] .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root[data-theme="dark"] .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root[data-theme="dark"] .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root[data-theme="dark"] .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root[data-theme="dark"] .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root[data-theme="dark"] .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root[data-theme="dark"] .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root[data-theme="dark"] .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root[data-theme="dark"] .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root[data-theme="dark"] .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root[data-theme="dark"] .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root[data-theme="dark"] .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root[data-theme="dark"] .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root[data-theme="dark"] .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root[data-theme="dark"] .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="section-1">Rook Chat 与 Observer 产品等价收敛方案</h1>
+<p>2026-12-08（北京时间） · 技术方案 · 三轮设计自审修订版</p>
+<p><strong>结论：方案可进入实施。</strong> Chat 以 Alma 为产品交互基准，Trajectory 以 DSH 为唯一 UI 对齐基准，Context 以 dsh-context 为功能基准，模型请求观测吸收 Magpie Gateway 的协议解析与异步分析机制。继续保留 Pi、Claude Code、Codex 的原生 Agent Loop，不以统一 Harness 换取观测便利，不新建独立 Gateway 或 Observer Framework。验收必须同时满足真实产品体验、证据完整度和 Native Performance Parity 不退化；方案自审通过不等于实现或部署验收通过。</p>
+<h2 id="section-2">1. 目标与基准</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">用户目标</th>
+<th scope="col">产品验收锚点</th>
+<th scope="col">约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>长任务易读</td>
+<td>Alma Chat</td>
+<td>阶段性公开进展保留；工具分组折叠</td>
+</tr>
+<tr>
+<td>轨迹一眼能看懂</td>
+<td>DSH Trajectory</td>
+<td>页面内部布局、交互和信息结构 1:1；保留 Rook 会话壳与主题</td>
+</tr>
+<tr>
+<td>每次模型请求可解释</td>
+<td>dsh-context</td>
+<td>Current Context、Trend、Browser、Token/Timing Stats</td>
+</tr>
+<tr>
+<td>三 Runtime 请求可观测</td>
+<td>Magpie Gateway</td>
+<td>复用协议解析、请求归因、实际用量校准；不强制新网络跳转</td>
+</tr>
+<tr>
+<td>支持人工改进</td>
+<td>Rook Diagnosis</td>
+<td>Execution、Context、Skill、Performance 四领域证据与诊断</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>非目标：重做 Agent Loop、绑定 Pi、增加模型请求、改变 Skill 加载、引入新的中心化 Proxy 服务、建设自动评估/自动优化平台、复制参考产品的账户和路由管理。Chat 与诊断共用证据，不共用全部 UI。普通 Chat 的原生行为和成功率优先。所有 Runtime 可见范围内必须完整利用原生证据；无法取得的字段需提供可复现的能力证明，而不是提前接受降级。</p>
+<h2 id="section-3">2. 调研与当前差距</h2>
+<p>本地代码基线：Rook origin/main 固定的 Rook 主线版本（完整标识见本地原件）（已与远端 ref 核对）；DSH 本机 trajectory 包 0.2.1-rc.5（MIT）；dsh-context 本机 0.80.2（Apache-2.0）；yetone/magpie 593517bf00bc8b0ab00c8ddef3f4d31b310a71b8（MIT）。Alma 以用户提供的折叠、展开与完成态实测截图为准，未取得对应版本源码；不声称已源码级核对 Alma。DSH 的截图版本与本机安装包版本未证明完全相同，实施初始阶段固定实际验收版本、保存可复跑的参考截图和版本号。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">证据（Rook 源码）</th>
+<th scope="col">已确认问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>web/run-output.tsx：statusSummary 是 p；ActivityGroup 独立展开</td>
+<td>完成态缺少稳定的耗时分隔与过程操作；截图反映进展展示不符合预期。已有过程投影，不能认定后台事件全部丢失。</td>
+</tr>
+<tr>
+<td>web/main.tsx：chat-jump 使用文字按钮</td>
+<td>与 ChatGPT / Alma 小圆箭头不一致。</td>
+</tr>
+<tr>
+<td>web/chat-markdown.tsx、markdown-render-model.ts</td>
+<td>已有 GFM、流式 stable/tail、富内容实现；截图粗体标记暴露但未取得原始 Markdown，尚未确定是非法源文还是分段渲染缺陷。</td>
+</tr>
+<tr>
+<td>web/chat-activity.ts：toolTitle、publicFields</td>
+<td>command 只取 description；截断或解析失败后不提取字段，重复显示“运行命令”。Pi 的纯命令文本也无法走 JSON 描述逻辑。</td>
+</tr>
+<tr>
+<td>src/chat/tool-details.ts：toolDetail、nativeToolEvent</td>
+<td>公开 detail 最多约 1200 JSON 字符；长字段先取 4000 字符头/尾，截断 JSON 不能作为完整参数解析。不能仅改前端恢复已丢证据。</td>
+</tr>
+<tr>
+<td>web/developer-tools/trace.ts、structure.ts、index.tsx</td>
+<td>现有事件投影、时间轴、检查器；useTraceStructure 目前仅对 Pi 开启；Claude Code / Codex 不能仅凭工具顺序重建可靠 Step。</td>
+</tr>
+<tr>
+<td>src/chat/pi-rpc-extension.ts：before_provider_request</td>
+<td>已取得 payload，主动剥离 messages/input/contents/system/instructions 等，只记录变化后的 request_header。现有输入记录不是逐请求完整 Context。</td>
+</tr>
+<tr>
+<td>src/chat/input-records.ts、TRACE_STRUCTURE_STATE.md</td>
+<td>诊断记录存在每 Run 512 KiB、单体 128 KiB、队列 32 帧/256 KiB 的保护值；记录保留 7 天；现有覆盖状态、独立记录和异步 seal 可复用。</td>
+</tr>
+<tr>
+<td>src/runtime/model-relay.ts、codex-app-server.ts</td>
+<td>Codex 已经经过 loopback Responses relay（含 compact），使用 streaming pipeline；存在无新增跳转的采集点。Claude Code 当前按 ANTHROPIC_BASE_URL 直连配置 Provider。</td>
+</tr>
+<tr>
+<td>src/chat/event-journal.ts、native.ts</td>
+<td>已有 RunEventJournal 异步批写、deadline、丢失统计、收据及不确定提交处理。不能把诊断详情塞入原有强制工具执行收据。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="section-4">参考实现与适用性</h3>
+<ul>
+<li><a href="https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/client/ui-trajectory">DSH Trajectory</a>：本地 client.js 具备 trajectory event projection、assistant/request 定义、header association、virtual rows、timeline、search、Turn/Assistant collapse、Inspector。浏览器模块依赖 DSH ModuleLoader、Cordis、Client Store；不能原封不动把插件装进 Rook。MIT 允许保留版权及许可证后移植适合的源码。优先移植组件、视觉 token 映射及交互算法，不移植 DSH runtime/host/store。</li>
+<li><a href="https://github.com/bowenliang123/dsh-context">dsh-context</a>：本机 README 的 Context Stats、Token Stats、Timing Stats、Current Context、Trend、Browser、Events、File Activity。分类用量是估算，服务商实际计数是校准依据。移植产品与分类算法，不把估算冒充实际分项计量。保留适用许可证与 NOTICE（如有）。</li>
+<li><a href="https://github.com/yetone/magpie">Magpie Gateway</a>：本地 internal/gateway/prompt.go 的 promptOf、inspectPrompt、calibrated；gateway.go / codex_backend.go 的 request 与 route 使用量记录。inspectPrompt 在 goroutine 分析请求，返回 wait 函数；结束路径仍调用 promptRead()。Rook 不照搬等待逻辑：观测完成不可阻塞 Runtime 响应或 terminal。</li>
+<li>Alma：截图证明公开进展与工具组交替，工具组和单条调用两级展开，Turn 全部展开/收起，耗时分隔线，以及小圆返回底部箭头。ChatGPT 仅补充阅读、滚动、输入框等交互基准。</li>
+</ul>
+<h2 id="section-5">3. 目标架构与责任边界</h2>
+<figure class="code-block"><figcaption class="code-header"><span>text</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>Chat (Alma)       Trajectory (DSH)       Context (dsh-context)      Diagnosis
+      |                    |                     |                    |
+      +--------------------+---------------------+--------------------+
+                           Existing Rook read projections
+                                ^              ^
+                   execution evidence       request evidence
+                                |              |
+Native Runtime: Pi / Claude Code / Codex       |
+   Session / Turn / Step / Tool / Output       |
+          |                                    |
+          +----- original model transport -----+----&gt; Provider
+                Pi native hook / existing Codex relay /
+                existing Provider observations where available
+                (Claude transparent relay only after proof)
+</code></pre></figure>
+<p>控制面权威保持不变：Run/Session/Queue 由现有 Backend 管理；Runtime 负责原生执行；保存的 assistant 正文仍是最终回答权威。Observer 只读投影与异步诊断记录不拥有执行控制权。优先扩展现有 RunEvent、InputRecord、TraceStructure 的已定义边界；不新增并行通用事件总线、独立账号系统或大而全的数据模型。仅在现有诊断记录类型不能表达请求身份和完整详情时新增最小版本化记录。大正文复用已授权的诊断存储/对象存储能力，实施先核对现有 ContentKind、owner 读取和保留策略；若需 DDL，遵循项目 RDS 契约。禁止把未经确认的表设计当作已存在事实。</p>
+<h2 id="section-6">4. Chat：完整对齐 Alma</h2>
+<h3 id="section-7">4.1 产品交互</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">状态</th>
+<th scope="col">用户看到什么</th>
+<th scope="col">操作与结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>等待首个公开内容</td>
+<td>小型运行状态与真实计时</td>
+<td>不伪造思考或进展</td>
+</tr>
+<tr>
+<td>执行中</td>
+<td>公开进展正文、连续工具组、下一段正文按首事件顺序出现</td>
+<td>工具组可展开；单条详情独立展开；当前工具有真实运行状态</td>
+</tr>
+<tr>
+<td>完成</td>
+<td>原有公开进展原位保留；默认工具组折叠；最终回答前出现耗时分隔线</td>
+<td>展开全部 / 收起全部；已手动展开的内容不因完成而关闭</td>
+</tr>
+<tr>
+<td>失败 / Stop</td>
+<td>已产生内容原位保留，真实状态及错误</td>
+<td>不伪造最终回答；能查看失败调用</td>
+</tr>
+<tr>
+<td>刷新 / 重连</td>
+<td>同一 Run、同一顺序和组身份；恢复已保存的公开内容</td>
+<td>已知缺口明确标识；不重复输出</td>
+</tr>
+<tr>
+<td>用户向上阅读</td>
+<td>固定在原阅读位置，悬浮小圆向下箭头</td>
+<td>点击恢复跟随最新内容；到底部隐藏</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>只折叠工具调用，不把阶段性进展折叠为统一状态条。没有公开进展但有工具时，照常显示工具组。无工具的短回答仍有真实耗时展示，不造空工具组。无完整计时显示未知而不使用零值。阶段性回答与最终正文的覆盖保持现有身份判断，不以相似文本去重；明确被最终正文覆盖的内容不得重复出现。保留重试撤回与异常终态的语义。系统注入仅展示可公开、已记录的提示，弱化为可展开系统消息，不伪装用户输入。原生隐藏推理不作为 Chat 公开进展。</p>
+<h3 id="section-8">4.2 界面样例（合成内容，非生产证据）</h3>
+<p>用户：继续观察发布进展。</p>
+<p>监测指标已恢复，开始核对剩余实例。</p>
+<p>&lt;details&gt;&lt;summary&gt;用了 2 个工具&lt;/summary&gt;
+&lt;p&gt;查看 shell 输出&lt;/p&gt;
+&lt;details&gt;&lt;summary&gt;执行 · 核对实例状态&lt;/summary&gt;
+&lt;pre&gt;check-instances --example
+healthy: 11
+remaining: 5&lt;/pre&gt;
+&lt;/details&gt;
+&lt;/details&gt;</p>
+<p>剩余实例继续滚动，当前已完成 15 台。</p>
+<p>&lt;details&gt;&lt;summary&gt;用了 3 个工具&lt;/summary&gt;
+&lt;p&gt;查看 · 发布状态&lt;/p&gt;&lt;p&gt;执行 · 查询错误率&lt;/p&gt;&lt;p&gt;查看 · 实例健康&lt;/p&gt;
+&lt;/details&gt;</p>
+<hr />
+<p>耗时 12m 19s（分隔线居中显示）</p>
+<p><strong>全量发布已完成。</strong> 全部 16 台实例健康。</p>
+<p>实际页面：Turn 右上角提供展开全部 / 收起全部；二级展开采用 Alma 的弱边框与紧凑 shell 输出；正文与公开进展自然穿插，无额外“Rook”“中间输出”标题；悬浮返回底部为 36–40px 圆形 down arrow、居中在 composer 上方，不占用正文流，带可访问名称和新内容状态。保留现有输入框功能、项目选择及消息操作。窄屏、深浅主题、键盘、滚动锚点和长内容都须验证。Alma 截图是视觉对照依据，以上是交互示例，非已经实现的 Rook 原型。</p>
+<h3 id="section-9">4.3 代码与渲染约束</h3>
+<p>修改 web/run-output.tsx、chat-activity.ts、main.tsx、style.css 及其已有滚动/Markdown 组件，沿用 RunEventProjection、稳定 outputId/callId/group key。工具摘要优先原生 description，其次可用的脱敏命令首行、路径、查询、工具名，最后才是通用标签；保留结构化字段而非尝试从截断 JSON 恢复。完整详情按需加载，收起不挂载大 DOM。全局展开控制组层，单条调用详情仍独立；大量调用只渲染可见窗口/分页。Markdown 先取截图对应的实际原文，在现有 renderer 复现；有效 Markdown 的 DOM/语义在流式收敛、保存、刷新、分享之间一致。无效 Markdown 不盲目改写模型原文；若需要可逆呈现修复，保留复制原文，明确适用模式。保留既有 Mermaid、表格、代码高亮、图片、rook-view 等成熟能力，不引入第二套 Markdown parser。</p>
+<h2 id="section-10">5. Trajectory：源码级 UI parity</h2>
+<p>以 DSH 实际版本页面为唯一轨迹区域视觉基准。Rook 外层导航、认证、主题和本地化保持现有体系；核心 Trajectory 布局及行为不再以当前 Rook 为基准。先制作固定参考版本的视觉对照，不凭口述重新设计。用同一组脱敏 fixture 驱动 DSH 与 Rook 比对。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">区域</th>
+<th scope="col">硬性验收</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Toolbar</td>
+<td>Duration/顺序模式、Turns、Calls、Subcalls、搜索；状态及操作和固定 DSH 版本对齐</td>
+</tr>
+<tr>
+<td>Overview</td>
+<td>Input / Model / Tools 三行；真实时序、失败色、TTFT/生成段；拖选、缩放、定位及清空选区</td>
+</tr>
+<tr>
+<td>Ledger</td>
+<td>System、User、Context、Assistant、Tool、Subtool、Compaction 按真实顺序和所属 Turn/Step/Request；工具参数 → 结果并排预览</td>
+</tr>
+<tr>
+<td>Inspector</td>
+<td>请求的 Prompt、Tools、Config、Usage、Timing；工具原生名称、参数、结果、Schema、失败详情、来源与复制；记录缺失说明</td>
+</tr>
+<tr>
+<td>长轨迹</td>
+<td>DSH 式尾部定位、历史按需加载、可见行虚拟化、展开折叠不丢选中项；滚动不打断阅读</td>
+</tr>
+<tr>
+<td>联动</td>
+<td>搜索、时间轴选择、列表、详情、Context Step 互相定位；来源标明已加载范围</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>示意结构（合成数据；不代替 DSH 视觉验收）：</p>
+<figure class="code-block"><figcaption class="code-header"><span>text</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>Duration   Turns   Calls   Subcalls                     Search
+Input      [SYSTEM][USER][CONTEXT]
+Model                            [TTFT|GENERATE]       [MODEL]
+Tools                                           [TOOL]
+SYSTEM      Initial System Prompt
+Turn 1
+  USER      查询实例健康
+  CONTEXT   Workspace instructions / Skill catalog
+  ASSISTANT 已公开的进展
+  TOOL      Bash {&quot;command&quot;:&quot;check&quot;} → {&quot;healthy&quot;:16}
+  ASSISTANT 最终回答
+                                  Inspector: Input | Output | Timing
+</code></pre></figure>
+<p>实现以 web/developer-tools 为替换/收敛边界，优先移植 DSH 的虚拟列表、Timeline、Toolbar、Inspector、折叠/搜索算法。运行时依赖只引入实际缺少的库（如固定版本 TanStack Virtual）；保留许可证，避免引入 DSH Cordis Host。复用 Rook 现有权限、分页、网络层与读取数据，不同时维护两个轨迹 UI。逐个证据字段建立映射表：native ID、source、时钟、known/unknown、原生版本；未知 Step 以未关联记录呈现，禁止从工具序列猜测。允许加载窗口内搜索，与 DSH 相同明确搜索范围；需要全历史则显式加载或用现有已授权检索。无证据不显示假跨度、假 token 或假推理。图片/附件使用现有授权读取和缓存。迁移先固定 DSH 基线再评估组件提取兼容性，源码移植方式是建议选型，尚未构建验证。</p>
+<h2 id="section-11">6. Context 与请求观测：复用现有采集点</h2>
+<h3 id="section-12">6.1 每 Runtime 的采集路线</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">Runtime</th>
+<th scope="col">首选事实来源</th>
+<th scope="col">补齐方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pi</td>
+<td>RPC turn/assistant/tool 事件、before_provider_request payload、after_provider_response、原生 usage</td>
+<td>在原生 hook 关联实际请求及 Step；不再只保存变化 header；不改变原始 payload</td>
+</tr>
+<tr>
+<td>Codex</td>
+<td>App Server thread/turn/item 原生事件；现有 model-relay.ts Responses/compact 通路</td>
+<td>在已有 relay 旁路采集请求/响应、可见 usage/时钟；识别 Responses 增量输入和 previous_response_id，不能把 delta 当完整 Context</td>
+</tr>
+<tr>
+<td>Claude Code</td>
+<td>SDK message/stream_event、init、Pre/PostToolUse hooks、原生结果/usage</td>
+<td>优先核对现有 Provider 是否可提供授权的实际请求证据；若不足，在已配置的 Anthropic Messages endpoint 采用可撤回的透明 loopback relay 试验，验证原生行为及性能后才启用</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>现有 Provider 路径中的认证、模型选择、请求协议、重试、错误、取消、SSE、压缩、工具回执保持不变。对支持直连且无可靠请求证据的路径，明确记录 unavailable；不是删除支持或强制重路由。若 Claude Code 透明 relay 不能通过原生/性能等价，禁止默认上线，继续原生接口或已有 Provider 观测路径的可行性验证。产品范围不能悄悄缩成只有 Pi；必须给出逐 Runtime/协议覆盖矩阵，证明真实受限能力。不得拦截 TLS 或凭据来获取原生未授权数据。</p>
+<h3 id="section-13">6.2 请求关联与最小记录契约</h3>
+<p>沿用 owner + sessionId + runId + execution generation 的执行绑定；每个逻辑模型请求有独立 requestId，重试用 attemptId，工具用原生 callId，关联 Step 与 parent call/thread ID（如可获取）。Producer 本地单调序号 + source 保证去重与稳定顺序，记录采集时间和原生时间来源。常驻进程切换 Run 前更新绑定；请求启动时冻结身份，迟到响应仍归属原 Run；禁止仅凭时间接近、相同内容、首个用户消息 hash 或全局 request 顺序进行跨用户/跨 Run 匹配。</p>
+<p>请求记录最小字段：identity、protocol、model、request kind（generation/compaction/辅助请求）、开始/首字节/首个有效 token/首文本/结束、status、usage 原值及计数语义、脱敏 input/response reference、组成和覆盖状态。优先使用 Runtime 可证明的 request/tool IDs；若协议端不能建立确定关联，显示 Run 内独立模型请求且标记 Step unknown，不能错连。Gateway 请求重试与 Runtime 重试分别标明，多个 HTTP attempt 不重复计算逻辑 Step。辅助标题生成等请求单独分类，不混进 Chat 主请求。Responses 的 server-held state、压缩/加密 reasoning、缓存引用缺失时只呈现可观察部分，禁止声称完整重建。</p>
+<p>上下文记录区分“实际发送的 request envelope”“Rook/Runtime 已知注入来源”“估算分类”。原始消息及 Tool Schema 按现有授权策略脱敏保存；工具摘要和完整授权详情分离。去重以 owner 范围内内容身份及版本为准，引用有生命周期；不要每 Step 重复存储全部历史。对可确认的 delta 保存 base reference + delta，基线缺失时 partial；不把拼接文本当作实际请求。每次可见请求可关联分项，而不是只记录 header 变化。优先复用已有 InputRecord/TraceStructure API 及证据存储，按需分页详情，避免扩大公共 SSE payload。</p>
+<h3 id="section-14">6.3 Context 页面产品验收</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">区域</th>
+<th scope="col">数据与行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Context Stats</td>
+<td>Turns、Steps、Skill Loads、Answers、实际工具/命令、注入/压缩/剪枝计数；未知与零区分</td>
+</tr>
+<tr>
+<td>Token Stats</td>
+<td>System Prompt、Tools、User、Injected Context、Skills、Assistant、Tool Results 等组成；总计遵循 Provider 用量语义；实际总值与估算分项明确标识</td>
+</tr>
+<tr>
+<td>Timing Stats</td>
+<td>TTFT、生成、工具实际耗时、overhead；并发区间用 union 或分层显示，不能简单相加；可定位请求</td>
+</tr>
+<tr>
+<td>Current Context</td>
+<td>当前模型窗口占用、余量、组成、缓存；无实际 next-request 时标记“下一次预计”，不把上次请求当未来事实</td>
+</tr>
+<tr>
+<td>Context Trend</td>
+<td>逐请求堆叠、Turn/Step、Total/Delta、Duration、事件标记、点击联动 Browser；新旧基线可比较</td>
+</tr>
+<tr>
+<td>Context Browser</td>
+<td>选定实际请求或下一次预计；展开每个类别与条目，查看已授权的脱敏正文、Schema、来源、Token 与变化</td>
+</tr>
+<tr>
+<td>Context Events</td>
+<td>注入、加载、压缩、剪枝、模型切换、文件活动，仅呈现有证据事件；与 Trajectory 跳转</td>
+</tr>
+<tr>
+<td>Diagnosis</td>
+<td>基于现有四领域规则，定位肥大 Tool Result、重复注入、低 cache hit、慢请求/工具等；区分事实、计算与候选</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>示例：Actual prompt 202K，cache 99.93% 时，能查看实际总数与估算类别；不得将 cache percentage 直接当作模型质量，也不宣称每个分类拥有独立 Provider 精确计数。对 cache_read/cache_write/input 是否重叠按协议规范计算。成本估算与真实计费分开。请求未发生、无响应、未采集、过期、脱敏省略及不支持有不同状态。用户提供的 Magpie 截图的 treemap 是参考，不强制使用 treemap；先对齐 dsh-context 的信息组织。</p>
+<h2 id="section-15">7. 不增加响应时延：关键路径契约</h2>
+<p><strong>观测零等待，性能实测非劣化，而不是承诺数学上的零开销。</strong></p>
+<ul>
+<li>Chat 不等待诊断解析、tokenizer、哈希、压缩、对象存储、SQL 或 trace seal。原生工具必要执行收据与状态持久化保持现有语义；只把新增诊断详情移出收据，不削弱执行恢复契约。</li>
+<li>采集点只做有限成本的 identity 与时间标记、非阻塞有界队列投递。已存在不可变字节可安全引用；不能证明生命周期的 JS 对象不得异步持有可变引用。不得在 Pi hook 重新完整 stringify 1M-token payload。必要时在现有序列化/发送边界旁路获取实际字节，先证明可行性；不可获得则明确 partial。Relay 使用原 streaming pipeline、连接复用、背压和取消；旁路 buffer 满直接放弃诊断详情，不延迟主流、不得为观测再发一次请求。</li>
+<li>大 payload 的解析、分类、脱敏、hash、校准、持久化在隔离的异步 worker/现有诊断消费者中进行。并行不等于无开销：限制 CPU、队列字节、并发与存储，按真实压力测试确定预算；不要把 Rook 的 1200 字符摘要当作完整详情边界，也不取消现有输入诊断保护而无限保存。分层使用摘要、引用、按需读取完整授权证据；超预算保留缺口原因与字节/请求计数。脱敏先于持久化，不存 auth headers、token 或不允许记录的内容。</li>
+<li>Chat SSE 继续只传显示需要的增量，不等待 Observer 聚合。Observer 按打开页面延迟加载、增量投影、虚拟滚动、局部更新；统计与大详情不进入未打开页面的热路径，不为每个 delta 重渲染整段历史。</li>
+<li>复用 event-journal 的有界 close 与诊断 seal 的异步语义。新增诊断不得占用/阻塞 RunEventJournal 的关键写入容量；后台故障、数据库故障、重试和超时均不能反向改变正常 Run 结果。</li>
+</ul>
+<h3 id="section-16">7.1 状态行为与收尾契约</h3>
+<figure class="code-block"><figcaption class="code-header"><span>text</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>Run execution (existing authority)
+ running ------&gt; terminal (success / failed / stopped / interrupted)
+    |                        |
+    | enqueue evidence       | seal input boundary, no await
+    v                        v
+Capture: open ---------&gt; draining (bounded)
+    |                         | all evidence persisted + verified
+    | drop / source loss      +---------&gt; complete
+    |                         | deadline / write unknown / loss
+    +-------------------------+---------&gt; partial
+                                   | known missing ranges/reasons
+                                   v
+                            UI displays coverage
+</code></pre></figure>
+<p>Capture 生命周期不控制 Run 生命周期。close 后新调用拒收；已接收的异步记录在原 generation 允许的 seal 边界内 drain。迟到完成、进程退出、数据库结果不确定或 lease lost 时按现有隔离与确认机制处置；不得跨 generation 补写、把 partial 静默翻成 complete。若现有存储禁止 terminal 后写，沿用已有诊断独立 seal/代际机制，先核对权限及事务条件，再调整必要边界；不能解除 RunEvent 的终态约束。刷新可看到已存在证据及“采集中/部分覆盖”，后续确认后增量更新，不能让 Chat completion 等待。实现状态变化前按 STATE_DESIGN.md 更新模型与故障交错检查。</p>
+<h3 id="section-17">7.2 性能门槛（建议冻结值，非已取得数据）</h3>
+<p>以合入 Native Performance Parity 的固定主线为 baseline，同 Runtime 版本、provider、模型、工作目录、同输入和并发、固定回放 Provider，交替 A/B 至少 30 次每组；真实模型另做代表性样本、记录 cache 与外部波动。对照 capture off / on / queue saturated、已有 relay off/on（仅本地能力对照）及普通 Rook Chat。不给远端模型波动当作本地回归解释。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">指标</th>
+<th scope="col">合入门槛</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>first request、first visible text、最后 token 到可见 terminal</td>
+<td>P95 候选减基线不超过 max(5ms, 2% 基线)；P99 不出现系统性长尾回归；标出误差与样本数</td>
+</tr>
+<tr>
+<td>新增 relay 的本地 transport</td>
+<td>固定 Provider 下 P95 额外首包耗时 ≤5ms，median ≤2ms；字节与错误/取消语义等价</td>
+</tr>
+<tr>
+<td>流式与长任务</td>
+<td>现有 benchmark-chat-presentation 的性能基线不得退化；覆盖 46/500 tools、长正文、富内容、连续 SSE</td>
+</tr>
+<tr>
+<td>主线程与 UI</td>
+<td>结算窗口沿用已有 ≤100ms P95 UI 工作量、无新增 &gt;50ms long task；滚动不跳、无肉眼可见卡顿；大历史虚拟化</td>
+</tr>
+<tr>
+<td>资源及吞吐</td>
+<td>同并发下正常 Run 成功率、吞吐与内存可控；压力下队列/CPU/数据库不拖慢主链路；记录 peak RSS、event loop lag、queue drops</td>
+</tr>
+<tr>
+<td>故障</td>
+<td>观测存储不可用、积压、解析失败、进程退出均不导致额外模型失败、工具拒绝或终态等待</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>上述数值是本方案建议的工程非劣化门槛，不是用户已确认的性能指标；实施前根据现有 parity 工具和噪声底复核，任何放宽必须明示评审，不能以新阈值掩盖回归。若某 Runtime 路径不满足门槛，停止该路径的默认接入，保留原生观测并继续优化。不得以关闭观测作为完整产品验收。</p>
+<h2 id="section-18">8. 实施与验收安排</h2>
+<p><strong>A — 固定参考与真实样本</strong>：固定 DSH/Alma 截图基线，核实 Rook 实际部署版本与源码，读取截图对应的原始 Markdown（授权范围内），建立三 Runtime 原生 event/request 能力矩阵。选取一轮纯问答、一轮真实 20+ tools、一次失败/重试、长任务/插话、压缩、跨 Turn 及并发工具；保存脱敏的 replay fixture 与原始来源。确认所有 Provider 配置路线，包括是否已有可用 Gateway 请求证据。阻塞仅限对应未核实路径；不等所有采集完成才改 Chat。</p>
+<p><strong>B — Chat 产品收敛</strong>：依照 Alma 验收公开进展、组/单条展开、完成分隔、系统消息、滚动、Markdown 与保存正文；复用 web/run-output.tsx 等。增加真实 fixture 的针对性回归，使用 scripts/check-chat-presentation.py、scripts/check-web-scroll.ts、scripts/benchmark-chat-presentation.py；仅对实际修改增加测试。真实 Runtime 输出 + 浏览器截图必须覆盖成功、失败、停止、刷新和长任务；合成测试不能替代。</p>
+<p><strong>C — Trajectory UI 移植</strong>：固定 DSH 源版本并保留许可证，建立同 fixture 下的参考 UI、使用现有 API 适配。把现有轨迹视图收敛到 DSH layout/inspector/timeline/search/virtual list；完成同 viewport 的对照图与交互记录。采用 scripts/check-trace-ui.ts、check-session-ui.ts，并验证长历史、缺证据、迟到、选择、搜索及移动端。可与 B 并行，但共有投影改动必须单一 owner。</p>
+<p><strong>D — Request/Context 证据补齐</strong>：先验证 Pi 原生 hook、Codex existing relay；Claude Code 确认 Provider 能力再做透明 relay A/B。将真实 request evidence 关联 Run/Step，完整授权工具详情按需读取。使用既有 trace-structure / input-records / event-journal 测试体系；新增原生请求、重试、跨 Run、隔离、故障与大输入的差分用例。任何改变存储的操作遵循现有迁移规范，新旧实例共享数据时兼容读写。不能要求普通 Run 等待观测。</p>
+<p><strong>E — Context 与人工诊断交付</strong>：实现 dsh-context 核心面板和相互定位；复用现有 Statistics/Diagnosis 读投影；以实际请求及执行证据对比 Provider 原始 usage、context 分类和时间线。至少覆盖每 Runtime 一个真实复杂任务并完成一次有证据的人工作业优化案例：识别重复上下文或超大工具结果/慢工具 → 定位原始请求 → 形成修订 → 相同场景复验。不建设 Eval 平台。</p>
+<p><strong>F — 整体验收与发布</strong>：严格区分本地、Multica、正式发布；真实部署回测同 SHA、同浏览器场景。所有门槛通过后按项目 MR 规则合入；不因 CI 排队自行绕过当前授权或项目规则。原生诊断采集按现有 developer-tools 范围逐步放开；UI 和 capture 可独立回退，继续读取兼容历史。一个需求 owner 维护共同验收矩阵，不让多个实现工作树各自定义事实源。</p>
+<h3 id="section-19">8.1 最终完成判据</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">Gate</th>
+<th scope="col">必须提交的证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G1 Chat</td>
+<td>Alma 截图逐项对照；真实 Run 完成后进展仍在、展开层次一致；Markdown 原文与完成态 DOM/截图；滚动键盘/移动端</td>
+</tr>
+<tr>
+<td>G2 Trajectory</td>
+<td>DSH 同数据对照截图和操作录屏/脚本；时间线、Turn/Step/Call、参数→结果、Inspector、搜索、虚拟化逐项 pass</td>
+</tr>
+<tr>
+<td>G3 Evidence</td>
+<td>每种 Runtime 原生 source 对照及请求关联/工具数量核对；可获取字段无人为丢失；未知能力给出版本、接口和反例；无跨 owner/Run 关联</td>
+</tr>
+<tr>
+<td>G4 Context</td>
+<td>Context Stats/Token/Timing/Trend/Browser 与真实请求对照；至少一次 compaction 或明确 unsupported；分类与实际总值区别、delta/缓存口径核对</td>
+</tr>
+<tr>
+<td>G5 Performance</td>
+<td>与固定主线 A/B 的 TTFT、terminal、UI、内存、并发和故障对照原始数据；不退化；不改变 Native CLI 行为</td>
+</tr>
+<tr>
+<td>G6 Real usage</td>
+<td>三 Runtime 真实复杂任务、历史刷新和用户隔离；四领域人工诊断可用案例；真实部署版本和受影响功能核验</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>不能用“页面已经开发”“截图看起来类似”“模拟 Provider 通过”“工具调用成功”替代 G1–G6。历史缺失信息不可追补；现有 7 日保留范围保持，若需改变须另作决策。新采集数据应在用户授权范围内经过验证。</p>
+<h2 id="section-20">9. 三轮设计评审记录（本次自审）</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">评审</th>
+<th scope="col">发现</th>
+<th scope="col">修订与结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一轮：产品与范围</td>
+<td>早先统一折叠全部过程会丢阅读连续性；轨迹仅“参考 DSH”导致反复偏离</td>
+<td>Alma 保留公开进展、只折叠工具；DSH Trajectory 定为 1:1，dsh-context 定为 Context 基准；保留 Rook Diagnosis。通过。</td>
+</tr>
+<tr>
+<td>第二轮：架构与证据</td>
+<td>强制新 Gateway 会引入网络 hop 和 Runtime 行为变化；既有 Pi hook 与 Codex relay 未利用；摘要截断和 Step 关联被混同</td>
+<td>原生优先、复用现有 relay、Claude 路径受验证门槛；明确 request/attempt/call/owner 关联、partial、脱敏详情与摘要分离。通过，Claude 采集技术选型留在 D 阶段实证。</td>
+</tr>
+<tr>
+<td>第三轮：性能与可验收性</td>
+<td>Magpie 异步解析结束仍 wait；Node 的异步任务也可能阻塞事件循环；单纯视觉通过不足以证明原生等价</td>
+<td>不照搬 wait，旁路有界且失败独立；冻结对照指标，故障/积压和大 context 纳入验收；真实三 Runtime + UI + 人工诊断分别 gate。通过，性能阈值是建议值、需要实测。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>最终审查：目标、产品责任、实现落点和验收相互对应，允许启动实施；尚未完成 Alma 对应版本源码确认、截图 Markdown 原文复现、Claude Code Gateway 覆盖验证、三 Runtime 性能测试和 DSH 移植构建。它们是明确的执行工作与合入门槛，不是已通过的测试。没有进行独立第三方/子 Agent 评审，不把自审冒充外部审批。没有修改 Rook 代码、没有创建 worktree、没有发起部署。建议实施者首先产出 A 的证据，同时启动已确定的 Chat UI 与 Trajectory 视觉对齐；后续以同一方案追踪闭环。</p>
+
+</main>
+<script data-to-pages-report-script="copy-code-v1">/* Optional enhancement; the code itself is already static and readable. */
+(()=>{"use strict";
+for(const pre of document.querySelectorAll(".report pre")){
+ const code=pre.querySelector(":scope > code");if(!code)continue;
+ let figure=pre.closest(".code-block");
+ if(!figure){figure=document.createElement("figure");figure.className="code-block";pre.before(figure);figure.append(pre);}
+ let header=figure.querySelector(".code-header");
+ if(!header){header=document.createElement("figcaption");header.className="code-header";
+  const label=document.createElement("span");label.textContent=(code.className.match(/(?:^|\s)language-([^\s]+)/)||[])[1]||"code";header.append(label);figure.prepend(header);}
+ let button=header.querySelector(".code-copy");
+ if(!button){button=document.createElement("button");button.type="button";button.className="code-copy";button.textContent="复制";header.append(button);}
+ let status=header.querySelector(".code-copy-status");
+ if(!status){status=document.createElement("span");status.className="code-copy-status";status.setAttribute("role","status");header.append(status);}
+ button.hidden=false;
+ button.addEventListener("click",async()=>{
+  const value=code.textContent;try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(value);status.textContent="已复制";}
+  catch{const range=document.createRange();range.selectNodeContents(code);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);status.textContent="已选中，请复制";}
+ });
+}
+})();
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
