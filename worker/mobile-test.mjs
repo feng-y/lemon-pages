@@ -161,6 +161,29 @@ try{
    await viewer.close();
    console.log("WebKit enhanced anonymous share",fast?"commit":"deployed",": fixed runtime active, arbitrary scripts blocked");
  }
+ // The default browser flow must actually run JS after static preparation fails.
+ {
+   const viewer=await context(),report=await viewer.newPage();
+   await p.goto(OWNER+"/__lp/share?path=reports%2Fmissing-single");
+   await p.getByRole("button",{name:"生成分享链接"}).click();
+   const url=await p.getByLabel("分享链接",{exact:true}).inputValue();
+   assert.match(await p.locator("main").innerText(),/已自动切换交互分享/);
+   assert.equal((await report.goto(url)).status(),200);
+   const frame=report.frameLocator('iframe[title="交互原型"]');
+   await frame.getByRole("heading",{name:"INTERACTIVE_BODY"}).waitFor();
+   assert.equal(await frame.locator("body").evaluate(()=>window.reportReady),1);
+   await viewer.close();
+   await p.goto(OWNER+"/__lp/share?path=reports%2Fmissing-assets");
+   await p.getByRole("button",{name:"生成分享链接"}).click();
+   const fallback=await p.getByLabel("分享链接",{exact:true}).inputValue();
+   const degraded=await context(),page=await degraded.newPage();
+   assert.equal((await page.goto(fallback)).status(),200);
+   await page.getByRole("heading",{name:"FALLBACK_BODY"}).waitFor();
+   await page.locator('img[alt="Present"]').evaluate(image=>image.decode());
+   assert.equal(await page.evaluate(()=>window.untrusted),undefined);
+   await degraded.close();
+   console.log("WebKit automatic JS and degraded static fallback passed");
+ }
  // Exercise the exact published prototypes inside the anonymous sandbox.
  for(const version of ["v2","v3"]){
    const path="reports/rook-kanban-issue-ui-"+version;
@@ -173,7 +196,7 @@ try{
    assert.equal((await report.goto(url)).status(),200);
    const frame=report.frameLocator('iframe[title="交互原型"]');
    await frame.locator("#inviteBtn").waitFor({state:"visible"});
-   assert.equal(await frame.locator("#agentCount").innerText(),"1");
+   assert.equal(await frame.locator("#agentCount").innerText(),"· 1");
    assert.equal(await frame.locator("body").evaluate(()=>{try{void parent.document;return false}catch{return true}}),true);
    // Browser CSP must block fetch from the sandbox, even to the share origin.
    assert.equal(await frame.locator("body").evaluate(async el=>{
@@ -184,7 +207,7 @@ try{
    await frame.locator('[data-select-bot="implement"]').click();
    await frame.locator("#inviteRounds").selectOption("2");
    await frame.locator("#inviteConfirm").click();
-   assert.equal(await frame.locator("#agentCount").innerText(),"2");
+   assert.equal(await frame.locator("#agentCount").innerText(),"· 2");
    await frame.locator("#timeline").getByText(/实现 开始自动处理/).waitFor();
    await frame.locator("#labelsBtn").click();
    const label=frame.locator("[data-label]").first();
