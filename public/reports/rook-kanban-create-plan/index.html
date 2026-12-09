@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Kanban：页面与 rook-chat 创建、规划 Task 不重复</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<header><h1>Rook Kanban：页面与 rook-chat 创建、规划 Task 不重复</h1>
+<p class="muted">分支 <code>release_fix/chief-kanban-tools-20261209</code> · 总体状态：已实现，核心范围已验证；预发与线上环境未验收</p>
+</header>
+<p>本次交付两件事。第一，Kanban 页面的「创建需求」弹窗在网络异常、超时或刷新后不会重复创建 Task，也不会丢失用户输入。第二，rook-chat 的 CLI 新增 SSO 身份下的 Task 创建、详情维护、规划确认和协作操作，使 Agent 可以按同一套服务端规则创建并规划 Task。服务端仍是唯一事实来源。本次没有修改服务端代码、数据库表结构或 Task token 权限。</p>
+<p>当前限制：本次改动只在本地隔离环境与 CI 中验证，尚未在预发或线上环境验收。本地全量测试因超时中断，没有完整结果。</p>
+<h2>背景与目标</h2>
+<p>上游的 Todo 对齐工作需要 Rook Kanban 能被页面和 Agent 两个入口稳定地创建和规划 Task。review 阶段发现以下问题：</p>
+<ul>
+<li>页面创建弹窗在请求结果不确定时（断网、超时、5xx）没有明确状态。用户重复点击或刷新后可能重复创建，也可能丢失草稿。</li>
+<li>空白标题没有就近提示。标题中的制表符、换行会被静默处理。输入框的 <code>maxLength</code> 会截断超长内容，用户看不到截断。</li>
+<li>rook-chat 只有 Task token 范围内的进展写回能力。Agent 不能以用户 SSO 身份列出 Kanban 项目、创建 Task、补充详情或确认规划。</li>
+</ul>
+<p>预期交付：页面创建和 rook-chat 创建都满足「同一意图只产生一个 Task」。结果不确定时不自动以新请求重发。所有写入沿用服务端已有的幂等键、revision 校验和协作状态机。</p>
+<p>范围外：新增 MCP 服务、新的数据表、扩展 Task token 权限、修改服务端写入逻辑。</p>
+<h2>方案设计</h2>
+<h3>服务端已有的保证（未改动）</h3>
+<ul>
+<li>创建接口以 <code>requestId</code> 为幂等键。同一用户、同一 <code>requestId</code>、相同标题与描述的重放返回同一个 Task。内容不同则返回 409 <code>kanban_request_conflict</code>。</li>
+<li>每次写入都在事务内锁定 Task 行，并校验 <code>revision</code>。revision 过期返回 409 <code>kanban_task_conflict</code>。</li>
+<li>标题最多 200 字且不含控制字符，描述最多 1000 字。服务端按原始值校验。</li>
+</ul>
+<p>客户端的设计都建立在这三条之上：客户端只负责冻结一次创建意图，并在结果不确定时如实呈现，不尝试自行判定是否已创建。</p>
+<h3>页面创建意图的状态</h3>
+<figure>
+<svg class="engineering" style="max-width:480px;margin:0 auto" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-labelledby="ci-title ci-desc">
+<title id="ci-title">创建意图状态</title>
+<desc id="ci-desc">编辑中提交后进入提交中。2xx 进入已创建；确定的 4xx 回到编辑中并保留草稿与 requestId；网络错误、408 或 5xx 在自动重试一次后进入未确认。未确认可用原请求重试回到提交中，或确认放弃后回到编辑中并换新的 requestId。</desc>
+<defs><marker id="ci-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="var(--muted)"/></marker></defs>
+<path d="M150 58 V106" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#ci-arrow)"/>
+<path d="M220 110 V62" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#ci-arrow)"/>
+<path d="M130 160 V196 Q130 204 122 204 H78 V228" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#ci-arrow)"/>
+<path d="M230 160 V196 Q230 204 238 204 H282 V228" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#ci-arrow)"/>
+<path d="M352 252 H368 V135 H264" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#ci-arrow)"/>
+<path d="M352 272 H388 V33 H264" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#ci-arrow)"/>
+<g id="ci-editing" class="node" data-role="node">
+<rect x="100" y="8" width="160" height="50" rx="6" fill="var(--muted)" fill-opacity="0.08" stroke="var(--muted)" stroke-width="1.3"/>
+<text x="180" y="38" text-anchor="middle" fill="currentColor" font-size="16" font-weight="600">编辑中</text>
+</g>
+<g id="ci-submitting" class="node" data-role="node">
+<rect x="100" y="110" width="160" height="50" rx="6" fill="var(--accent)" fill-opacity="0.08" stroke="var(--accent)" stroke-width="1.3"/>
+<text x="180" y="140" text-anchor="middle" fill="currentColor" font-size="16" font-weight="600">提交中</text>
+</g>
+<g id="ci-created" class="node" data-role="node">
+<rect x="8" y="232" width="140" height="50" rx="6" fill="var(--muted)" fill-opacity="0.08" stroke="var(--muted)" stroke-width="1.3"/>
+<text x="78" y="262" text-anchor="middle" fill="currentColor" font-size="16" font-weight="600">已创建</text>
+</g>
+<g id="ci-unconfirmed" class="node" data-role="node">
+<rect x="212" y="232" width="140" height="50" rx="6" fill="var(--planned)" fill-opacity="0.08" stroke="var(--planned)" stroke-width="1.3"/>
+<text x="282" y="262" text-anchor="middle" fill="currentColor" font-size="16" font-weight="600">未确认</text>
+</g>
+<text x="124" y="88" fill="currentColor" font-size="14" text-anchor="middle">提交</text>
+<text x="258" y="88" fill="currentColor" font-size="14" text-anchor="middle">确定 4xx</text>
+<text x="98" y="196" fill="currentColor" font-size="14" text-anchor="middle">2xx</text>
+<text x="264" y="196" fill="currentColor" font-size="14" text-anchor="middle">不确定</text>
+<text x="314" y="127" fill="currentColor" font-size="14" text-anchor="middle">重试原请求</text>
+<text x="326" y="25" fill="currentColor" font-size="14" text-anchor="middle">确认放弃</text>
+</svg>
+<figcaption class="muted">「不确定」指网络错误、408 或 5xx，且已用同一请求自动重试一次。「确认放弃」后换新的 requestId。</figcaption>
+</figure>
+<ul>
+<li>首次发送前，页面把冻结的输入和 <code>requestId</code> 写入 localStorage，键按「用户 + requestId」区分，多个标签页互不覆盖。localStorage 不可用时退回内存，只保留到页面卸载。</li>
+<li>未确认状态下，输入锁定。关闭弹窗、刷新页面后，同一用户重开弹窗会恢复该意图。</li>
+<li>未确认后收到的 4xx 或 409 不能证明 Task 未创建，页面保持未确认，不清除意图。</li>
+<li>「重试原请求」只发送冻结内容。「放弃未确认的提交」需二次确认，草稿保留，并为下一次提交生成新的 <code>requestId</code>。</li>
+</ul>
+<h3>rook-chat 管理操作</h3>
+<p>新增操作只在用户 SSO 身份下可用。Task token 调用这些操作返回 <code>task_token_action_not_allowed</code>，Task token 权限范围不变。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">操作</th>
+<th scope="col">行为</th>
+<th scope="col">结果不确定时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>listKanbanProjects</code></td>
+<td>列出可选 Kanban 项目</td>
+<td>只读</td>
+</tr>
+<tr>
+<td><code>createTask</code></td>
+<td>按服务端规则校验原始标题与描述后创建</td>
+<td>读回一次，不重发；后续 401/403 不能证明未创建，须先用 <code>listTasks</code> 核对</td>
+</tr>
+<tr>
+<td><code>getTaskDetails</code></td>
+<td>依次读取 Task、详情、Task；两次 revision 不一致时报错</td>
+<td>只读</td>
+</tr>
+<tr>
+<td><code>updateTaskDetails</code></td>
+<td>用完整详情与 revision 写入</td>
+<td>读回比对内容与 revision，区分 <code>target_observed</code> 与 <code>details_update_unconfirmed</code></td>
+</tr>
+<tr>
+<td><code>confirmTaskPlan</code></td>
+<td>先读取 Task，仅当状态为 <code>planning</code> 且 revision 等于输入时，才写入 <code>todo</code></td>
+<td>读回状态为 <code>todo</code> 且 revision 增大才是 <code>target_observed</code>；<code>in_progress</code>、<code>done</code> 返回冲突与实际 Task</td>
+</tr>
+<tr>
+<td><code>enableTask</code> / <code>acceptTask</code> / <code>returnTask</code></td>
+<td>沿用协作状态机启用、验收、退回</td>
+<td>按原有幂等事件处理</td>
+</tr>
+</tbody>
+</table>
+<p><code>confirmTaskPlan</code> 的前置检查是必需的。原因：普通 Task 的状态 PATCH 是通用状态更新，不做前置检查会把已经进行中或已完成的 Task 退回 <code>todo</code>。</p>
+<p><code>listTasks</code> 新增按项目、标签、来源、「我的」与「已订阅」筛选。</p>
+<h2>实现结果</h2>
+<ul>
+<li><strong>Kanban 页面创建弹窗</strong>：实现上文状态图。新增空白标题提示与焦点定位、制表符与换行的可见替换提示、标题超过 200 字与描述超过 1000 字的提示（不截断、阻止提交）。「放弃未确认的提交」与「重试原请求」按钮在窄屏下换行显示。</li>
+<li><strong>rook-chat CLI</strong>：新增上表 8 个操作，扩展 <code>listTasks</code> 筛选。所有 Task 写入的非确定错误带 <code>resultUncertain: true</code>。</li>
+<li><strong>rook-chat Skill 说明</strong>：新增「Task 创建与规划（仅 SSO）」一节。内容包括：不输出 token；只有用户明确委托且本人是实际验收人时才执行验收；留言中的 @ 会触发通知；结果不确定后的核对步骤。</li>
+<li><strong>设计文档与 README</strong>：同步创建意图契约和 rook-chat 管理操作契约。</li>
+<li><strong>测试</strong>：新增 CLI 协议测试（mock fetch）、CLI 对真实 Rook server 的测试，以及页面创建的真实浏览器验收脚本。</li>
+</ul>
+<p>未实现：长原文不自动写入留言，留言仍会解析 @ 通知，没有新增原文载体。</p>
+<h2>验证结果</h2>
+<p>所有本地验证都使用本地隔离测试库和测试用 SSO 验证器，不连接共享库或生产库。</p>
+<table>
+<thead>
+<tr>
+<th scope="col">检查</th>
+<th scope="col">范围</th>
+<th scope="col">结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>静态检查（lint、RDS 规范静态检查、TypeScript）</td>
+<td>最终代码</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>CLI 协议测试（mock fetch）</td>
+<td>创建校验、token 排除、筛选、三次读取、详情读回、规划确认前置检查与读回</td>
+<td>16/16 通过</td>
+</tr>
+<tr>
+<td>CLI 对真实 Rook server</td>
+<td>创建、重放、内容冲突、回执丢失、详情 403/409、规划确认前置检查、启用、交付→退回→验收、token 限制</td>
+<td>通过</td>
+</tr>
+<tr>
+<td>页面创建真实浏览器验收</td>
+<td>1280 / 390 宽 × Light / Dark，共 4 组</td>
+<td>4/4 组通过</td>
+</tr>
+<tr>
+<td>CI 测试作业（本次候选版本）</td>
+<td>全部测试文件</td>
+<td>1286 个用例：1282 通过、1 失败、3 跳过</td>
+</tr>
+<tr>
+<td>CI 后续运行（包含本次改动）</td>
+<td>检查、测试、MySQL 回归三个作业</td>
+<td>三个作业均通过</td>
+</tr>
+<tr>
+<td>本地全量测试</td>
+<td>全部测试文件</td>
+<td>未完成：25 分钟超时中断</td>
+</tr>
+</tbody>
+</table>
+<h3>页面创建：每组验收的场景</h3>
+<p>每组（宽度 × 主题）都执行以下操作，并通过页面 DOM、请求记录和数据库读回断言结果：</p>
+<ol>
+<li>空标题、纯空白标题：显示提示，不发送请求。</li>
+<li>标题含制表符：替换为空格并提示。</li>
+<li>201 字标题、1001 字描述：提示超限，不截断，阻止提交。</li>
+<li>选择「进行中」、项目和标签后三连击提交：只发送 1 个 POST，看板读回同一个 RK 编号。</li>
+<li>把首个请求的项目改写为不存在的项目，服务端真实返回 404：草稿保留可编辑；再次提交沿用同一 <code>requestId</code>，创建成功。</li>
+<li>服务端已提交后丢弃回执（含自动重试）：进入未确认，输入锁定；关闭并刷新后恢复；再收到一次模拟的 409 仍保持未确认；「重试原请求」得到首个请求创建的 RK 编号。4 个 POST 使用同一 <code>requestId</code>，库中只有 1 条。</li>
+<li>首个请求在途时刷新页面：恢复未确认，重试得到同一个 RK 编号。</li>
+<li>请求未到达服务端时放弃：草稿保留，再次提交使用新的 <code>requestId</code>。</li>
+</ol>
+<h3>页面截图证据</h3>
+<p>以下截图来自真实浏览器中运行的 Rook 页面，数据为合成测试数据（测试用户、测试项目）。Kanban 页面目前没有深色主题，Dark 组截图与 Light 组一致，属既有行为，因此只展示 Light 组。截图未裁剪、未遮盖。</p>
+<figure>
+<img src="img/390-light-blank-title.png" alt="390 宽：空标题提交后标题下方显示「请填写需求标题。」" width="390" height="860">
+<figcaption>390 宽 · Light · 空标题提交：提示显示在标题下方，焦点回到标题，未发送请求。</figcaption>
+</figure>
+<figure>
+<img src="img/390-light-over-limit.png" alt="390 宽：标题 201 字、描述 1001 字时显示超限提示和制表符替换提示" width="390" height="860">
+<figcaption>390 宽 · Light · 超限输入：标题与描述分别提示当前字数，内容未被截断；制表符替换提示同时显示。</figcaption>
+</figure>
+<figure>
+<img src="img/1280-light-created.png" alt="1280 宽：看板「进行中」列只有一张新建卡片 RK-1" width="1280" height="860">
+<figcaption>1280 宽 · Light · 三连击创建后：「进行中」列只有 1 张卡片，与 POST 计数和数据库读回一致。</figcaption>
+</figure>
+<figure>
+<img src="img/1280-light-unconfirmed.png" alt="1280 宽：创建结果未确认提示与「放弃未确认的提交」「重试原请求」按钮" width="1280" height="860">
+<figcaption>1280 宽 · Light · 回执丢失（已自动重试一次）：显示「创建结果未确认」，提供「放弃未确认的提交」和「重试原请求」。</figcaption>
+</figure>
+<figure>
+<img src="img/1280-light-restored.png" alt="1280 宽：刷新后重新打开弹窗，恢复上次未确认的创建" width="1280" height="860">
+<figcaption>1280 宽 · Light · 关闭弹窗并刷新后重开：恢复上次未确认的输入与提示，重试将使用原 requestId。</figcaption>
+</figure>
+<h3>CI 失败用例的复验</h3>
+<p>候选版本的 CI 测试作业有 1 个失败用例：<code>tests/bot-consult.test.ts</code> 的 C6（期望 <code>succeeded</code>，实际 <code>running</code>）。本次改动没有修改该模块及其依赖。复验结果：</p>
+<ul>
+<li>在本次改动之前的基线版本上，单独运行 C6 五次：5/5 通过。</li>
+<li>在包含本次改动的版本上，单独运行 C6 五次：5/5 通过。</li>
+<li>包含本次改动的后续 CI 运行中，测试作业通过。</li>
+</ul>
+<p>结论：C6 在本地没有复现，只在一次 CI 运行中失败过。没有证据表明本次改动引入了该失败，失败原因尚未确定。</p>
+<p>本地全量测试中途记录到 1 个失败：<code>tests/feedback-analysis.test.ts</code>。该全量测试在最终修复之前启动。审核方用全新隔离库分别在基线和候选版本上单独复验该用例，两次均通过。</p>
+<h2>遗留事项</h2>
+<ul>
+<li><strong>预发与线上未验收</strong>：本次未部署。页面创建与 rook-chat 管理操作没有在预发或线上环境以真实 SSO 回测。</li>
+<li><strong>本地全量测试未完成</strong>：本地全量 <code>npm test</code> 超时中断，不能称为全量通过。全量结果以 CI 为准。</li>
+<li><strong>CI C6 失败原因未定</strong>：bot-consult C6 在一次 CI 中失败，本地 10 次运行未复现。如再次出现，需单独排查。</li>
+<li><strong>浏览器验收未接入 CI</strong>：页面创建的真实浏览器验收脚本依赖隔离 MySQL，目前只能本地运行。</li>
+<li><strong>恢复范围有限</strong>：未确认的创建意图只在同一浏览器、同一 Rook 用户下恢复。localStorage 不可用时只保留到页面卸载。</li>
+<li><strong>Kanban 无深色主题</strong>：既有行为，本次未处理。</li>
+<li><strong>长原文写入</strong>：rook-chat 不会自动把长原文写入留言，没有新增原文载体。</li>
+</ul>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
