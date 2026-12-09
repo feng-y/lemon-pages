@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Bot Workspace 改造方案</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<h1>Rook Bot Workspace 改造方案</h1>
+<p class="subtitle">2026-12-09 · 方案终审版 · 实施基线</p>
+<section><h2>一、目标与结论</h2><p>将 Bots 从配置列表升级为以 Bot 为对象的工作空间。以 Grok Bot 的长期协作者产品形态为交互参考，保留 Chat 位置但不实现独立会话；当前交付 Activity、Memory、Settings。Kanban 是任务与交付事实源。本期不实现大总管调度，不建设新任务系统、Scheduler、Runtime 或 Memory 平台。</p><p><strong>终审结论：PASS，可以进入实施。</strong> 这是方案审查结论，不代表实现或测试已经通过。</p></section>
+<section><h2>二、交互契约</h2>
+<div style="border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);display:grid;grid-template-columns:minmax(94px,28%) minmax(0,1fr);font-size:14px">
+<div style="border-right:1px solid var(--line);padding:12px 9px"><p style="margin:0 0 15px;font-weight:650">Bots <span style="float:right">＋</span></p><p style="background:var(--ground);padding:8px;border-radius:5px;margin:0 0 8px;font-weight:600">告警分析</p><p style="padding:0 7px">反馈调查</p><p style="padding:0 7px">反馈分析</p><p style="padding:0 7px">模型压测</p><p style="padding:0 7px">Rook</p></div>
+<div style="min-width:0;padding:12px"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:12px"><span style="color:var(--muted)">Chat</span><strong style="color:var(--accent);border-bottom:2px solid var(--accent)">Activity</strong><span>Memory</span><span>Settings</span><span>···</span></div><p class="muted">最近 7 天 · 全部状态 · 刷新</p><div style="border-bottom:1px solid var(--line);padding:12px 0"><strong>精排服务延迟告警</strong><br><span class="muted">Cloud Alarm · Task #1286 · 16:28</span><br>处理中</div><div style="border-bottom:1px solid var(--line);padding:12px 0"><strong>GPU 推理服务异常</strong><br><span class="muted">Kanban · Task #1283 · 15:42</span><br>已完成</div><div style="padding:12px 0"><strong>特征服务超时</strong><br><span class="muted">Kanban · Task #1279 · 14:16</span><br>失败 · 查看详情</div></div></div>
+<p class="muted">示意图：名称和工作记录为合成数据，不代表线上状态。实际视觉验收使用真实 Rook 页面截图。</p>
+<table><thead><tr><th scope="col">区域</th><th scope="col">验收约束</th></tr></thead><tbody>
+<tr><td>左侧</td><td>约 240px，独立滚动、搜索、创建、选择；仅显示需要关注的停用、未绑定或身份异常。权限内才显示创建。</td></tr>
+<tr><td>右侧</td><td>直接显示 Chat / Activity / Memory / Settings 页签，默认 Activity；Chat 置灰，无输入框或执行入口。去掉重复名称、描述、Activity 标题、大段说明与 920px 最大宽度。</td></tr>
+<tr><td>操作</td><td>复用 ViewTabs、Inspector、共享 token 与更多操作菜单。停用、启用、删除、切换身份按权限收纳。Settings 保留描述。键盘焦点、菜单退出、窄屏切换与主题沿用现有规范。</td></tr>
+<tr><td>导航</td><td>bot 与 tab 写入 URL；刷新恢复合法选择。无效、删除或不可见 Bot 回到首个可见 Bot；无 Bot、空记录、加载、错误、权限不足、长正文均有明确状态。旧 bot/event 深链接可进入对应详情，不自动创建或执行。</td></tr>
+</tbody></table></section>
+<section><h2>三、Activity：只保留近期工作的观察价值</h2>
+<p><strong>最近 7 天，最多 N 条/每个 Bot 的授权 owner 范围；N 暂定默认 100，服务端统一可配置。</strong> 两个上限同时成立，按首次触发时间与稳定标识倒序，超过任一上限淘汰；重复更新不延长活动存活期。超过窗口的长期运行仍在原 Task 中观察。不要保存全文、长历史、额外 Trace 或重复业务状态；不新增管理开关页面。</p>
+<table><thead><tr><th scope="col">现状依据</th><th scope="col">目标处理</th></tr></thead><tbody>
+<tr><td>BotResults 直接渲染全部回复；conversationMessages 合并直接消息与告警，各来源 maxRecent=30；当前 binding 与启用条件限制读取。</td><td>改为轻量列表和按需详情，继承现有来源可读性与权限。旧消息接口保持兼容。</td></tr>
+<tr><td>TaskInboxStore 按 Task 保存 inputs、participations、batches、consults；AgentEventInbox 的索引仅供待处理调度；Kanban 活动只有 task_id 索引，不能把所有历史工作直接按 Bot 查询。</td><td>优先复用既有近期来源。确实无法按 Bot 查询的事件，仅增加短期引用索引，不在页面请求中全表扫描，也不从 Bot 输出推断未记录的触发。</td></tr>
+<tr><td>Kanban.agentRun、MarkdownContent、Observer 已存在。</td><td>详情读取原事实源，显示结果、状态、原因、关联 Task 与 Run；按权限显示原始输入/Trace；正文使用共享渲染组件。</td></tr>
+</tbody></table>
+<h3>最小数据契约</h3><p>BotActivityRef 保存稳定 sourceKey、botId/owner 绑定、source、首次触发时间、原始 Task/activity/event/request 标识；Run 引用从现有 execution 查得，允许缺失。一个逻辑工作事件一条记录，多轮执行在详情中关联，依据权威标识去重，不能通过相似文本合并。列表标题、处置状态、执行状态、摘要和链接由原 Task/Inbox/Run 解析；分页/筛选限定在已保留的近期记录内，摘要有来源，不加载完整输出。Chat 为兼容既有直接消息来源保留，页面不提供新 Chat 触发。</p>
+<p>在事件持久化/接纳时记录一次短期引用。重放、重试幂等；若需持久索引，优先使用已有 ConfigurationStore 小型按 Bot/owner 文档或同等轻量现有机制，避免新数据库表、全局单点和逐 Run 全量写入。实现者需验证并发锁序、事务一致性、混合版本完整性与读放大，不能引入持久化热路径瓶颈。读取和写入裁剪过期项，复用现有清理机制定期回收过期引用（包括停用 Bot）；不新增常驻服务。原 Task、Run、Memory、反馈证据保留契约不变。</p>
+<p>不要求历史全量回填。能安全读取的窗口内旧记录尽量复用；新版本未覆盖的旧数据标注覆盖起点/来源限制，不能假称完整。读取授权和执行准入分离：停用不能自动阻断自己原来有权看的历史，但 owner 变化不得泄露旧身份下的私有记录；组可见不等于可读私有调查或 Trace。</p>
+<h3>详情与状态</h3><p>选中记录打开现有 Inspector 风格详情；结果正文按需加载，触发输入与技术信息折叠。返回原 Task、Run Trace、反馈到 Kanban。业务处置 pending/running/replied/silent/attention/unavailable 和 Runtime RunState 分开映射；无需回复不是失败，停止、中断、不可用保留真实原因。缺失、不可访问、过期、部分数据或加载错误分别表达，不填虚构时间和结果。无新的业务状态机。</p></section>
+<section><h2>四、反馈到 Kanban：优化维护闭环</h2><p>Activity Detail 提供「反馈到 Kanban」；在现有授权允许创建任务时打开复用的 Kanban 创建表单。默认标题为 Bot 名称与问题短语，允许修改；用户补充问题、期望行为和复现/验收信息。仅预填允许共享的摘要与源 Task/activity/Run 引用，默认不复制私有反馈原问答、输入、Token、日志或完整 Trace。</p>
+<div style="border:1px solid var(--line);border-radius:8px;padding:14px;background:var(--surface)"><strong>反馈到 Kanban</strong><p>标题：Bot 告警分析 — 超时原因判断不准确</p><p>问题与期望：描述偏差、期望结果、复现依据</p><p>关联证据：原 Task #1279 / Run（权限内可访问）</p><p>分类：Bugfix / Analysis / Feature　项目：现有优化维护项目或需求组</p><p style="text-align:right;margin-bottom:0">取消　　<strong>创建优化任务</strong></p></div><p class="muted">表单示意，使用合成数据。默认选择已有优化维护项目（若存在且有权访问），否则使用现有需求组并允许选择已有项目；不创建平行反馈看板。任务状态使用现有 todo，问题类型沿用 bugfix、analysis、feature。</p>
+<table><thead><tr><th scope="col">行为</th><th scope="col">契约</th></tr></thead><tbody>
+<tr><td>发起</td><td>仅由用户显式提交，复用 POST /kanban 及现有创建表单、分类、项目和校验；不自动启动 Bot 或改变原 Task。</td></tr>
+<tr><td>重试</td><td>复用 requestId 和未确认请求机制；同一提交重试返回同一 Task，不能重复创建。明确失败与结果未知不同；未知状态先核对原请求。</td></tr>
+<tr><td>完成</td><td>显示已创建的 Task 与入口。源引用不依赖短期 Activity 的存活，Task 内按原权限查看证据；Activity 过期后优化 Task 继续有效。</td></tr>
+<tr><td>维护</td><td>需求澄清、指派、修复、评审、验收均使用现有 Kanban。反馈动作不产生新的业务状态或 Memory 写入。</td></tr>
+</tbody></table><p>注意：若普通 Task 描述无法安全承载某私有源引用，仅保存经人确认可共享的摘要和受权链接；不能扩大访问范围。允许从同一活动提交不同问题，但同一次提交的网络重试必须幂等。</p></section>
+<section><h2>五、Settings 与 Memory</h2><p>Settings 为独立页签，保留当前名称、描述、Instructions、Runtime、Model、可见范围、运行身份、ClawSec/工具授权、可咨询 Bot 与审阅授权；原管理员/owner 权限不变。Bot ID、授权细节和 SSO 检查时间按需展开。Memory 复用现有 BotMemory：搜索、编辑、纠正、来源、生效状态和既有学习批准机制，不建新平台。</p>
+<h3>Runtime 控制</h3><p>复用 src/runtime/capabilities.ts、web/model-picker.tsx 和 ConfigurationService.createAgentSession 的真实能力。新增 Bot 可选 effort 覆盖（未设置继承当前运行身份模型默认值），只显示所选 Runtime/Model 支持的选项；保存和执行均校验。Runtime/Model 切换沿用当前 generation 规则；Effort 优先复用现有 queue effort，在下一次 Run 生效，不中断正在运行的 Task。若个别 Runtime 必须重新绑定 Session，保留原生 context 并明确实际边界，不能仅前端显示。Provider 和 ClawSec 仍使用 Bot owner。不能扩展为任意原生参数编辑器。</p>
+<h3>Skills 策略：默认继承，按需禁用</h3><p>新 Bot 默认使用当前系统已开放、可被模型调用的公共 Skills，Runtime 原生发现和按需加载。新增可选 disabledSkills（空列表表示无禁用项）；只显示已禁用项，搜索添加、删除恢复；不展示全量正向复选框，不要求逐项选择。不增加个人 Skills 的可见范围，不把 Skill 可见性当成工具执行授权。</p>
+<table><thead><tr><th scope="col">情形</th><th scope="col">运行语义</th></tr></thead><tbody>
+<tr><td>新 Bot / 新策略</td><td>有效公共 Skills − 禁用项；新增 eligible Skills 自动可用。全局停用、不可模型调用、授权和 Runtime 原生约束优先。</td></tr>
+<tr><td>旧 Bot（skills 已存在）</td><td>无声迁移禁止，包括空白名单。非 Skills 编辑保持旧语义。提供一次明确切换到新策略的操作，按当前 eligible 目录转换为禁用补集并显示差异、告知未来新增公共 Skill 自动可用；以后只编辑禁用项。旧配置不再允许新增正向选择。</td></tr>
+<tr><td>旧 Bot（skills 不存在）</td><td>先以代码和真实行为核实旧语义；仅在等价时自动转换，否则沿用兼容语义，明确切换。</td></tr>
+<tr><td>执行与滚动升级</td><td>保存 policy 与 grant 绑定，Run 接纳时解析有效能力；未升级 Worker 不得把禁用项误作继承或放开。复用既有 fleet capability、queue grant 检查；完成兼容双读及受限运行路径。普通 Chat 原生行为不变，无禁用时优先原生发现；不新增每次 Run 临时复制、哈希正文或全量注入机制。按已受权运行目录/原生禁用能力验证，不假称三种 Runtime 共有完全一致的接口。</td></tr>
+</tbody></table>
+<p>依赖：现有 bot-skill-invocable 专项过滤模型不可调用 Skills，实施前核对该分支的合入情况并吸收兼容变更，不能覆盖并行 Bot/Memory 工作。</p></section>
+<section><h2>六、实施顺序与可观察交付</h2>
+<table><thead><tr><th scope="col">工作包</th><th scope="col">完成判据</th></tr></thead><tbody>
+<tr><td>WP1 Workspace</td><td>web/agents.tsx 拆分导航与页签，复用共享组件；Chat 只预留；旧入口兼容，桌面与窄屏正常。</td></tr>
+<tr><td>WP2 Activity</td><td>接通真实 Task、告警、现有消息及咨询/定时的实际可观察事件，落实双上限、稳定索引、授权与部分覆盖。不得增加不必要存储。</td></tr>
+<tr><td>WP3 Detail / Feedback</td><td>真实详情、Markdown、原 Task/Run 链接；复用 Kanban 创建与重试机制，优化任务可见且独立持久。原有权限不变。</td></tr>
+<tr><td>WP4 Settings / Memory</td><td>真实 Runtime/Model/Effort 控制、身份授权、Memory 页签；增量配置保存与冲突处理无回归。</td></tr>
+<tr><td>WP5 Skills</td><td>三种 Runtime 原生行为验证；禁用生效、未知 Skill、全局停用、新安装、存量和混合版本覆盖。</td></tr>
+<tr><td>WP6 最终审查</td><td>完成下节验收，给出候选提交、证据、MR 与未完成项。未通过的阻断项先修复，不以原型/静态检查代替真实验收。</td></tr>
+</tbody></table>
+<p>WP1 后可分别推进 Activity/Feedback 与 Settings/Skills，但只有真实独立且不冲突的工作才拆分 subagent。实施前基于最新 main 核对正在进行的 Bot、Memory、Runtime 变更。保持原有 CI、测试及回归策略，不直接 push main，不越过部署审批。</p></section>
+<section><h2>七、验收（实现阶段执行，尚未运行）</h2>
+<table><thead><tr><th scope="col">验收组</th><th scope="col">必须观察到的结果</th></tr></thead><tbody>
+<tr><td>UI</td><td>切换 Bot、页签、刷新、旧链接、停用/异常、空/加载/失败、长正文、键盘和 320/390/402px 及桌面双主题；无右侧重复标题。真实页面与原型对照。</td></tr>
+<tr><td>Activity</td><td>多来源真实事件、同一事件重放、批处理、多个 Bot 并发、跨绑定权限、状态不混淆；恰好 7 天边界、N 与 N+1、配置变更、停用无后续写入时清理、源缺失与分页/筛选。原数据不受淘汰影响；查询不全表扫、不会加载全部正文；用代表性负载测量读写与锁影响。</td></tr>
+<tr><td>反馈</td><td>真实授权用户从活动详情创建 Kanban 优化 Task，核对标题、分类、项目、关联、取消不创建、重复请求只产生一个 Task、失败/未知可恢复；Activity 淘汰后 Task 仍可处理及验收；越权用户不能取得私有内容。</td></tr>
+<tr><td>Runtime / Skills</td><td>真实 Pi、Claude Code、Codex 逐一对照可用与禁用 Skills、模型 Effort 生效、owner 权限不扩大；已有空/非空白名单和缺省字段兼容，切换预览明确，新安装公共 Skill 与全局停用正确；滚动升级、重试、进行中的 Run 和普通 Chat 无回归。</td></tr>
+<tr><td>Memory / Chat</td><td>Memory 读写及授权原样；Chat 禁用且无独立执行入口；不新增主管调度、独立任务或状态写回。</td></tr>
+</tbody></table></section>
+<section><h2>八、多轮方案复审与最终决定</h2><table><thead><tr><th scope="col">复审</th><th scope="col">发现及修订</th><th scope="col">结论</th></tr></thead><tbody>
+<tr><td>R1 产品</td><td>去掉重复名称、描述、Activity 标题与配置堆叠；Chat 预留长期形态。</td><td>通过</td></tr>
+<tr><td>R2 数据</td><td>现有历史接口只覆盖近期直接消息/告警，待处理索引不等于历史索引。采用有界引用而非复制状态正文。</td><td>通过</td></tr>
+<tr><td>R3 执行</td><td>旧 skills 白名单含空值语义；不得直接反转。复用真实 Runtime/Model/Effort 与既有授权、fleet gate。</td><td>通过</td></tr>
+<tr><td>R4 权限/实施</td><td>历史查询与启用条件分离但保留 owner、Task、反馈与 Trace 授权；整合并行专项，不增加独立执行体系。</td><td>通过</td></tr>
+<tr><td>R5 近期记录及优化闭环</td><td>按用户修订采用 7 天与 N 双上限，无全量回填，最小引用；反馈走现有 Kanban 创建与验收，源引用在 Activity 淘汰后仍可使用。</td><td>通过</td></tr>
+</tbody></table><p>最终冻结的实施选择：N 默认 100（可配置，后续按数据成本调整）；已有优化维护项目优先，否则沿用需求组；旧 Bot 明确转换到 denylist，不隐式扩大授权。上述属于实施默认值与兼容策略，不是已存在的线上配置。剩余工程证据在实现阶段验证，若发现不满足原生契约或无法做到有界查询，先修正具体设计再交付，而非扩大需求范围。</p></section>
+<section><h2>九、代码定位与参考</h2><p>web/agents.tsx、web/style.css、web/view-tabs.tsx、web/chat-markdown.tsx、web/model-picker.tsx、web/kanban.tsx；src/agents.ts、src/agent-tasks.ts、src/bot-conversations.ts、src/agent-event-inbox.ts、src/kanban.ts、src/kanban-types.ts、src/configuration.ts、src/configuration-store.ts、src/skills.ts、src/skill-installation.ts、src/chat/queue.ts、src/chat/manager.ts；AGENTS.md、UI_DESIGN.md、CONTEXT.md、DESIGN.md、SKILL_INSTALLATION.md、RUNTIME_CONTRACTS.md。开发以实际 checkout 的规范及代码为准。</p><p>产品参照：<a href="https://docs.grok.com/grok-bot/bots">Grok Bot 官方文档</a>、<a href="https://docs.openclaw.ai/control-ui">OpenClaw Control UI</a>、<a href="https://learn.microsoft.com/microsoft-copilot-studio/authoring-review-activity">Copilot Studio Activity</a>。报告中的示意活动均为合成示例，无真实业务数据。</p></section>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
