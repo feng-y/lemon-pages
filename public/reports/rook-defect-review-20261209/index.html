@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook 近期缺陷复核｜2026-12-09</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<header><h1>Rook 近期缺陷复核</h1><p>2026-12-09 · 12 月 7–9 日问题复查 · 只读核验</p></header>
+<section><h2>结论</h2><p><strong>主要执行链路缺陷已经修复，但任务恢复、受限 Runtime 权限边界和持续回测仍存在明确缺口。</strong> 合入不代表部署，部署不代表完整验收。当前远端 main 为 <code>330297b</code>，核验时未发现更晚的主线提交。</p>
+<p>优先解决 Replay 定时入口失效及 Bot 咨询无限等待；两项已有明确故障位置和关闭条件，无需重新设计整个 SuperAgent 平台。</p></section>
+<section><h2>1. 仍需处理的缺陷</h2>
+<table><thead><tr><th scope="col">优先级 / 问题</th><th scope="col">当前证据与影响</th><th scope="col">关闭条件</th></tr></thead><tbody>
+<tr><td><strong>P0 · Replay cron 失效</strong></td><td>实际 crontab 仍指向已删除的 <code>[已删除的开发 worktree]</code>；日级状态最后成功为 20261208。稳定 checkout 脚本已经合入。</td><td>切换至稳定 checkout；取得自然日自动采集、Fresh、Regression 和运行 SHA 回执。</td></tr>
+<tr><td><strong>P0 · Bot 咨询永久等待</strong></td><td><code>src/agent-tasks.ts:1409</code> 对 <code>native_runtime_not_available</code> 等可重试错误直接返回。持续不可用时 pending 咨询反复重试，源 Bot 无法收敛。</td><td>在持续不可用场景中有明确的退避、时限或人工取消与正常结算语义。</td></tr>
+<tr><td>P1 · 咨询回退恢复</td><td>主线 TODO 记录：旧版可能移除包含 pending/running 咨询的 <code>agent-inbox-index</code> 条目；再次升级后无新活动则无法推进。源码分析风险，未实测。</td><td>混部、回退、重新升级测试，证明未完成咨询可恢复或按明确契约取消。</td></tr>
+<tr><td>P1 · Claude Code 受限读取</td><td>审阅 Run 已收紧 Skill 路径；反馈调查及 runContext 仍有不限定路径的 Read。尚无后续修复记录。</td><td>验证获准 Skill、附件可读，根外未授权文件被拒绝；真实 CLI 正负例。</td></tr>
+<tr><td>P1 · Codex Skill 附件</td><td>受限任务支持原生 Skill 输入，但引用文件无法按需读取。</td><td>在不扩大授权范围情况下完整读取获准 Skill 正文及附件，并进行真实 CLI 验收。</td></tr>
+<tr><td>P1 · CI 时间预算</td><td><code>.gitlab-ci.yml:28</code> 仍为 180 秒。候选流水线记录：1245 pass、0 fail、3 skip，缓存归档超时。</td><td>不降低断言或跳过必要测试，稳定完成安装、测试与归档。</td></tr>
+</tbody></table>
+<h3>Bot 咨询：当前状态行为与故障路径</h3>
+<svg class="engineering" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 300" role="img" aria-labelledby="consult-title consult-desc">
+<title id="consult-title">咨询状态及持续不可用故障路径</title><desc id="consult-desc">待执行咨询在准入成功后进入运行，结算进入终态；可重试的目标不可用错误让待执行咨询留在原状态，当前缺少超时或终止路径。</desc>
+<defs><marker id="consult-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="var(--muted)"/></marker><marker id="consult-risk" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="var(--planned)"/></marker></defs>
+<path d="M100 82 V140" fill="none" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#consult-arrow)"/>
+<path d="M100 190 V240" fill="none" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#consult-arrow)"/>
+<path d="M188 49 H300 V100 H208 V69 H188" fill="none" stroke="var(--planned)" stroke-width="1.4" marker-end="url(#consult-risk)"/>
+<g data-role="node"><rect x="12" y="32" width="176" height="50" rx="6" fill="var(--muted)" fill-opacity=".08" stroke="var(--muted)" stroke-width="1.3"/><text x="100" y="62" fill="currentColor" text-anchor="middle" font-size="16" font-weight="600">pending</text></g>
+<g data-role="node"><rect x="12" y="140" width="176" height="50" rx="6" fill="var(--muted)" fill-opacity=".08" stroke="var(--muted)" stroke-width="1.3"/><text x="100" y="170" fill="currentColor" text-anchor="middle" font-size="16" font-weight="600">running</text></g>
+<g data-role="node"><rect x="12" y="240" width="176" height="48" rx="6" fill="var(--muted)" fill-opacity=".08" stroke="var(--muted)" stroke-width="1.3"/><text x="100" y="270" fill="currentColor" text-anchor="middle" font-size="16" font-weight="600">结算终态</text></g>
+<text x="49" y="120" fill="currentColor" font-size="14" text-anchor="middle">准入成功</text>
+<text x="44" y="220" fill="currentColor" font-size="14" text-anchor="middle">结算</text>
+<text x="248" y="45" fill="currentColor" font-size="14" text-anchor="middle">目标不可用</text>
+<text x="250" y="86" fill="currentColor" font-size="14" text-anchor="middle">反复重试</text>
+<text x="205" y="136" fill="currentColor" font-size="14">缺少终止路径</text>
+</svg>
+<p>图仅展示本次已核实的关键路径，不是完整状态机，也未进行形式化模型检查。回退后的索引丢失另需故障注入复现。</p></section>
+<section><h2>2. 已发现缺陷的关闭情况</h2>
+<table><thead><tr><th scope="col">问题</th><th scope="col">当前判断</th><th scope="col">证据</th></tr></thead><tbody>
+<tr><td>Queue 准入死锁导致永久暂停</td><td>已修复、已发布</td><td><code>4ba8edf</code> / <code>b653954</code></td></tr>
+<tr><td>跨 Turn 缓存丢失</td><td>已修复</td><td>相关合入记录；缓存占比 12.7% → 99.8%（专项场景）</td></tr>
+<tr><td>事件持久化阻塞热路径</td><td>已修复、已发布</td><td>相关合入记录，<code>d95ec5b</code></td></tr>
+<tr><td>Bot 直聊成功却结算失败</td><td>已修复、预发验证</td><td>相关合入记录，<code>df04efe</code></td></tr>
+<tr><td>私有调查撤权后读取旧全文</td><td>已修复、已合入</td><td><code>41fb413</code>，反例测试通过</td></tr>
+<tr><td>Bot 审阅选定 Skill 未装载</td><td>Pi 已修复</td><td><code>be3a531</code></td></tr>
+<tr><td>并发创建 Session 冲突</td><td>已修复、已合入</td><td><code>f986889</code>；1056 次探测无缺失</td></tr>
+<tr><td>Claude Code 后台任务禁用</td><td>已修复、已合入</td><td><code>399db78</code> / <code>3f4451f</code></td></tr>
+<tr><td>历史告警生命周期回放失败</td><td>Pi 已通过</td><td>0/3 → 3/3；不代表诊断质量全部通过</td></tr>
+<tr><td>偶发 execution_cleanup_failed</td><td>不能确认关闭</td><td>缺少根因及针对性修复证据</td></tr>
+</tbody></table>
+<p>已发布状态沿用此前保存的发布记录；本次确认相关修复在主线，没有重新查询生产实例。</p></section>
+<section><h2>3. 专项剩余缺口</h2>
+<h3>Runtime CLI Parity：未完成</h3><p>普通 Chat 已采用稳定 HOME 与原生 Skill 发现；Codex 合成探针通过。Claude Code SDK preset 与原生 CLI 仍有差异，无固定资源的 Task Run 仍使用快照，lint 存量债务 13 条。真实 Magpie / ClawSec 对照与真实双用户隔离尚缺证据。</p>
+<h3>Chat Observer：Pi 已合入，整体未完成</h3><p>相关合入记录 / <code>330297b</code>；Pi 请求级诊断已合入，Claude Code、Codex 缺完整请求内容，进程重启后首请求存在已标明的历史前缀缺口，尚未取得生产诊断验收证据。</p>
+<h3>Bot Memory V3.2：验证中</h3><p>相关合入记录 尚未合入；本地 <code>c70c90f</code> 已同步 main，现有真实学习验收为 Pi 30/30、Claude Code 29/30（判定修正未重跑）、Codex 30/30。此前 A/B：无 Memory 7 PASS / 6 REVIEW / 2 FAIL，使用 Memory 8 PASS / 4 REVIEW / 3 FAIL，生命周期均通过。尚无证据证明业务质量改善。授权反馈样本及人工认可的方法集仍待补充。</p>
+</section>
+<section><h2>4. 不能直接判为已关闭的问题</h2><table><thead><tr><th scope="col">问题</th><th scope="col">证据边界</th></tr></thead><tbody>
+<tr><td>Claude Code steer 偶发 native_incomplete</td><td>已知 flake，缺失败 Runtime 日志及稳定复现。</td></tr>
+<tr><td>Claude Code 快速 Stop</td><td>回复完成与停止存在时序竞争。</td></tr>
+<tr><td>SSO 测试启动失败</td><td>CI 出现一次；专项本地 24/24，通过并不证明根因消失。</td></tr>
+<tr><td>Codex 告警回放超时</td><td>主要等待 Provider；尚无恢复后完整通过证据。</td></tr>
+<tr><td>服务 HOME 读取隔离</td><td>开发环境权限过宽；生产 Pod 尚未核实。</td></tr>
+<tr><td>跨 Pod 恢复与 SSE failover</td><td>尚缺实际故障注入验收。</td></tr>
+</tbody></table></section>
+<section><h2>5. 推进顺序及退出标准</h2><table><thead><tr><th scope="col">优先级 / 工作</th><th scope="col">完成判据</th></tr></thead><tbody>
+<tr><td>P0 · Replay cron</td><td>稳定 checkout；自然日自动执行回执，核对运行 SHA、数据窗口与结果。</td></tr>
+<tr><td>P0 · Bot 咨询</td><td>Runtime 持续不可用、回退、重新升级均可恢复或正常结束。</td></tr>
+<tr><td>P1 · 受限 Runtime 权限与 Skill</td><td>Claude Code、Codex 真实正负例通过。</td></tr>
+<tr><td>P1 · CI</td><td>现有时间约束内稳定完成测试与归档。</td></tr>
+<tr><td>P1 · CLI Parity</td><td>三个 Runtime 与同版本原生 CLI 差分验收通过。</td></tr>
+<tr><td>P1 · Observer 与 Memory</td><td>补齐请求级证据；证明真实诊断、业务改善价值。</td></tr>
+</tbody></table><p>以上是复核建议，不是已批准的实施排期。</p></section>
+<section><h2>6. 证据与范围</h2><p>核验来源：<code>授权开发环境</code> 的 <code>项目仓库</code> 远端 main 与相关 worktree；12 月 9 日北京时间约 09:00。依据包括：</p><ul>
+<li>主线 <code>AGENTS.md</code>、<code>TODO.md</code>、<code>KNOWN_TEST_FLAKES.md</code>、<code>RUNTIME_CLI_PARITY_PLAN.md</code>、<code>WEBHOOK_REPLAY.md</code>、<code>src/agent-tasks.ts</code>、<code>.gitlab-ci.yml</code>。</li>
+<li>实际 crontab、<code>回测数据目录/state/daily.json</code> 与 <code>runs/index.jsonl</code>。</li>
+<li><code>.scratch/superagent-kanban/general-bot-memory-v32/STATUS.md</code>；<code>.scratch/chat-observer-parity/CONTENT_PARITY_MATRIX.md</code>。</li>
+</ul><p>本次仅只读检查，未修改代码、crontab、部署状态，未重跑全量测试。BYOC、通用多 Agent 调度不计为 MVP 缺陷。已合入与已上线/已验证分别判断；未独立复现的风险保留其证据边界。</p></section>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
