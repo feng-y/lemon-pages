@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>告警 33 例入口回放、e98a19f 回归与原生 Skill 验证</title>
+<title>告警 33 例入口回放、e98a19f 回归、原生 Skill 与线上单例验证</title>
 <style>
 /* Canonical report presentation. Inline unchanged into newly generated reports. */
 :root {
@@ -426,7 +426,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </head>
 <body>
 <main class="report">
-<h1 id="section-1">告警 33 例入口回放、e98a19f 回归与原生 Skill 验证</h1>
+<h1 id="section-1">告警 33 例入口回放、e98a19f 回归、原生 Skill 与线上单例验证</h1>
 <blockquote>
 <p>测试报告（脱敏摘要）。真实数据、截图与模型回答均保留在私有本地路径，未随本报告上传。</p>
 </blockquote>
@@ -434,16 +434,19 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <ul>
 <li><strong>33 例入口回放通过</strong>：冻结数据集的 33/33 例经真实 HTTP webhook 受理，全部断言在隔离 MySQL 上通过。</li>
 <li><strong>断言修复经独立 review 后复验通过</strong>并合入 main：全局计数、Run 唯一性与会话归属、通知按 Run 去重、恢复事实与输入一致、平台恢复不自动改业务状态、confirmed 恢复策略 fixture。</li>
-<li><strong>e98a19f 针对性回归通过</strong>：!449（Work V3.1）在干净构建上 7/7 针对性测试通过；Work Channel/Task Thread/人工状态 UI 验收 exit 0；告警自动状态 <code>todo→in_progress→done</code>，触发事件后的人工状态不被迟到结算覆盖。</li>
-<li><strong>原生 Skill 验证通过</strong>：真实 <code>SkillInstallationService</code> + <code>SkillInstaller</code> 安装并绑定 Magpie <code>service-incident-diagnosis</code>；4 个真实 Run 全部 succeeded，G1–G7 全 passed；Skill 装载有运行时证据（worker 快照 + 原生会话正文 + 回复引用），不是只看 <code>skills</code> 字段。</li>
+<li><strong>e98a19f 针对性回归通过</strong>：Work V3.1 在干净构建上 7/7 针对性测试通过；Work Channel/Task Thread/人工状态 UI 验收 exit 0；告警自动状态 <code>todo→in_progress→done</code>，触发事件后的人工状态不被迟到结算覆盖。</li>
+<li><strong>原生 Skill 验证通过</strong>：真实系统 Skill 安装、发现、绑定与运行时装载；4 个真实 Run 全部 succeeded，G1–G7 全 passed；Skill 装载有运行时证据（worker 快照 + 原生会话正文 + 回复引用）。</li>
+<li><strong>线上单例（RK-100）入口与诊断投影通过</strong>：冻结样本经真实 <code>POST /webhooks/alarm</code> 返回 202，Task 进入告警组；公开状态行是占位，受限 <code>alarmOutcome.diagnosis</code> 含完整诊断且 Work Thread 对授权查看者已渲染；复查 Run 的 <code>needs_input</code> 回复与 wait 同样已渲染。诊断/复查的<strong>内容质量未验收</strong>。</li>
+<li><strong>反馈 Channel 的告警外观来自 Chat 差评生成的反馈 Task</strong>，不是告警 webhook；旧 <code>/api/v1/alarms</code> 不是入口（GET 404；本地 e98a19f POST 无 SSO 401，非 202、不建 Task；带 SSO 的 POST 未测试）。</li>
 <li><strong>图表格式提示</strong>：13 个组件全部是候选输出不符合产品 v2 schema，不是产品渲染缺陷；48/61 个合法组件正常渲染。</li>
-<li><strong>Multica</strong>：现网只读实测（2026-12-10）的版本早于 e98a19f 与 P0 合入，不含本次变更；未发布、未写生产。</li>
+<li><strong>Multica</strong>：现网 Rook 与 Multica 均为 e98a19f、P0 已上线；订阅 774 仍指向旧路径，改址与历史批量导入待明确授权；本工作未发布、未改订阅/配置/数据库。</li>
 </ul>
 <h2 id="section-3">测试对象与范围</h2>
 <ol>
-<li><strong>33 例真实入口回放</strong>：<code>scripts/check-alarm-ingest-33.ts</code>（main，2026-12-10 合入）。冻结 7 日电话告警数据集（manifest 标识并记录 sha256），33 个案例、66 次投递；真实 <code>POST /webhooks/alarm</code> → 归一化 → episode/去重 → Kanban Task/Activity → AgentTasks → ChatManager → 持久化 → Task 页面。隔离 <code>rook_test_</code> MySQL，并发 4；执行器为固定结构化回复（MOCK RUNTIME），不冒充真实模型输出。</li>
-<li><strong>e98a19f 针对性回归</strong>：!449（Work V3.1，2026-12-10 16:14:57 合入 main <code>e98a19f</code>）影响的人工状态、legacy/explicit 状态模式、Work Channel/Task Thread 与告警自动状态。干净 <code>git archive e98a19f</code> 构建 server/web；只做受影响场景，不重跑全部 33 例。</li>
+<li><strong>33 例真实入口回放</strong>：冻结 7 日电话告警数据集（manifest 标识并记录 sha256），33 个案例、66 次投递；真实 <code>POST /webhooks/alarm</code> → 归一化 → episode/去重 → Kanban Task/Activity → AgentTasks → ChatManager → 持久化 → Task 页面。隔离 <code>rook_test_</code> MySQL，并发 4；执行器为固定结构化回复（MOCK RUNTIME），不冒充真实模型输出。</li>
+<li><strong>e98a19f 针对性回归</strong>：Work V3.1 影响的人工状态、legacy/explicit 状态模式、Work Channel/Task Thread 与告警自动状态。干净 <code>git archive e98a19f</code> 构建 server/web；只做受影响场景，不重跑全部 33 例。</li>
 <li><strong>原生 Skill 验证</strong>：在 e98a19f 上验证真实系统 Skill 的安装、发现、绑定、运行时装载与工具回执；单开发样本，不替代生产验收或研究侧诊断评分。</li>
+<li><strong>线上单例（RK-100）</strong>：冻结样本的 firing 原报文一次 POST 到现网 <code>/webhooks/alarm</code>；只读核查 Task/DTO/ACL/页面截图；不重跑批量；除该单例 Task 外不写生产。</li>
 </ol>
 <h2 id="section-4">33 例入口回放结果</h2>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
@@ -518,21 +521,31 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>契约：Work V3.1 引入人工 Task 状态（<code>PATCH status,revision,intent=manual</code>）、legacy/explicit 状态模式、Work Channel/Task Thread（讨论/属性、专注/展开）；公共状态/UI/Thread 以 V3.1 为准，不恢复旧 Kanban 布局。</li>
 <li>告警自动状态：<code>todo→in_progress</code>（首次可用回复发布）、<code>in_progress→done</code>（恢复确认）；触发事件之后已有 RD 的 <code>status_changed</code> 时跳过自动转换，回复仍发布。</li>
 <li>针对性测试（干净 e98a19f 构建，隔离 <code>rook_test_449</code>）：<code>kanban-status</code>、<code>alarm-dispatch</code>、<code>kanban</code> 三组 → <strong>7/7 pass</strong>。</li>
-<li>Work V3.1 UI 验收（!449 更新版脚本，e98a19f web 构建，隔离 <code>rook_test_449ui</code>）：<strong>exit 0</strong>；Channel/Thread、split/专注/展开、属性状态选择、跨列拖拽、409 回滚、草稿与滚动保持全部断言通过；告警恢复样例的 Task 显示「已完成」；72 张截图（1440/390/320）私有留存。</li>
+<li>Work V3.1 UI 验收（更新版脚本，e98a19f web 构建，隔离 <code>rook_test_449ui</code>）：<strong>exit 0</strong>；Channel/Thread、split/专注/展开、属性状态选择、跨列拖拽、409 回滚、草稿与滚动保持全部断言通过；告警恢复样例的 Task 显示「已完成」；72 张截图（1440/390/320）私有留存。</li>
 <li>33 例旧 UI 证据只对应旧版本，本次不重跑全部；只验证受影响断言。</li>
 </ul>
 <h2 id="section-7">原生 Skill 验证（e98a19f）</h2>
 <ul>
-<li>版本固定：Magpie <code>00ae85cf0e7603641555ff5226e8ad4d3bd391e7</code>（origin/main，2026-12-10）；研究侧 <code>skills-cand10 6f1a7365</code> 是另一快照指纹，未混用。</li>
-<li>安装与绑定：真实 <code>SkillInstaller</code> 从 pinned checkout 安装 <code>service-incident-diagnosis</code>（receipt <code>1da63c13…</code>，digest <code>f1af994f…</code>，<code>disableModelInvocation=false</code>，无 CLI/Pi 组件）；真实 <code>SkillInstallationService.botSkillNames</code> → <code>ManagedSkills</code>/<code>SessionSkills</code> → Bot 继承列表与 Run 绑定均为该 Skill。</li>
+<li>版本固定：Magpie <code>00ae85cf0e7603641555ff5226e8ad4d3bd391e7</code>（origin/main，2026-12-10）；研究侧另一快照未混用。</li>
+<li>安装与绑定：真实 <code>SkillInstaller</code> 从 pinned checkout 安装 <code>service-incident-diagnosis</code>（<code>disableModelInvocation=false</code>，无 CLI/Pi 组件）；真实系统 Skill provider 的 <code>botSkillNames</code> → <code>ManagedSkills</code>/<code>SessionSkills</code> → Bot 继承列表与 Run 绑定均为该 Skill。</li>
 <li>适配说明：标准 magpie 源的 npx 安装路径在本机因 npm 根指向悬空 man 页失败，改用同 URL/同 commit 的本地源标签走通用安装路径（真实 receipt/文件）；这是测试夹具适配，不是产品改动。</li>
-<li>运行：真实 <code>POST /webhooks/alarm</code> + 隔离 <code>rook_test_</code> MySQL + isolated native Pi + run 级 ClawSec shim（冻结 Moni 快照）+ loopback 实验网关（<code>ct-bitto/deepseek-v4.1-flash</code>）。<strong>4 个真实 Run 全部 succeeded，同一 Session</strong>；工具查询 firing 3 / review 1 / recovery 1；review timer 到期触发；恢复投递 202 / 重复 200。</li>
+<li>运行：真实 <code>POST /webhooks/alarm</code> + 隔离 <code>rook_test_</code> MySQL + isolated native Pi + run 级 ClawSec shim（冻结 Moni 快照）+ loopback 实验网关。<strong>4 个真实 Run 全部 succeeded，同一 Session</strong>；工具查询 firing 3 / review 1 / recovery 1；review timer 到期触发；恢复投递 202 / 重复 200。</li>
 <li>Skill 实际生效的运行时证据：worker skill snapshot <code>SKILL.md</code> sha256 <code>9371aef…</code>；<code>native-session.jsonl</code> 含 Skill 正文标记；4 条回复均引用 <code>service-incident-diagnosis</code>。不是只因 <code>skills</code> 字段非空。</li>
 <li>Task 与状态：标题与规则链接正确、新标签页、无溢出、无 pageerror；自动状态 <code>todo→in_progress→done</code>，最终 <code>done</code>。截图 1440/390 私有留存；本次回复没有图表（<code>chartCount 0</code>），未伪造图表证据。</li>
 <li>阶段门禁：G1 入口、G2 firing Run、G3 工具回执、G4 review、G5 recovery、G6 Skill 绑定、G7 Skill 运行时证据全部 passed。</li>
 <li>收尾告警：进程结束时打印一次 <code>execution_instance_drain_failed</code>；不影响门禁，记录为清理项。</li>
 </ul>
-<h2 id="section-8">图表格式提示（复用归档证据）</h2>
+<h2 id="section-8">线上单例（RK-100）与诊断投影</h2>
+<ul>
+<li>入口：冻结样本 firing 原报文 POST 现网 <code>/webhooks/alarm</code> → <strong>HTTP 202 accepted</strong>；新建 Task 在<strong>告警组</strong>，标题/正文/规则链接为 P0 新形态（页面链接 <code>target=_blank rel=&quot;noopener noreferrer&quot;</code>）；反馈组 Task 数不变、无 alarm Task；Bot 自动状态 <code>todo→in_progress</code>，等待复查。</li>
+<li>公开 vs 受限：公开活动 <code>text</code> 是固定状态行（占位）；受限 <code>alarmOutcome.kind=reply</code> 的 <code>diagnosis</code> 含完整诊断（现象、影响、复发、未知项），Work Thread「最新回答」对授权查看者已渲染；复查 Run 的 <code>alarmOutcome.kind=needs_input</code>、<code>reply</code> 含复查证据并产生 wait，页面显示等待输入与回复。</li>
+<li>ACL：<code>canReadAlarm</code> 只对 RD 管理者/验收人/创建者附带 <code>diagnosis</code>/<code>reply</code>；token 与非授权查看者只看到公开状态行；Task 详情另由反馈源可见性控制。没有绕过权限，也没有为展示放宽限制。</li>
+<li>渲染：共享 <code>MessageBody</code> 按 <code>alarmOutcome.reply || diagnosis || text</code> 渲染；最新回答与时间线读取同一 projection。无需改共享渲染。</li>
+<li>反馈 Channel 的“告警外观”定位：一条 Chat 差评（源会话内是作业告警通知）自动生成反馈 Task，位于反馈组；不是 <code>/webhooks/alarm</code>。</li>
+<li>旧入口：<code>/api/v1/alarms</code> 管理员 SSO GET 404；干净 e98a19f 本地构建 POST 无 SSO 401（非 202、不建 Task）；带 SSO 的 POST 未测试，生产未再 POST；SLB 无该 URI 显式路由。订阅 774 仍指向该旧路径，改址与历史批量导入待明确授权。</li>
+<li>独立双路回归：真实 HTTP alarm + 真实 feedback Task 创建，断言 alarm/feedback 各进自己的 Channel、duplicate/恢复同 Task、旧路径不建 Task、两个 Channel 计数不变；干净 e98a19f 构建 <code>npm run check</code> 与隔离库测试通过。</li>
+</ul>
+<h2 id="section-9">图表格式提示（复用归档证据）</h2>
 <p>合并回放的 61 个图表组件中，48 个渲染、13 个显示格式提示。逐块原因：</p>
 <div class="table-wrap"><table>
 <thead>
@@ -572,13 +585,14 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </table>
 </div>
 <p>用产品校验器复核归档 arm，共 14 块失败（比合并回放多 1 块：该块未被注入合并回放，原因同为 <code>unit</code> 超限）。所有失败块都不满足产品 v2 schema；没有出现「满足 schema 但渲染失败」的块。结论：生成端契约问题（要求每块声明 <code>v:2</code>、单位用短单位、series 每项带 key/label），renderer 按设计拒绝非法输入，本项不产生产品修复。</p>
-<h2 id="section-9">Multica 版本</h2>
-<p>2026-12-10 只读实测：Caster 应用两个 Running Pod；现网版本早于 e98a19f 与 P0 合入，既是当日 main 的祖先又不包含这两次合入，因此现网仍是旧版告警 Task 形态。未部署、未写生产。</p>
-<h2 id="section-10">证据与限制</h2>
+<h2 id="section-10">Multica 版本</h2>
+<p>2026-12-10 只读实测：Rook 45104 与 Multica 44960 各 2 个 Pod，均为 e98a19f，Running/healthy，P0 已包含。订阅 774 仍指向旧 <code>/api/v1/alarms</code> 路径；改址到当前 <code>/webhooks/alarm</code> 与历史批量导入待明确授权。本工作未发布、未改订阅/配置/数据库。</p>
+<h2 id="section-11">证据与限制</h2>
 <ul>
-<li>真实证据（33 例 JSON、34 张页面截图、Work V3.1 的 72 张截图、原生 Skill 的回复/快照/1440+390 截图）保留在私有本地路径，未上传；本报告不是 UI 视觉验收证据。</li>
+<li>真实证据（33 例 JSON、34 张页面截图、Work V3.1 的 72 张截图、原生 Skill 的回复/快照/截图、线上单例的 Task DTO/Activity JSON 与两张页面截图）保留在私有本地路径，未上传；本报告不是 UI 视觉验收证据。</li>
 <li>33 例入口回放的运行时为固定回复（MOCK RUNTIME），只证明入口、持久化与页面契约，不证明模型诊断质量。</li>
-<li>原生 Skill 验证是单开发样本的 bounded probe，不是生产验收；本次回复没有图表，不能以其他样本的图表替代。</li>
+<li>原生 Skill 验证是单开发样本的 bounded probe，不是生产验收；本次回复没有图表。</li>
+<li>线上单例的公开文本是占位；受限诊断/复查正文已进入 projection 并被 Work Thread 渲染，但其<strong>内容质量未验收</strong>，不当作诊断 PASS。</li>
 <li>数据集所有 resolved 报文均无结束时间，格式化恢复时间分支未被归档样本实际走到；产品归一化行为由单元/集成测试覆盖。</li>
 <li>研究侧的独立复验是对照实验，单样本结论不改变本报告的产品断言，也不作为真实运行时验收。</li>
 </ul>
