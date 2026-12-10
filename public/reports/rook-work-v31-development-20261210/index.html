@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work V3.1：任务状态与协作界面统一改造</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+</style>
+</head>
+<body>
+<main class="report">
+<header><h1>Work V3.1：任务状态与协作界面统一改造</h1><p class="meta">开发分支：release_fix/work-slack-kanban-20261210 · 本地集成已验证，部署验收另行开展</p><p>本次交付将任务状态编辑、看板拖拽、Channel 与 Task Thread 收敛到同一任务模型。反馈和报警的既有接入、权限、执行与回写继续复用原有链路。最终本地回归未出现失败或取消；上线后的状态模式切换和真实模型运行仍需单独验收。</p></header>
+<section><h2>1. 背景与目标</h2><p>旧界面的状态由规划记录和待验收交付推导，人工修改权限有限；任务详情缺少统一状态入口，看板不支持拖拽。目标是以成熟协作产品的 Channel、Thread 与任务视图交互为参考，保留现有产品视觉、任务身份及业务入口，避免建立第二套任务或评论系统。</p><p>本轮范围为已有任务适配：五种状态、状态审计、跨列拖拽、Channel 消息投影、任务列表与看板、Thread 分屏和专注模式。普通自由消息和独立讨论属于后续范围，不暴露未接通的入口。</p></section>
+<section><h2>2. 方案设计</h2>
+<p><strong>单一事实源。</strong>现有 Kanban Project 投影为 Channel；Task、Activity、属性和 Bot 参与保持原有身份。Channel、列表、看板及 Thread 共用任务状态，切换页面不会重复创建任务或触发执行。</p>
+<figure><svg class="engineering" viewBox="0 0 320 348" style="max-width:420px;margin:auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="work-flow-title work-flow-desc"><title id="work-flow-title">统一任务视图与状态写入</title><desc id="work-flow-desc">反馈与报警沿用原接入路径，共享任务和活动，界面从同一任务读取，写操作通过状态事务。</desc><defs><marker id="work-flow-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="var(--muted)"/></marker></defs>
+<g data-role="node"><rect x="12" y="12" width="138" height="38" rx="5" fill="var(--muted)" fill-opacity=".07" stroke="var(--muted)"/><text x="81" y="35" font-size="14" text-anchor="middle" fill="currentColor">反馈接入</text></g><g data-role="node"><rect x="170" y="12" width="138" height="38" rx="5" fill="var(--muted)" fill-opacity=".07" stroke="var(--muted)"/><text x="239" y="35" font-size="14" text-anchor="middle" fill="currentColor">报警接入</text></g>
+<path d="M81 50 V65 H160 V83 M239 50 V65 H160" stroke="var(--muted)" fill="none" marker-end="url(#work-flow-arrow)"/>
+<g data-role="node"><rect x="35" y="83" width="250" height="52" rx="6" fill="var(--accent)" fill-opacity=".08" stroke="var(--accent)"/><text x="160" y="104" font-size="15" text-anchor="middle" fill="currentColor">Task + Activity</text><text x="160" y="122" font-size="13" text-anchor="middle" fill="currentColor">状态、来源、讨论、交付</text></g>
+<path d="M160 135 V159" stroke="var(--muted)" fill="none" marker-end="url(#work-flow-arrow)"/>
+<g data-role="node"><rect x="35" y="159" width="250" height="40" rx="5" fill="var(--muted)" fill-opacity=".06" stroke="var(--muted)"/><text x="160" y="183" font-size="14" text-anchor="middle" fill="currentColor">统一授权读取 / 状态事务</text></g>
+<path d="M160 199 V214 H81 V236 M160 214 H239 V236" stroke="var(--muted)" fill="none" marker-end="url(#work-flow-arrow)"/>
+<g data-role="node"><rect x="12" y="236" width="138" height="42" rx="5" fill="var(--muted)" fill-opacity=".07" stroke="var(--muted)"/><text x="81" y="261" font-size="14" text-anchor="middle" fill="currentColor">Channel / 列表</text></g><g data-role="node"><rect x="170" y="236" width="138" height="42" rx="5" fill="var(--muted)" fill-opacity=".07" stroke="var(--muted)"/><text x="239" y="261" font-size="14" text-anchor="middle" fill="currentColor">看板 / Thread</text></g>
+<text x="160" y="303" text-anchor="middle" font-size="13" fill="currentColor">同一任务标识，同一时间线</text><text x="160" y="324" text-anchor="middle" font-size="13" fill="currentColor">编辑与拖放共用接口</text></svg><figcaption>架构示意：既有接入保持单一事实源，所有视图使用同一授权与状态机制。</figcaption></figure>
+<p><strong>业务状态独立。</strong>显式模式支持五种状态的任意人工转换：待规划、待办、进行中、审核中、已完成。20 种不同状态转换均合法，同值操作不重复写入。关闭任务沿用现有执行收尾与交付清理；重开不复活旧交付。人工状态不等于计划确认、共享正文、接单或验收。</p>
+<figure><svg class="engineering" viewBox="0 0 320 309" style="max-width:420px;margin:auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="work-state-title work-state-desc"><title id="work-state-title">人工状态与提交事务</title><desc id="work-state-desc">五种状态任意双向切换，统一经过权限与版本校验、原子更新、时间线记录。同状态不写；失败返回真实状态。进入完成结束任务参与，重开不恢复历史交付。</desc>
+<defs><marker id="work-state-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="var(--muted)"/></marker></defs>
+<g data-role="node"><rect x="12" y="12" width="296" height="66" rx="6" fill="var(--accent)" fill-opacity=".08" stroke="var(--accent)"/><text x="160" y="31" font-size="14" text-anchor="middle" fill="currentColor">任意双向转换 · explicit</text><text x="160" y="50" font-size="13" text-anchor="middle" fill="currentColor">待规划 / 待办 / 进行中</text><text x="160" y="67" font-size="13" text-anchor="middle" fill="currentColor">审核中 / 已完成</text></g>
+<path d="M160 78 V100" stroke="var(--muted)" fill="none" marker-end="url(#work-state-arrow)"/>
+<g data-role="node"><rect x="60" y="100" width="200" height="40" rx="5" fill="var(--muted)" fill-opacity=".07" stroke="var(--muted)"/><text x="160" y="124" font-size="14" text-anchor="middle" fill="currentColor">权限 + revision 校验</text></g>
+<path d="M160 140 V161" stroke="var(--muted)" fill="none" marker-end="url(#work-state-arrow)"/>
+<g data-role="node"><rect x="35" y="161" width="250" height="52" rx="5" fill="var(--accent)" fill-opacity=".08" stroke="var(--accent)"/><text x="160" y="182" font-size="14" text-anchor="middle" fill="currentColor">同一事务写 Task + Activity</text><text x="160" y="200" font-size="13" text-anchor="middle" fill="currentColor">同值不写；关闭清理待处理工作</text></g>
+<path d="M160 213 V230 H81 V250 M160 230 H239 V250" stroke="var(--muted)" fill="none" marker-end="url(#work-state-arrow)"/>
+<g data-role="node"><rect x="12" y="250" width="138" height="46" rx="5" fill="var(--accent)" fill-opacity=".08" stroke="var(--accent)"/><text x="81" y="268" text-anchor="middle" fill="currentColor" font-size="14">成功</text><text x="81" y="285" text-anchor="middle" fill="currentColor" font-size="13">同步所有视图</text></g><g data-role="node"><rect x="170" y="250" width="138" height="46" rx="5" fill="var(--muted)" fill-opacity=".07" stroke="var(--muted)"/><text x="239" y="268" text-anchor="middle" fill="currentColor" font-size="14">失败 / 冲突</text><text x="239" y="285" text-anchor="middle" fill="currentColor" font-size="13">回读真实状态</text></g></svg><figcaption>状态行为示意，基于实际状态契约及已执行的有限模型检查、数据库测试；不是新增模型验证。</figcaption></figure>
+<p><strong>混合版本兼容。</strong>默认 legacy 模式保留旧字段及推导方式，无法准确表达的人工转换拒绝且不写入；explicit 模式启用后使用真实状态。读路径在同一快照内读取模式与任务，写路径只对模式头记录加共享锁，避免配置分块范围的间隙锁，并检查版本。切换工具提供只读预演、真实总数与截断提示；旧版回滚须先证明现有状态可无损转换。</p></section>
+<section><h2>3. 实现结果</h2><ul>
+<li>左侧 Channel 导航和消息 / 任务页签，任务视图内切换列表及四列看板。现有任务直接投影，不补写历史消息。</li>
+<li>同一 Task Thread 提供讨论、属性、专注、完整详情、键盘关闭及焦点恢复。保留原有草稿、滚动位置、负责人、项目、标签、Bot、来源、交付及订阅。</li>
+<li>所有已准入且可读任务的普通成员可通过属性选择器和拖拽修改业务状态。服务端按 revision 检查并在同一事务记录原状态、目标状态与操作人；保存失败回滚并读取权威结果。</li>
+<li>反馈分诊改为依据计划是否确认，而非人工状态；只有获授权的处理人或管理员能显式共享正文。普通成员改变状态不会扩大原文访问权限。</li>
+<li>报警事件去重、事件归属、路由、来源事实、Bot 参与及恢复处理保持原有链路。触发后已发生人工状态修改时，迟到自动状态不覆盖该修改，合法分析结果仍可发布。</li>
+<li>并发问题修复：原模式读取的分块范围共享锁妨碍其他任务写配置；调整为只锁模式头记录，确定性回归及并发复验通过。</li>
+</ul><p>状态与 UI 规范、部署兼容说明、有限状态检查及回归脚本均已更新。页面仅显示已有功能，不提前建设自由消息与独立 Thread。</p></section>
+<section><h2>4. 验证结果</h2><p>以下为最终集成版本的实际本地结果。测试使用隔离数据库、真实服务及浏览器；涉及报警 Bot 的模型输出使用固定夹具。</p>
+<table><thead><tr><th>验收范围</th><th>实测结果</th><th>边界</th></tr></thead><tbody>
+<tr><td>全量回归</td><td>1,418 项；1,368 通过，0 失败，0 取消，50 跳过</td><td>退出码 0；跳过项不视为通过</td></tr>
+<tr><td>状态组合</td><td>25/25</td><td>显式模式 20 种变更、5 种 no-op；兼容模式受旧字段限制</td></tr>
+<tr><td>关闭与 Bot 写回并发</td><td>30/30 通过</td><td>修复前可复现死锁，另有确定性锁回归 2/2</td></tr>
+<tr><td>代码检查与构建</td><td>通过</td><td>本地 lint、类型、状态模型及 schema 检查</td></tr>
+<tr><td>实际 Work UI</td><td>16/16；15 个详情场景</td><td>含 Channel、拖拽、状态失败回滚、专注、草稿、320/390px、旧链接</td></tr>
+<tr><td>反馈业务闭环</td><td>通过</td><td>普通成员变更状态，管理员分诊，处理人授权共享，未授权请求拒绝</td></tr>
+<tr><td>历史报警回放</td><td>33/33</td><td>66 有效事件、66 重复事件、66 独立 Run，33 个案例截图，触发/恢复同任务</td></tr>
+</tbody></table>
+<p>报警回放的历史案例使用未确认根因的模型夹具，33 个任务按既有策略保持进行中、等待复查；额外确认恢复场景验证了完成和清理行为。上述数据证明接入、去重、执行关联与页面链路，不证明真实模型诊断质量。开发报告不携带原始业务截图、日志或内部追踪标识。</p></section>
+<section><h2>5. 遗留事项与后续</h2><ul>
+<li>部署回测独立开展：先兼容升级小流量与主环境，再核对全部实例及可用回滚镜像；状态模式仍未切换。只有完整升级及切换前检查满足后才能启用 explicit。</li>
+<li>真实模型 Runtime、生产登录与实际权限路径、生产数据库兼容性尚未完成实测。当前数据库回归基于 MySQL 8，未在 MariaDB 10.3 实测；状态模式运维切换时仍可能出现锁升级冲突，应采用事务失败回滚与重试，并独立核对。</li>
+<li>远端流水线尚未有最终通过证据；本地全量测试已通过。</li>
+<li>深色视觉为既有缺口；本轮验证了深色下功能，但未通过深色视觉验收。浏览器拖拽覆盖 Chromium；Firefox 及 Channel 回复计数尚未覆盖。</li>
+<li>测试产生的隔离数据库尚未清理，原始证据留在工作目录。此次报告不替代发布回测结论。</li>
+</ul></section>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
