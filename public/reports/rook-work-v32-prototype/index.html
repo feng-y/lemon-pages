@@ -154,6 +154,7 @@ input.ui-filter-control::placeholder { color: var(--text-3); }
 .kanban-row-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; flex: 0 1 auto; font-size: var(--text-ui); font-weight: 600; line-height: 20px; overflow-wrap: anywhere; }
 .kanban-row-labels { display: flex; flex: 0 0 auto; gap: 4px; max-width: 45%; min-width: 0; overflow: hidden; white-space: nowrap; }
 .kanban-row-meta { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-3); font-size: var(--text-meta); line-height: var(--line-height-meta); }
+.kanban-row-meta > .kanban-row-state { flex: none; color: var(--text-2); }
 .kanban-row-facts { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kanban-row-facts time { color: inherit; }
 .kanban-row-replies { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; height: 20px; color: var(--text-3); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
@@ -296,7 +297,7 @@ input.ui-filter-control::placeholder { color: var(--text-3); }
         <nav class="primary-nav" aria-label="主导航">
           <span class="brand-icon" aria-hidden="true">R</span>
           <button type="button" class="icon-button" data-proto-stub="Chat" aria-label="Chat" title="Chat"><svg data-i="chat" width="18" height="18"></svg></button>
-          <button type="button" class="icon-button" id="rail-work" aria-label="工作" title="工作" aria-pressed="true" aria-expanded="false"><svg data-i="check-square" width="18" height="18"></svg></button>
+          <button type="button" class="icon-button" id="rail-work" aria-label="工作" title="工作" aria-pressed="true" aria-expanded="false"><svg data-i="list-checks" width="18" height="18"></svg></button>
           <button type="button" class="icon-button" data-proto-stub="自动化任务" aria-label="自动化任务" title="自动化任务"><svg data-i="clock" width="18" height="18"></svg></button>
           <button type="button" class="icon-button" data-proto-stub="智能体" aria-label="智能体" title="智能体"><svg data-i="agent" width="18" height="18"></svg></button>
           <div class="primary-nav-user"><span class="avatar" aria-label="当前用户 chen.yu">CY</span></div>
@@ -366,6 +367,7 @@ const ICONS = {
   inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
   user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  'list-checks': '<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/>',
   'check-square': '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   play: '<polygon points="6 3 20 12 6 21 6 3"/>',
@@ -453,10 +455,11 @@ const VIEWS = {
   all: { title: '全部任务', icon: 'check-square', base: () => true, create: true },
   review: { title: '待我评审', icon: 'check', base: t => t.status === 'in_review' && t.reviewer === ME, create: false, fixedAttention: '待我评审' },
   running: { title: '运行中', icon: 'play', base: t => t.running > 0, create: false },
-  'saved-alarm-mine': { title: '我的告警未完成', icon: 'sliders', base: t => t.project === 'alarm', defaults: { assignee: 'me' }, create: true, createProject: 'alarm' },
+  'saved-alarm-mine': { title: '我的告警未完成', icon: 'sliders', base: t => t.project === 'alarm', defaults: { assignee: 'me', statuses: OPEN }, create: true, createProject: 'alarm' },
+  'saved-legacy-all': { title: '告警全部（旧视图，未存状态）', icon: 'sliders', base: t => t.project === 'alarm', defaults: { statuses: ALL }, create: true, createProject: 'alarm' },
   views: { title: '全部视图', icon: 'sliders', stub: true },
 };
-const defaults = view => ({ statuses: [...OPEN], assignee: VIEWS[view].defaults?.assignee ?? '', labels: [], q: '', sort: 'created_desc', origin: '', attention: '', group: '' });
+const defaults = view => ({ statuses: [...(VIEWS[view].defaults?.statuses ?? OPEN)], assignee: VIEWS[view].defaults?.assignee ?? '', labels: [], q: '', sort: 'created_desc', origin: '', attention: '', group: '' });
 
 const state = { view: 'project-feedback', filter: defaults('project-feedback'), layout: 'list', thread: null, threadTab: 'discussion', opener: null, data: 'normal', pending: new Map(), popover: null };
 
@@ -492,7 +495,7 @@ function renderNav() {
   $('kanban-nav').innerHTML = btn('inbox', 3) + btn('mine') + btn('subscribed')
     + '<span class="workspace-heading">Channels</span>' + PROJECTS.map(p => btn('project-' + p.id)).join('')
     + `<button type="button" class="kanban-channel-new" data-proto-stub="新建项目">${ic('plus')}新建项目</button>`
-    + '<span class="workspace-heading">任务视图</span>' + btn('all') + btn('review', reviewCount) + btn('running', runningCount) + btn('saved-alarm-mine') + btn('views');
+    + '<span class="workspace-heading">任务视图</span>' + btn('all') + btn('review', reviewCount) + btn('running', runningCount) + btn('saved-alarm-mine') + btn('saved-legacy-all') + btn('views');
 }
 
 function filterSummaries() {
@@ -554,19 +557,19 @@ function hint(t) {
   if (t.status === 'in_review' && t.reviewer === ME) return '<span class="kanban-card-state" data-review="true">待你评审</span>';
   return '';
 }
-function facts(t, compact) {
+function facts(t, compact, noState) {
   const inChannel = !!VIEWS[state.view].project;
-  return [`RK-${t.id}`, ...(inChannel ? [] : [projectTitle(t.project)]),
+  return [...(noState ? [] : [`<span class="kanban-row-state">${STATUS[t.status]}</span>`]), `RK-${t.id}`, ...(inChannel ? [] : [projectTitle(t.project)]),
     ...(compact ? [] : [`${esc(person(t.creator))} 创建于 <time datetime="${t.created}" title="${absTime(t.created)}">${rel(t.created)}</time>`]),
     t.assignee ? `负责人 ${esc(person(t.assignee))}` : '未指派'].join(' · ');
 }
 const replies = t => t.replies ? `${ic('chat', 13)}<span aria-hidden="true">${t.replies}</span><span class="sr-only">${t.replies} 条回复</span>` : '';
 function row(t) {
   return `<button type="button" class="ui-list-row kanban-task-row" id="kanban-task-${t.id}" data-open="${t.id}" ${state.thread === t.id ? 'aria-current="true"' : ''}>
-    <span class="kanban-row-status"><span class="kanban-status-dot" data-status="${t.status}"></span><span class="sr-only">${STATUS[t.status]}</span></span>
+    <span class="kanban-row-status"><span class="kanban-status-dot" data-status="${t.status}" aria-hidden="true"></span></span>
     <span class="kanban-row-main">
       <span class="kanban-row-line"><strong class="kanban-row-title" title="${esc(t.title)}">${esc(t.title)}</strong>${t.labels.length ? labelPills(t.labels) : ''}</span>
-      <span class="kanban-row-meta">${hint(t)}<span class="kanban-row-facts">${facts(t)}</span></span>
+      <span class="kanban-row-meta"><span class="kanban-row-state">${STATUS[t.status]}</span>${hint(t)}<span class="kanban-row-facts">${facts(t, false, true)}</span></span>
     </span>
     <span class="kanban-row-replies">${replies(t)}</span>
   </button>`;
@@ -577,7 +580,7 @@ function card(t, moving) {
       <strong title="${esc(t.title)}">${esc(t.title)}</strong>
       ${t.labels.length ? labelPills(t.labels) : ''}
       ${hint(t) ? `<span class="kanban-row-meta">${hint(t)}</span>` : ''}
-      <span class="kanban-card-footer"><span class="kanban-status-dot" data-status="${t.status}" aria-hidden="true"></span><span class="sr-only">${STATUS[t.status]}</span><span class="kanban-row-facts">${facts(t, true)}</span><span class="kanban-row-replies">${replies(t)}</span></span>
+      <span class="kanban-card-footer"><span class="kanban-status-dot" data-status="${t.status}" aria-hidden="true"></span><span class="kanban-row-facts">${facts(t, true)}</span><span class="kanban-row-replies">${replies(t)}</span></span>
     </button></div>`;
 }
 
@@ -747,10 +750,8 @@ function popoverHtml(key) {
   if (key === 'status') return '<h3>状态（可多选，范围按钮是它的预设）</h3>' + ALL.map(s => `<label class="kanban-option"><input type="checkbox" name="status" value="${s}" ${f.statuses.includes(s) ? 'checked' : ''}><span class="kanban-status-dot" data-status="${s}" aria-hidden="true"></span>${STATUS[s]}</label>`).join('');
   if (key === 'assignee') {
     const emails = [...new Set(tasks.map(t => t.assignee).filter(Boolean).concat(f.assignee && !['me', 'none'].includes(f.assignee) ? [f.assignee] : []))].sort();
-    const custom = !!f.assignee && !['me', 'none'].includes(f.assignee);
     return '<h3>负责人</h3>' + radio('assignee', '', '全部', !f.assignee) + radio('assignee', 'me', '我负责', f.assignee === 'me') + radio('assignee', 'none', '未指派', f.assignee === 'none')
-      + `<h3>指定…</h3>` + emails.map(e => radio('assignee', e, esc(e), f.assignee === e)).join('')
-      + `<form class="kanban-popover-email" data-email-form><label class="sr-only" for="assignee-email">输入邮箱</label><input id="assignee-email" type="email" placeholder="输入邮箱" value="${custom ? esc(f.assignee) : ''}"><button type="submit">应用</button></form>`;
+      + `<h3>指定…</h3>` + emails.map(e => radio('assignee', e, esc(e), f.assignee === e)).join('');
   }
   if (key === 'labels') return '<h3>标签（同时满足）</h3>' + LABELS.map(l => `<label class="kanban-option"><input type="checkbox" name="labels" value="${l.id}" ${f.labels.includes(l.id) ? 'checked' : ''}><span class="kanban-property-pill" data-color="${l.color}">${esc(l.title)}</span></label>`).join('')
     + '<div class="kanban-popover-foot"><button type="button" data-action="clear-labels">清除</button></div>';
@@ -792,12 +793,6 @@ popover.addEventListener('change', e => {
   // 重绘后弹层保持打开，焦点留在刚操作的选项上
   state.popover = null; openPopover(key);
   popover.querySelector(`input[name="${focusName}"][value="${CSS.escape(focusValue)}"]`)?.focus();
-});
-popover.addEventListener('submit', e => {
-  e.preventDefault();
-  const value = popover.querySelector('#assignee-email').value.trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+$/.test(value)) { toast('请输入有效邮箱'); return; }
-  state.filter.assignee = value; closePopover(false); render(); $('filter-assignee')?.focus();
 });
 
 document.addEventListener('click', e => {
