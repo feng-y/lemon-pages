@@ -123,7 +123,9 @@ input.ui-filter-control::placeholder { color: var(--text-3); }
 .kanban-property-pill[data-color="teal"] { background: #e8f4f2; color: #276b65; }
 .kanban-card-state { display: inline-flex; align-items: center; gap: 5px; color: #53647e; font-size: var(--text-meta); white-space: nowrap; flex: none; }
 .kanban-card-state[data-live="true"] { color: #1f7a4d; }
-.kanban-card-state[data-review="true"] { color: #6c3c9d; }
+.kanban-card-state[data-attention="true"] { color: #b54708; font-weight: 560; }
+.kanban-row-meta > .kanban-card-state { display: block; flex: none; max-width: calc(100% - 4em); overflow: hidden; text-overflow: ellipsis; }
+.kanban-row-meta > .kanban-card-state::before { display: inline-block; margin-inline-end: 5px; vertical-align: 0.15em; }
 .kanban-card-state::before { content: ''; width: 5px; height: 5px; flex: none; border-radius: 50%; background: currentColor; }
 .kanban-count { color: #626c7b; font-size: var(--text-meta); font-weight: 500; font-variant-numeric: tabular-nums; }
 .kanban-empty { margin: 0; padding: 32px 0; text-align: center; color: #687589; font-size: var(--text-caption); }
@@ -435,26 +437,26 @@ const LABELS = [
 const label = id => LABELS.find(l => l.id === id);
 const ORIGIN = { feedback: '反馈', manual: '手动', alarm: '告警' };
 const SEED = [
-  { id: 101, project: 'feedback', origin: 'feedback', status: 'todo', title: 'Chat 页面在 Safari 17 下复制代码块后，粘贴内容丢失换行与缩进，用户把命令直接贴进终端执行时会连成一行并报错，需要确认是剪贴板 API 还是渲染层的问题', labels: ['type:answer', 'module:chat'], creator: 'alice@example.com', assignee: ME, replies: 3, ago: 60 * 26, subscribed: true },
+  { id: 101, project: 'feedback', origin: 'feedback', status: 'todo', title: 'Chat 页面在 Safari 17 下复制代码块后，粘贴内容丢失换行与缩进，用户把命令直接贴进终端执行时会连成一行并报错，需要确认是剪贴板 API 还是渲染层的问题', labels: ['type:answer', 'module:chat'], creator: 'alice@example.com', assignee: ME, replies: 3, ago: 60 * 26, subscribed: true , runEnded: 'succeeded', runMin: 3 },
   { id: 102, project: 'feedback', origin: 'feedback', status: 'planning', title: '反馈：打开 https://rook.example.com/chat/session/9f3c2a7e-41b8-4d0e-9a61-7c55e2b0d4f1?turn=128&step=42&view=trace&highlight=tool-call-000000000000000000000000000000000017&panel=inspector 后 Trace 空白', labels: ['type:bugfix'], creator: 'bob@example.com', assignee: '', replies: 0, ago: 60 * 3 },
-  { id: 103, project: 'feedback', origin: 'feedback', status: 'in_progress', title: 'Skill 列表加载慢', labels: ['type:bugfix', 'business:product', 'module:kanban', 'module:chat', 'module:runtime', 'business:model'], creator: 'carol@example.com', assignee: 'bob@example.com', replies: 12, ago: 60 * 50, running: 2, subscribed: true },
+  { id: 103, project: 'feedback', origin: 'feedback', status: 'in_progress', title: 'Skill 列表加载慢', labels: ['type:bugfix', 'business:product', 'module:kanban', 'module:chat', 'module:runtime', 'business:model'], creator: 'carol@example.com', assignee: 'bob@example.com', replies: 12, ago: 60 * 50, running: 2, subscribed: true , step: '执行工具' },
   { id: 104, project: 'feedback', origin: 'feedback', status: 'done', title: '导出 CSV 文件名乱码', labels: ['type:bugfix'], creator: 'dave@example.com', assignee: ME, replies: 2, ago: 60 * 24 * 9 },
-  { id: 105, project: 'feedback', origin: 'feedback', status: 'in_review', title: '分享链接在企业微信内置浏览器打开时白屏', labels: ['type:bugfix', 'module:chat'], creator: 'eric@example.com', assignee: 'dave@example.com', reviewer: ME, replies: 4, ago: 60 * 24 * 2 },
+  { id: 105, project: 'feedback', origin: 'feedback', status: 'in_review', title: '分享链接在企业微信内置浏览器打开时白屏', labels: ['type:bugfix', 'module:chat'], creator: 'eric@example.com', assignee: 'dave@example.com', reviewer: ME, replies: 4, ago: 60 * 24 * 2 , delivery: { min: 12, mr: 482 } },
   { id: 106, project: 'feedback', origin: 'manual', status: 'todo', title: '设置页模型列表排序', labels: [], creator: ME, assignee: '', replies: 0, ago: 60 * 24 * 4 },
   { id: 107, project: 'alarm', origin: 'alarm', status: 'in_progress', title: '【P1】davinci-online 集群 p99 耗时超过 120ms 持续 15 分钟（华东机房多个分片同时抖动，疑似特征服务 KFC 回源变慢导致级联超时）', labels: ['type:alarm', 'business:online'], creator: 'Rook', assignee: ME, replies: 5, ago: 42, running: 7, subscribed: true },
-  { id: 108, project: 'alarm', origin: 'alarm', status: 'todo', title: '样本拼接任务延迟 2 小时', labels: ['type:alarm', 'business:sample'], creator: 'Rook', assignee: ME, replies: 0, ago: 60 * 5 },
+  { id: 108, project: 'alarm', origin: 'alarm', status: 'todo', title: '样本拼接任务延迟 2 小时', labels: ['type:alarm', 'business:sample'], creator: 'Rook', assignee: ME, replies: 0, ago: 60 * 5 , claimable: true },
   { id: 109, project: 'alarm', origin: 'alarm', status: 'planning', title: 'GPU 利用率连续 6 小时低于 20%', labels: ['type:alarm', 'business:training'], creator: 'Rook', assignee: '', replies: 1, ago: 60 * 11 },
   { id: 110, project: 'alarm', origin: 'alarm', status: 'done', title: '训练任务 OOM 重启', labels: ['type:alarm', 'business:training'], creator: 'Rook', assignee: ME, replies: 6, ago: 60 * 24 * 6 },
-  { id: 111, project: 'alarm', origin: 'alarm', status: 'in_review', title: '特征快照校验失败率升高', labels: ['type:alarm', 'business:feature'], creator: 'Rook', assignee: 'eric@example.com', reviewer: ME, replies: 4, ago: 60 * 30 },
+  { id: 111, project: 'alarm', origin: 'alarm', status: 'in_review', title: '特征快照校验失败率升高', labels: ['type:alarm', 'business:feature'], creator: 'Rook', assignee: 'eric@example.com', reviewer: ME, replies: 4, ago: 60 * 30 , delivery: { min: 40 } },
   { id: 112, project: 'alarm', origin: 'alarm', status: 'todo', title: '数据流 Kafka lag 告警', labels: ['type:alarm', 'business:pipeline'], creator: 'Rook', assignee: 'frank@example.com', replies: 2, ago: 60 * 8 },
-  { id: 113, project: 'requirements', origin: 'manual', status: 'in_progress', title: 'Work 任务列表支持按负责人筛选，包括我负责、未指派和指定成员，并在看板与列表之间共享同一筛选集合，切换视图时筛选不串到别的视图', labels: ['type:feature', 'module:kanban', 'business:product'], creator: 'alice@example.com', assignee: ME, replies: 7, ago: 60 * 24 * 3, subscribed: true },
+  { id: 113, project: 'requirements', origin: 'manual', status: 'in_progress', title: 'Work 任务列表支持按负责人筛选，包括我负责、未指派和指定成员，并在看板与列表之间共享同一筛选集合，切换视图时筛选不串到别的视图', labels: ['type:feature', 'module:kanban', 'business:product'], creator: 'alice@example.com', assignee: ME, replies: 7, ago: 60 * 24 * 3, subscribed: true , waitingOn: true, canReview: true, running: 4 },
   { id: 114, project: 'requirements', origin: 'manual', status: 'todo', title: '批量导出会话', labels: ['type:suggestion'], creator: 'frank@example.com', assignee: 'alice@example.com', replies: 0, ago: 60 * 24 * 5 },
   { id: 115, project: 'requirements', origin: 'manual', status: 'planning', title: 'AIGC 素材审核流程接入', labels: ['business:aigc', 'type:feature'], creator: 'carol@example.com', assignee: '', replies: 1, ago: 60 * 24 * 12 },
-  { id: 116, project: 'requirements', origin: 'manual', status: 'in_review', title: 'Runtime 中断恢复后保留原生 context', labels: ['module:runtime', 'type:feature'], creator: ME, assignee: 'bob@example.com', reviewer: ME, replies: 2, ago: 60 * 24 * 7 },
+  { id: 116, project: 'requirements', origin: 'manual', status: 'in_review', title: 'Runtime 中断恢复后保留原生 context', labels: ['module:runtime', 'type:feature'], creator: ME, assignee: 'bob@example.com', reviewer: ME, replies: 2, ago: 60 * 24 * 7 , runEnded: 'failed', runMin: 9 },
   { id: 117, project: 'requirements', origin: 'manual', status: 'done', title: '看板拖拽支持撤销', labels: ['module:kanban'], creator: 'dave@example.com', assignee: 'dave@example.com', replies: 3, ago: 60 * 24 * 15 },
   { id: 118, project: 'requirements', origin: 'manual', status: 'todo', title: '自动化任务支持按周执行', labels: ['type:feature'], creator: ME, assignee: ME, replies: 1, ago: 60 * 24 * 1 },
-  { id: 119, project: 'requirements', origin: 'manual', status: 'in_progress', title: '模型配置页支持 bitto 协议', labels: ['business:model'], creator: 'carol@example.com', assignee: 'carol@example.com', replies: 0, ago: 60 * 24 * 2, running: 31 },
-  { id: 120, project: 'feedback', origin: 'feedback', status: 'in_review', title: 'Markdown 表格在窄屏下横向滚动不可达', labels: ['type:bugfix', 'module:chat'], creator: 'frank@example.com', assignee: ME, reviewer: 'alice@example.com', replies: 1, ago: 60 * 24 * 8 },
+  { id: 119, project: 'requirements', origin: 'manual', status: 'in_progress', title: '模型配置页支持 bitto 协议', labels: ['business:model'], creator: 'carol@example.com', assignee: 'carol@example.com', replies: 0, ago: 60 * 24 * 2, running: 31 , claimed: true },
+  { id: 120, project: 'feedback', origin: 'feedback', status: 'in_review', title: 'Markdown 表格在窄屏下横向滚动不可达', labels: ['type:bugfix', 'module:chat'], creator: 'frank@example.com', assignee: ME, reviewer: 'alice@example.com', replies: 1, ago: 60 * 24 * 8 , delivery: { min: 5, mr: 490 } },
   { id: 121, project: 'alarm', origin: 'alarm', status: 'done', title: '推理服务实例摘流后未自动恢复', labels: ['type:alarm', 'business:online'], creator: 'Rook', assignee: 'frank@example.com', replies: 9, ago: 60 * 24 * 20 },
   { id: 122, project: 'requirements', origin: 'manual', status: 'done', title: '收件箱支持标为已读', labels: ['module:kanban', 'type:feature'], creator: 'bob@example.com', assignee: 'bob@example.com', replies: 0, ago: 60 * 24 * 18 },
 ];
@@ -578,9 +580,17 @@ function renderMain() {
 function labelPills(ids) {
   return `<span class="kanban-row-labels">${ids.map(id => { const l = label(id); return `<span class="kanban-property-pill" data-color="${l.color}">${esc(l.title)}</span>`; }).join('')}<span class="kanban-property-pill" data-more hidden></span></span>`;
 }
+// Mirrors taskHint in web/kanban.tsx: what a person must do first, then a Run worth watching; a finished Run stays in the Thread.
+const RUN_ENDED = { failed: '运行失败', interrupted: '运行中断' };
 function hint(t) {
-  if (t.running && t.status !== 'done') return `<span class="kanban-card-state" data-live="true">运行中 ${t.running} 分钟</span>`;
-  if (t.status === 'in_review' && t.reviewer === ME) return '<span class="kanban-card-state" data-review="true">待你评审</span>';
+  const tag = (text, tone) => `<span class="kanban-card-state"${tone ? ` data-${tone}="true"` : ''}>${text}</span>`;
+  if (t.status === 'done') return '';
+  if (t.delivery) return tag(`等待评审 ${t.delivery.min} 分钟${t.delivery.mr ? ' · MR !' + t.delivery.mr : ''}`, 'attention');
+  if (t.waitingOn) return tag(t.canReview ? '待你回复' : '待回复', 'attention');
+  if (t.running) return tag(`运行中 ${t.running} 分钟${t.step ? ' · ' + t.step : ''}`, 'live');
+  if (RUN_ENDED[t.runEnded]) return tag(`${RUN_ENDED[t.runEnded]} ${t.runMin} 分钟`, 'attention');
+  if (t.claimable) return tag('可接单');
+  if (t.status === 'in_progress' && t.claimed) return tag('已接单');
   return '';
 }
 function facts(t, compact, noState) {
