@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Work V3.2 Task-first 修订方案（r2，已完成两轮审查）</title>
+<title>Work V3.2 Task-first 修订方案（r4 冻结：两轮审查 + 用户 2026-12-10 设计决策 + 图标价值审核）</title>
 <style>
 /* Canonical report presentation. Inline unchanged into newly generated reports. */
 :root {
@@ -426,7 +426,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </head>
 <body>
 <main class="report">
-<h1 id="section-1">Work V3.2 Task-first 修订方案（r2，已完成两轮审查）</h1>
+<h1 id="section-1">Work V3.2 Task-first 修订方案（r4 冻结：两轮审查 + 用户 2026-12-10 设计决策 + 图标价值审核）</h1>
 <p>基线：<code>.scratch/work-task-list-v32/plan.md</code>（原计划，只读）、<code>rules.md</code>（662d732）、<code>UI_DESIGN.md</code>。V3.1 文件（<code>.scratch/work-slack-kanban/ui-parity/*</code>、<code>report/*</code>）只读。</p>
 <blockquote>
 <p>可交互原型同期发布在本站 <code>reports/rook-work-v32-prototype</code>（合成数据，非线上实现）。</p>
@@ -546,9 +546,8 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </div>
 <p>最近更新排序：<code>ix_mtime</code> 已存在，<code>(mtime,id)</code> 键集分页不需要 DDL（审查 B#7 纠正）。不做的原因：<code>mtime ON UPDATE</code> 会被通知状态等非用户写入刷新，语义不是「最近更新」；秒级精度加翻页期间的更新会跨页漂移。本期不做，记为缺口。</p>
 <p>客户端筛选模型（<code>KanbanPageView</code> 内单一 state，序列化为上表参数）：</p>
-<figure class="code-block"><figcaption class="code-header"><span>ts</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code><span class="kr">type</span><span class="w"> </span><span class="nx">Scope</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#x27;open&#x27;</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="s1">&#x27;done&#x27;</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="s1">&#x27;all&#x27;</span><span class="p">;</span><span class="w">          </span><span class="c1">// 未完成 / 已完成 / 全部：状态集合的预设</span><span class="w">
-</span><span class="kr">type</span><span class="w"> </span><span class="nx">TaskFilter</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w">
-  </span><span class="nx">statuses</span><span class="o">:</span><span class="w"> </span><span class="kt">TaskStatus</span><span class="p">[</span><span class="p">]</span><span class="p">;</span><span class="w">   </span><span class="c1">// 预设：open=[planning,todo,in_progress,in_review]，done=[done]，all=全部 5 个</span><span class="w">
+<figure class="code-block"><figcaption class="code-header"><span>ts</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code><span class="kr">type</span><span class="w"> </span><span class="nx">TaskFilter</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="nx">statuses</span><span class="o">:</span><span class="w"> </span><span class="kt">TaskStatus</span><span class="p">[</span><span class="p">]</span><span class="p">;</span><span class="w">   </span><span class="c1">// 唯一状态控件；默认 open=[planning,todo,in_progress,in_review]；「全部状态」=全部 5 个；至少 1 个</span><span class="w">
   </span><span class="nx">assignee</span><span class="o">:</span><span class="w"> </span><span class="s1">&#x27;&#x27;</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="s1">&#x27;me&#x27;</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="s1">&#x27;none&#x27;</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="kt">string</span><span class="p">;</span><span class="w">
   </span><span class="nx">labels</span><span class="o">:</span><span class="w"> </span><span class="kt">KanbanLabelId</span><span class="p">[</span><span class="p">]</span><span class="p">;</span><span class="w">  </span><span class="c1">// AND</span><span class="w">
   </span><span class="nx">q</span><span class="o">:</span><span class="w"> </span><span class="kt">string</span><span class="p">;</span><span class="w">
@@ -557,44 +556,383 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
   </span><span class="nx">attention</span><span class="o">:</span><span class="w"> </span><span class="s1">&#x27;&#x27;</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="s1">&#x27;claim&#x27;</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="s1">&#x27;review&#x27;</span><span class="p">;</span><span class="w">             </span><span class="c1">// 保留；评审视图固定 delivery</span><span class="w">
 </span><span class="p">}</span><span class="p">;</span><span class="w">
 </span></code></pre></figure>
-<p>序列化：open 预设写 <code>status=active</code>（旧服务端也能理解），done 写 <code>status=done</code>，自定义写重复 <code>status=</code>；all 在保存视图里写 <code>status=all</code>，发请求时省略（旧服务端缺省即全部，滚动发布期间新 JS 打到旧 Pod 不会 400）。<code>loadMore</code> 按 id 去重。保存视图因此总是显式带状态。读取保存视图：显式状态优先；旧视图没有 <code>status</code> 时按新默认「未完成」解释（旧 UI 当时显示的就是「未完成」文案）→ 记为待决策 D2。<code>matchesFilters</code>（乐观更新后的本地复核）同步支持多状态和 assignee。</p>
+<p>序列化：open 预设写 <code>status=active</code>（旧服务端也能理解），done 写 <code>status=done</code>，自定义写重复 <code>status=</code>；all 在保存视图里写 <code>status=all</code>，发请求时省略（旧服务端缺省即全部，滚动发布期间新 JS 打到旧 Pod 不会 400）。<code>loadMore</code> 按 id 去重。保存视图因此总是显式带状态。读取保存视图：显式状态优先；旧视图没有 <code>status</code> 时按既有语义解释为「全部」（D2，用户已确认），不静默改变保存视图；新默认「未完成」只作用于未保存的普通视图。<code>matchesFilters</code>（乐观更新后的本地复核）同步支持多状态和 assignee。</p>
 <h2 id="section-4">2. 布局（所有任务视图同一 shell）</h2>
-<figure class="code-block"><figcaption class="code-header"><span>code</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>header.kanban-top     [icon 标题]                               [+ 创建任务] [⋯]
-.kanban-toolbar 行1   [未完成|已完成|全部]  [搜索任务 / RK-ID........]  N 项  [列表|看板]
+<figure class="code-block"><figcaption class="code-header"><span>code</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>header.kanban-top     [标题]                                    [+ 创建任务] [⋯]
+.kanban-toolbar 行1   [搜索任务 / RK-ID........]  N 项  [列表|看板]
                 行2   [状态 ▾][负责人 ▾][标签 ▾][来源 ▾][进展 ▾][排序 ▾][分组 ▾]   ← 单行，溢出时本行横向滚动
 .kanban-list          TaskRow × N（占满 pane，统一左右 padding）
 </code></pre></figure>
 <ul>
 <li>所有任务视图渲染同样的控件、同样的顺序（审查 A#1）：评审视图的「进展」显示为禁用的「待我评审」；看板下「分组」禁用而不移除；评审/运行中也允许看板（删掉 <code>kanban.tsx:853</code> 的限制）。工具栏高度在所有视图恒为两行。</li>
 <li>删除 <code>.kanban-list-head</code>（看板/列表不同 h2 + 搜索框），计数移入工具栏第 1 行；拖拽提示放进空列占位（审查 A#2）。</li>
-<li>状态多选、负责人用 <code>PropertyPicker</code> + 复选/单选（与标签筛选同一模式），触发按钮复用 <code>.ui-filter-control</code> 并显示摘要；范围切换与列表|看板复用 <code>.ui-view-tabs</code> 的 <code>aria-pressed</code> 样式（审查 A#9、#12）。</li>
+<li>状态只有一个多选控件（取消未完成/已完成/全部独立切换）：默认选中待规划/待办/进行中/审核中，摘要「状态：未完成」；控件内首项「全部状态」全选（摘要「状态：全部」），再次点击回到未完成；最后一个选中项禁用（提示「至少保留一个状态」），零选不可达，不会误查全部。列表、看板、保存视图共用这一组状态；旧 saved view 未存状态按「全部」打开。</li>
+<li>状态多选、负责人用 <code>PropertyPicker</code> + 复选/单选（与标签筛选同一模式），触发按钮复用 <code>.ui-filter-control</code> 并显示摘要；列表|看板复用 <code>.ui-view-tabs</code> 的 <code>aria-pressed</code> 样式（审查 A#9、#12）。</li>
 <li>删除 Channel 栏（<code>.kanban-channel-bar</code>）：消息 Tab 隐藏后只剩「创建任务」和视图切换，二者移入通用 header/toolbar，所有视图同一位置。评审/运行中不显示「创建任务」按钮，不影响列表边界。</li>
 <li>筛选栏常驻，不再有「筛选」折叠按钮。焦点回退目标从 <code>kanban-filters</code> 改为 <code>kanban-search</code>（审查 A#7）。</li>
-<li>≤760px：header 与 pane 左右边距统一 16px；工具栏第 1 行范围切换 + 图标化列表|看板，第 2 行搜索占满，第 3 行筛选单行横向滚动（有可访问名称），不出现页面横向滚动（审查 A#9）。</li>
+<li>≤760px：header 与 pane 左右边距统一 16px；工具栏第 1 行「N 项」+ 图标化列表|看板，第 2 行搜索占满，第 3 行筛选单行横向滚动（有可访问名称），不出现页面横向滚动（审查 A#9）。</li>
 <li>列表：去掉 <code>.kanban-board</code> 的 <code>max-width:1036px</code> 居中，列表与工具栏占满 pane。看板保留四列固定列宽和横向滚动。</li>
 <li>所有任务视图首次进入均为列表；切换列表/看板只在当前视图实例内保持（与筛选同一生命周期）。</li>
 <li>默认入口：无 <code>?kanban=</code> 时打开记住的上次视图，否则第一个 Channel 的任务列表；<code>?kanban=all</code>、<code>?kanban=&lt;id&gt;</code>、<code>?kanban=&lt;view&gt;:&lt;id&gt;</code> 等旧深链不变。</li>
 </ul>
 <h3 id="section-5">TaskRow（列表唯一行组件）</h3>
-<figure class="code-block"><figcaption class="code-header"><span>code</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>[○]  标题（最多两行，省略）  [标签][标签]                         [💬 3]
-     RK-123 · 项目 · alice 创建于 3天前 · 负责人 bob · 运行中 2 分钟
+<figure class="code-block"><figcaption class="code-header"><span>code</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>[◔]  标题（最多两行，省略）  [标签][标签]                         [💬 3]
+     进行中 · 运行中 2 分钟 · RK-123 · 项目 · alice 创建于 3天前 · 负责人 bob
 </code></pre></figure>
 <ul>
-<li>左：状态圆复用 <code>StatusBadge</code> 的 <code>.kanban-status-dot</code>（11px，颜色规则改为不依赖父级的 <code>[data-status]</code> 选择器，审核中紫色在任何位置生效），可见状态文字放在次级信息首位，文案与看板列名、Thread 状态徽标相同（用户 2026-12-10 确认：图标+文字）；看板列头同用此图标（审查 A#4）。</li>
+<li>左：共享状态图标 <code>StatusIcon</code>（16px，形状见「图标规范」）。次级信息首位显示可见状态文字，文案与看板列名、Thread、筛选相同（用户确认：图标 + 文字）。</li>
 <li>主：标题 13px/600，<code>-webkit-line-clamp:2</code> + <code>overflow-wrap:anywhere</code>（长 URL 截断不撑宽），<code>title</code> 给全文；标签 11px pill 只占一行，溢出显示 <code>+N</code>（审查 A#5）。</li>
-<li>次：12px；运行/评审提示放最前且不收缩；RK-ID、项目（Channel 内省略）、创建者 + <code>&lt;time dateTime title=绝对时间&gt;</code>、负责人或「未指派」；单行省略。</li>
+<li>次：12px；状态文字、运行/评审提示放最前且不收缩；RK-ID、项目（Channel 内省略）、创建者 + <code>&lt;time dateTime title=绝对时间&gt;</code>、负责人或「未指派」；单行省略。</li>
 <li>右：固定宽度列，<code>replyCount&gt;0</code> 显示图标+数字并带 sr-only「N 条回复」，0 时留空占位。</li>
 <li>保留 <code>.ui-list-row</code> 的 padding/边框/圆角（<code>check-session-ui.ts:446</code> 断言与自动化列表一致）；选中态改用 <code>--accent-soft</code>，与 <code>.ui-list-row[aria-expanded]</code> 一致。</li>
 <li>整行仍是一个 <code>button</code>（打开同一 Thread），<code>aria-current</code> 选中、键盘 Enter/Space、<code>id=kanban-task-&lt;id&gt;</code> 焦点恢复不变。</li>
 <li>窄屏（≤760px）：同一结构，次级信息单行省略；不设 640px 最小宽度。</li>
 </ul>
-<h3 id="section-6">看板</h3>
-<p>保持四列且固定列宽（删除 <code>.kanban-columns[data-filtered]</code> 变宽规则）。列的全部状态都被筛选排除时，列计数显示「—」、主体显示「已按筛选隐藏」与「显示全部」（把范围设为全部，与列表同步），仍可拖入；待办列只排除 planning/todo 之一时照常显示剩下的那个。拖拽中的卡片在占位列里显示到请求完成；完成后不符合筛选的任务离开视图并提示。删除列菜单里的「仅显示此列」（被状态多选取代）。</p>
-<h3 id="section-7">消息 Tab</h3>
-<p>隐藏消息 Tab 并删除前端根消息渲染：只删 <code>messages()</code>、<code>openReplies</code>、<code>.kanban-messages</code>、<code>.kanban-message-*</code> 与 <code>.kanban-board:has(&gt; .kanban-messages)</code>；保留 Thread 活动在用的 <code>.kanban-message</code> 基础规则、<code>taskSource</code>、<code>taskDate</code>（审查 A#8）。保留：<code>replyCount</code> DTO（TaskRow 右侧使用）、Thread 讨论、后端活动与收件箱，均不改。现在没有指向消息 Tab 的 URL，所以无深链需要迁移。→ 待决策 D1。</p>
-<h2 id="section-8">3. 创建草稿</h2>
+<h3 id="section-6">图标规范（V3.2 冻结）</h3>
+<p>沿用现有共享 <code>Icon</code>（<code>web/icons.tsx</code>，lucide-react）体系，不另起图标库。同级图标同尺寸、同线宽。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">位置</th>
+<th scope="col">尺寸</th>
+<th scope="col">规则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>一级 rail</td>
+<td>18px，线宽 2</td>
+<td>所有 rail 入口统一 18px；容器 40px、选中态沿用现有 <code>.primary-nav .icon-button[aria-pressed]</code>。Work 使用 <code>ListChecks</code>（<code>Icon name=&quot;work&quot;</code>），不复用布局、看板或管理图标；其他入口只统一尺寸，不改语义。代码事实：现状 rail 用 <code>Icon</code> 默认 <code>size=20</code>，实际渲染 20px，需改为 18</td>
+</tr>
+<tr>
+<td>Work 同级导航</td>
+<td>16px</td>
+<td>收件箱 <code>Inbox</code>、我的工作 <code>UserRound</code>、已订阅 <code>Bell</code>、Channel <code>Hash</code>、新建项目 <code>Plus</code>、全部任务 <code>List</code>、待我评审 <code>ClipboardCheck</code>、运行中 <code>Activity</code>、保存视图 <code>Bookmark</code>、全部视图 <code>LayoutGrid</code>（现状 13px；语义见图标清单）</td>
+</tr>
+<tr>
+<td>任务工具栏同级操作</td>
+<td>14px</td>
+<td>列表、看板、创建任务、更多菜单等同一行的操作图标（现状 13px）；内容页标题和搜索框不带图标</td>
+</tr>
+<tr>
+<td>Thread 头部操作</td>
+<td>16px</td>
+<td>返回、专注/退出专注、展开完整详情、关闭同级同尺寸（完整详情原为 15px）</td>
+</tr>
+<tr>
+<td>任务状态</td>
+<td>16px</td>
+<td>独立共享组件 <code>StatusIcon</code>，见下表</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">状态</th>
+<th scope="col">形状</th>
+<th scope="col">颜色 token</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>待规划 <code>planning</code></td>
+<td>虚线圆</td>
+<td><code>#778295</code></td>
+</tr>
+<tr>
+<td>待办 <code>todo</code></td>
+<td>空心圆</td>
+<td><code>#778295</code></td>
+</tr>
+<tr>
+<td>进行中 <code>in_progress</code></td>
+<td>半填充圆</td>
+<td><code>#9b6b22</code></td>
+</tr>
+<tr>
+<td>审核中 <code>in_review</code></td>
+<td>3/4 填充圆</td>
+<td><code>#7c52a8</code></td>
+</tr>
+<tr>
+<td>已完成 <code>done</code></td>
+<td>实心圆内白色勾</td>
+<td><code>#267563</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li>形状本身区分状态，颜色只作辅助，不依赖颜色识别。</li>
+<li>列表、看板列头、Thread 摘要、状态筛选、创建对话框和属性中的状态都使用 <code>StatusIcon</code> + 同一文案（<code>statusText</code>）；禁止各处自画圆或只用色点。属性的原生 <code>select</code> 前显示当前状态的 <code>StatusIcon</code>。</li>
+<li>看板列头显示 <code>StatusIcon</code> + 一次列名（不再拼 <code>StatusBadge</code> 文案）。卡片不重复同列状态；只有「待办」列里的待规划卡片显示 <code>StatusIcon</code> + 「待规划」，与待办卡片区分。</li>
+</ul>
+<h3 id="section-7">图标清单（逐项价值审核，依据 icon-value-review.md）</h3>
+<p>原型与实际一致的含义：同一位置、同一 Lucide 图标、同一可访问名称。「原型未含」的项以真实截图验收。</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">图标</th>
+<th scope="col">位置</th>
+<th scope="col">动作或状态</th>
+<th scope="col">保留理由</th>
+<th scope="col">原型/实际</th>
+<th scope="col">可访问名称</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MessageSquarePlus</code></td>
+<td>rail 第 1 位</td>
+<td>新建会话（动作，不是 Chat 导航）</td>
+<td>真实创建入口</td>
+<td>一致（原型 stub）</td>
+<td><code>新会话</code></td>
+</tr>
+<tr>
+<td><code>Clock</code></td>
+<td>rail</td>
+<td>打开自动化任务</td>
+<td>定时执行，区别于人工任务</td>
+<td>一致</td>
+<td><code>自动化任务</code></td>
+</tr>
+<tr>
+<td><code>ListChecks</code></td>
+<td>rail</td>
+<td>打开 Work，<code>aria-pressed</code> 表示当前</td>
+<td>任务集合语义</td>
+<td>一致</td>
+<td><code>工作</code></td>
+</tr>
+<tr>
+<td><code>Bot</code></td>
+<td>rail</td>
+<td>打开 Bots</td>
+<td>Bot 管理</td>
+<td>一致</td>
+<td><code>Bots</code></td>
+</tr>
+<tr>
+<td><code>Cpu</code> / <code>Gpu</code></td>
+<td>rail</td>
+<td>打开资源页，按权限显示</td>
+<td>两种资源入口</td>
+<td>一致（原型注明按权限）</td>
+<td><code>CPU 资源</code> / <code>GPU 资源</code></td>
+</tr>
+<tr>
+<td><code>Settings</code></td>
+<td>rail 底部</td>
+<td>系统管理，管理员可见</td>
+<td>配置入口</td>
+<td>一致</td>
+<td><code>系统管理</code></td>
+</tr>
+<tr>
+<td><code>Inbox</code> / <code>UserRound</code> / <code>Bell</code></td>
+<td>Work 导航</td>
+<td>收件箱 / 我的工作 / 已订阅</td>
+<td>三种个人语义</td>
+<td>一致</td>
+<td>文字</td>
+</tr>
+<tr>
+<td><code>Hash</code></td>
+<td>Work 导航 Channel</td>
+<td>打开 Channel 任务列表</td>
+<td>协作空间</td>
+<td>一致</td>
+<td>文字</td>
+</tr>
+<tr>
+<td><code>Plus</code></td>
+<td>Work 导航</td>
+<td>新建项目</td>
+<td>真实创建</td>
+<td>一致</td>
+<td>文字</td>
+</tr>
+<tr>
+<td><code>List</code></td>
+<td>Work 导航</td>
+<td>全部任务</td>
+<td>任务集合（替换 <code>SquareCheck</code>，避免读作已完成）</td>
+<td>一致</td>
+<td>文字</td>
+</tr>
+<tr>
+<td><code>ClipboardCheck</code></td>
+<td>Work 导航</td>
+<td>待我评审</td>
+<td>审查工作（替换 <code>Check</code>）</td>
+<td>一致</td>
+<td>文字</td>
+</tr>
+<tr>
+<td><code>Activity</code></td>
+<td>Work 导航</td>
+<td>运行中</td>
+<td>观察运行（替换 <code>Play</code>，不是启动动作）</td>
+<td>一致</td>
+<td>文字</td>
+</tr>
+<tr>
+<td><code>Bookmark</code></td>
+<td>Work 导航</td>
+<td>保存视图</td>
+<td>已保存查询（替换 <code>Sliders</code>）</td>
+<td>一致</td>
+<td>文字</td>
+</tr>
+<tr>
+<td><code>LayoutGrid</code></td>
+<td>Work 导航</td>
+<td>全部视图</td>
+<td>视图目录（替换 <code>Sliders</code>）</td>
+<td>一致</td>
+<td>文字</td>
+</tr>
+<tr>
+<td>无</td>
+<td>内容页标题</td>
+<td>—</td>
+<td>删除与左栏重复的装饰图标</td>
+<td>一致</td>
+<td>—</td>
+</tr>
+<tr>
+<td>无</td>
+<td>搜索框</td>
+<td>—</td>
+<td>纯文字输入，原型删除放大镜</td>
+<td>一致</td>
+<td><code>搜索需求</code></td>
+</tr>
+<tr>
+<td><code>Plus</code></td>
+<td>工具栏</td>
+<td>创建任务（评审/运行中不显示）</td>
+<td>真实创建，带文字</td>
+<td>一致</td>
+<td><code>创建任务</code></td>
+</tr>
+<tr>
+<td><code>Ellipsis</code></td>
+<td>工具栏</td>
+<td>更多操作菜单</td>
+<td>低频操作入口</td>
+<td>一致</td>
+<td><code>更多需求操作</code></td>
+</tr>
+<tr>
+<td><code>List</code> / <code>Columns3</code></td>
+<td>工具栏</td>
+<td>列表 / 看板，<code>aria-pressed</code></td>
+<td>同一集合两种展示；窄屏只剩图标</td>
+<td>一致</td>
+<td><code>列表</code> / <code>看板</code></td>
+</tr>
+<tr>
+<td><code>Check</code></td>
+<td>筛选弹层</td>
+<td>已选（只表示选择）</td>
+<td>选择反馈，不代表 done</td>
+<td>一致</td>
+<td>选项文字</td>
+</tr>
+<tr>
+<td><code>StatusIcon</code></td>
+<td>行、列头、待规划卡片、Thread、筛选、创建、属性</td>
+<td>状态</td>
+<td>形状区分 5 种状态，文字可见</td>
+<td>一致</td>
+<td>相邻文字</td>
+</tr>
+<tr>
+<td><code>MessageSquare</code> + 数字</td>
+<td>TaskRow 右侧</td>
+<td>回复数，0 时留空</td>
+<td>真实讨论存在</td>
+<td>一致</td>
+<td><code>N 条回复</code>（sr-only）</td>
+</tr>
+<tr>
+<td><code>Plus</code></td>
+<td>看板「待办」「进行中」列头</td>
+<td>以该列状态创建</td>
+<td>合法创建路径</td>
+<td>一致</td>
+<td><code>在&lt;列名&gt;创建需求</code></td>
+</tr>
+<tr>
+<td><code>ArrowLeft</code></td>
+<td>Thread 头</td>
+<td>返回列表；窄屏唯一动作</td>
+<td>真实返回</td>
+<td>一致</td>
+<td><code>返回&lt;视图&gt;</code></td>
+</tr>
+<tr>
+<td><code>X</code></td>
+<td>Thread 头</td>
+<td>关闭，窄屏隐藏</td>
+<td>宽屏关闭分屏</td>
+<td>一致</td>
+<td><code>关闭 Thread</code></td>
+</tr>
+<tr>
+<td><code>PanelLeftClose</code> / <code>PanelLeftOpen</code></td>
+<td>Thread 头</td>
+<td>专注 / 退出专注</td>
+<td>改变分屏</td>
+<td>原型未含</td>
+<td>同 tooltip</td>
+</tr>
+<tr>
+<td><code>Maximize2</code></td>
+<td>Thread 头</td>
+<td>展开完整详情</td>
+<td>打开完整页</td>
+<td>原型未含</td>
+<td><code>展开完整详情</code></td>
+</tr>
+<tr>
+<td><code>Bell</code> + 文字</td>
+<td>Thread</td>
+<td>订阅 / 已订阅</td>
+<td>通知订阅</td>
+<td>一致</td>
+<td>文字</td>
+</tr>
+<tr>
+<td><code>ExternalLink</code></td>
+<td>Thread 属性来源</td>
+<td>打开来源（新标签页）</td>
+<td>外链语义（原为 <code>MessageSquarePlus</code>，会误读为新建会话）</td>
+<td>原型未含</td>
+<td>文字</td>
+</tr>
+<tr>
+<td><code>Share2</code></td>
+<td>Thread</td>
+<td>分享快照</td>
+<td>真实动作</td>
+<td>原型未含</td>
+<td>文字</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="section-8">看板</h3>
+<p>保持四列且固定列宽（删除 <code>.kanban-columns[data-filtered]</code> 变宽规则）。列的全部状态都被筛选排除时，列计数显示「—」、主体显示「已按筛选隐藏」与「显示全部」（把范围设为全部，与列表同步），仍可拖入；待办列只排除 planning/todo 之一时照常显示剩下的那个。拖拽中的卡片在占位列里显示到请求完成；完成后不符合筛选的任务离开视图并提示。删除列菜单里的「仅显示此列」（被状态多选取代）。列头加号只出现在可创建视图的「待办」「进行中」列，点击以该列状态打开创建对话框；「审核中」「已完成」不显示无动作的加号。</p>
+<h3 id="section-9">消息 Tab</h3>
+<p>隐藏消息 Tab 并删除前端根消息渲染：只删 <code>messages()</code>、<code>openReplies</code>、<code>.kanban-messages</code>、<code>.kanban-message-*</code> 与 <code>.kanban-board:has(&gt; .kanban-messages)</code>；保留 Thread 活动在用的 <code>.kanban-message</code> 基础规则、<code>taskSource</code>、<code>taskDate</code>（审查 A#8）。保留：<code>replyCount</code> DTO（TaskRow 右侧使用）、Thread 讨论、后端活动与收件箱，均不改。现在没有指向消息 Tab 的 URL，所以无深链需要迁移。D1 已确认。</p>
+<h2 id="section-10">3. 创建草稿</h2>
 <p><code>CreateTaskDialog</code> 在未带 <code>initial</code>（来自其他页面的建议内容）时，关闭对话框把标题、描述、项目和标签写入 <code>rook.kanban.createDraft:&lt;userId&gt;:&lt;projectId&gt;</code>（与未确认提交同一 localStorage + 内存回退机制）；下次在同一 Channel 打开时恢复。成功提交清除；新增「清空草稿」按钮显式丢弃。未确认提交的恢复优先于草稿。不加后端草稿表。</p>
-<h2 id="section-9">4. 文档与回归</h2>
+<h2 id="section-11">4. 文档与回归</h2>
 <ul>
 <li><code>UI_DESIGN.md</code> Work 表：「默认入口」「Channel 栏」「消息流」「根消息」「回复数」「列表/看板」替换为 V3.2 条款并写明取代 V3.1；<code>rules.md</code> 去掉「下一版」措辞中已实现的部分。</li>
 <li><code>scripts/check-kanban-task-ui.ts</code>：V3.1 parity 段（消息流）替换为 V3.2 parity：9 个任务视图 × {1440×900, 1920×1080, 402, 390, 320} 比较 pane/toolbar/行/图标 bounding rect；长标题/URL/多标签/无负责人/0 与多回复/空态/错误/键盘/深浅主题；默认排除 done、多状态、负责人、标签、搜索、排序跨页、列表/看板切换、刷新、状态变更、旧深链、保存视图、草稿恢复。</li>
@@ -602,13 +940,17 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li><code>tests/kanban.test.ts</code>（已实现并通过）：隔离 MySQL 下 56 个任务跨两页，验证缺省=全部、<code>active</code> 排除 done、<code>all</code>、<code>done</code>、<code>todo|done</code> OR、<code>working</code> 别名、legacy 与 explicit 两种状态模式下 OR、assignee me/邮箱（含大写）/none（两种存储形态）、成员与管理员同结果、标签 AND、组合条件、<code>created_asc</code> 跨页无重无漏、<code>projectCounts</code> 在 asc 下完整、精确 RK-ID 搜索仍受状态约束、隐藏的 done 任务仍能按 id 打开、8 种非法参数 400、保存视图接受 <code>assignee</code>/<code>sort</code>。</li>
 <li>权限说明（审查 B#4）：列表本就没有行级可见性过滤，只遮罩反馈标题与描述；搜索匹配遮罩后的字段。新筛选不改变可见性，现有 <code>Kanban shows feedback handoffs…</code> 测试继续覆盖遮罩。</li>
 </ul>
-<h2 id="section-10">5. 验收门禁</h2>
+<h2 id="section-12">5. 验收门禁</h2>
 <p>原计划「验收门禁」全部保留。</p>
 <ul>
 <li>Work 页当前没有深色主题（<code>style.css:769-771</code> 只覆盖 chat 和 agents，审查 A#11）。深色截图只证明不出错、不变形，不标为「深色主题已验收」。</li>
 <li><code>projectCounts</code>「已完成 N」只在状态筛选包含 done 时显示（审查 B#8）。</li>
+<li>同尺寸：同一视口、侧栏和 Thread 状态下，9 个任务视图的 pane、工具栏两行、首行 TaskRow、状态图标和回复图标的 bounding rect 一致（容差 ≤2px）。</li>
+<li>图标：rail 各入口 svg 均为 18×18 且 <code>stroke-width</code> 2，Work 为 <code>ListChecks</code>；Work 导航 svg 均为 16px；工具栏同级操作 svg 均为 14px；所有状态位置渲染 <code>StatusIcon</code>（16px）且 5 种形状互不相同，页面不再出现 <code>.kanban-status-dot</code>。</li>
+<li>图标语义：rail 顺序与图标为 新会话 <code>MessageSquarePlus</code>、自动化任务 <code>Clock</code>、工作 <code>ListChecks</code>、Bots <code>Bot</code>、CPU 资源 <code>Cpu</code>、GPU 资源 <code>Gpu</code>、系统管理 <code>Settings</code>（后三项按权限）；任务视图图标按图标清单；内容页标题无图标；列头加号只在可创建的待办/进行中；列头列名只出现一次；卡片只有待规划显示状态；窄屏 Thread 只有一个返回动作。原型与真实页面用同一组 DOM 断言。</li>
+<li>单一状态筛选：不存在独立范围切换；默认摘要「状态：未完成」且请求带 <code>status=active</code>；「全部状态」后请求不带 status；最后一个选中项禁用；旧 saved view 无 status 打开为「全部」。</li>
 </ul>
-<h2 id="section-11">审查记录</h2>
+<h2 id="section-13">审查记录</h2>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
@@ -640,17 +982,22 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<h2 id="section-12">已按授权代为决定（可推翻）</h2>
+<h2 id="section-14">已按授权代为决定（可推翻）</h2>
 <ul>
 <li>A 评审/运行中允许看板（审查 A 推荐）。备选：显示切换但禁用看板。</li>
 <li>B 评审视图固定条件显示为禁用控件。备选：隐藏但保留占位。</li>
 <li>C 窄屏筛选单行横向滚动仍算常驻。备选：折叠成「筛选 (n)」按钮（违背「常驻」）。</li>
 </ul>
-<h2 id="section-13">待决策</h2>
+<h2 id="section-15">已确认决策（用户 2026-12-10）</h2>
 <ul>
-<li>D1 消息 Tab（用户 2026-12-10 已确认）：只隐藏消息入口；删除重复的前端根消息展示可以接受；Thread 讨论、<code>replyCount</code> 和后端数据能力保留。</li>
-<li>D2 旧保存视图缺省 status（用户 2026-12-10 已确认）：按既有语义解释为「全部」，不静默改变保存视图；新默认「未完成」只作用于未保存的普通视图。</li>
-<li>Work 一级导航图标（用户 2026-12-10 新增）：改为 Lucide <code>ListChecks</code>，尺寸、线宽、选中态与其他一级导航一致；只改 Work 入口。</li>
+<li>单一状态筛选：取消未完成/已完成/全部的独立切换，只保留状态多选控件；默认未完成，摘要「状态：未完成」；全选用控件内「全部状态」；最后一个选中项不可取消，零选不查询全部。</li>
+<li>D1 消息 Tab：只隐藏消息入口；删除重复的前端根消息展示可以接受；Thread 讨论、<code>replyCount</code> 和后端数据能力保留。</li>
+<li>D2 旧保存视图缺省 status：按既有语义解释为「全部」，不静默改变保存视图；新默认「未完成」只作用于未保存的普通视图。</li>
+<li>Work 一级导航图标：Lucide <code>ListChecks</code>，尺寸、线宽、选中态与其他一级导航一致；只改 Work 入口。</li>
+<li>图标规范与图标价值审核（icon-value-review.md）：按「图标规范」「图标清单」执行。</li>
+</ul>
+<h2 id="section-16">待决策</h2>
+<ul>
 <li>D3 最近更新排序：本期不做。备选：用现有 <code>ix_mtime</code> 做 <code>(mtime,id)</code> 键集分页（无需 DDL），接受通知写入刷新 mtime 与跨页漂移；或新增「最近活动时间」字段（需要 DDL）。</li>
 <li>D4 负责人「指定」候选：本期只从已加载任务的负责人和当前选择生成，不提供自由输入邮箱。服务端已接受邮箱参数，深链和保存视图可以指定任意负责人。备选：新增服务端负责人目录接口，或在下拉中加输入框。</li>
 </ul>
