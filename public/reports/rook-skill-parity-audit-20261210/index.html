@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Runtime Skill Parity 审计：magpie-mode 路径来源</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+.report .code-block .c { color: #3D7B7B; font-style: italic } /* Comment */
+.report .code-block .err { border: 1px solid #F00 } /* Error */
+.report .code-block .k { color: #008000; font-weight: bold } /* Keyword */
+.report .code-block .o { color: #666 } /* Operator */
+.report .code-block .ch { color: #3D7B7B; font-style: italic } /* Comment.Hashbang */
+.report .code-block .cm { color: #3D7B7B; font-style: italic } /* Comment.Multiline */
+.report .code-block .cp { color: #9C6500 } /* Comment.Preproc */
+.report .code-block .cpf { color: #3D7B7B; font-style: italic } /* Comment.PreprocFile */
+.report .code-block .c1 { color: #3D7B7B; font-style: italic } /* Comment.Single */
+.report .code-block .cs { color: #3D7B7B; font-style: italic } /* Comment.Special */
+.report .code-block .gd { color: #A00000 } /* Generic.Deleted */
+.report .code-block .ge { font-style: italic } /* Generic.Emph */
+.report .code-block .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.report .code-block .gr { color: #E40000 } /* Generic.Error */
+.report .code-block .gh { color: #000080; font-weight: bold } /* Generic.Heading */
+.report .code-block .gi { color: #008400 } /* Generic.Inserted */
+.report .code-block .go { color: #717171 } /* Generic.Output */
+.report .code-block .gp { color: #000080; font-weight: bold } /* Generic.Prompt */
+.report .code-block .gs { font-weight: bold } /* Generic.Strong */
+.report .code-block .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
+.report .code-block .gt { color: #04D } /* Generic.Traceback */
+.report .code-block .kc { color: #008000; font-weight: bold } /* Keyword.Constant */
+.report .code-block .kd { color: #008000; font-weight: bold } /* Keyword.Declaration */
+.report .code-block .kn { color: #008000; font-weight: bold } /* Keyword.Namespace */
+.report .code-block .kp { color: #008000 } /* Keyword.Pseudo */
+.report .code-block .kr { color: #008000; font-weight: bold } /* Keyword.Reserved */
+.report .code-block .kt { color: #B00040 } /* Keyword.Type */
+.report .code-block .m { color: #666 } /* Literal.Number */
+.report .code-block .s { color: #BA2121 } /* Literal.String */
+.report .code-block .na { color: #687822 } /* Name.Attribute */
+.report .code-block .nb { color: #008000 } /* Name.Builtin */
+.report .code-block .nc { color: #00F; font-weight: bold } /* Name.Class */
+.report .code-block .no { color: #800 } /* Name.Constant */
+.report .code-block .nd { color: #A2F } /* Name.Decorator */
+.report .code-block .ni { color: #717171; font-weight: bold } /* Name.Entity */
+.report .code-block .ne { color: #CB3F38; font-weight: bold } /* Name.Exception */
+.report .code-block .nf { color: #00F } /* Name.Function */
+.report .code-block .nl { color: #767600 } /* Name.Label */
+.report .code-block .nn { color: #00F; font-weight: bold } /* Name.Namespace */
+.report .code-block .nt { color: #008000; font-weight: bold } /* Name.Tag */
+.report .code-block .nv { color: #19177C } /* Name.Variable */
+.report .code-block .ow { color: #A2F; font-weight: bold } /* Operator.Word */
+.report .code-block .w { color: #BBB } /* Text.Whitespace */
+.report .code-block .mb { color: #666 } /* Literal.Number.Bin */
+.report .code-block .mf { color: #666 } /* Literal.Number.Float */
+.report .code-block .mh { color: #666 } /* Literal.Number.Hex */
+.report .code-block .mi { color: #666 } /* Literal.Number.Integer */
+.report .code-block .mo { color: #666 } /* Literal.Number.Oct */
+.report .code-block .sa { color: #BA2121 } /* Literal.String.Affix */
+.report .code-block .sb { color: #BA2121 } /* Literal.String.Backtick */
+.report .code-block .sc { color: #BA2121 } /* Literal.String.Char */
+.report .code-block .dl { color: #BA2121 } /* Literal.String.Delimiter */
+.report .code-block .sd { color: #BA2121; font-style: italic } /* Literal.String.Doc */
+.report .code-block .s2 { color: #BA2121 } /* Literal.String.Double */
+.report .code-block .se { color: #AA5D1F; font-weight: bold } /* Literal.String.Escape */
+.report .code-block .sh { color: #BA2121 } /* Literal.String.Heredoc */
+.report .code-block .si { color: #A45A77; font-weight: bold } /* Literal.String.Interpol */
+.report .code-block .sx { color: #008000 } /* Literal.String.Other */
+.report .code-block .sr { color: #A45A77 } /* Literal.String.Regex */
+.report .code-block .s1 { color: #BA2121 } /* Literal.String.Single */
+.report .code-block .ss { color: #19177C } /* Literal.String.Symbol */
+.report .code-block .bp { color: #008000 } /* Name.Builtin.Pseudo */
+.report .code-block .fm { color: #00F } /* Name.Function.Magic */
+.report .code-block .vc { color: #19177C } /* Name.Variable.Class */
+.report .code-block .vg { color: #19177C } /* Name.Variable.Global */
+.report .code-block .vi { color: #19177C } /* Name.Variable.Instance */
+.report .code-block .vm { color: #19177C } /* Name.Variable.Magic */
+.report .code-block .il { color: #666 } /* Literal.Number.Integer.Long */
+@media(prefers-color-scheme:dark){
+:root:not([data-theme="light"]) .report .code-block .c { color: #959077 } /* Comment */
+:root:not([data-theme="light"]) .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root:not([data-theme="light"]) .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root:not([data-theme="light"]) .report .code-block .k { color: #66D9EF } /* Keyword */
+:root:not([data-theme="light"]) .report .code-block .l { color: #AE81FF } /* Literal */
+:root:not([data-theme="light"]) .report .code-block .n { color: #F8F8F2 } /* Name */
+:root:not([data-theme="light"]) .report .code-block .o { color: #FF4689 } /* Operator */
+:root:not([data-theme="light"]) .report .code-block .x { color: #F8F8F2 } /* Other */
+:root:not([data-theme="light"]) .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root:not([data-theme="light"]) .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root:not([data-theme="light"]) .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root:not([data-theme="light"]) .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root:not([data-theme="light"]) .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root:not([data-theme="light"]) .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root:not([data-theme="light"]) .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root:not([data-theme="light"]) .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root:not([data-theme="light"]) .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root:not([data-theme="light"]) .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root:not([data-theme="light"]) .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root:not([data-theme="light"]) .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root:not([data-theme="light"]) .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root:not([data-theme="light"]) .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root:not([data-theme="light"]) .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root:not([data-theme="light"]) .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root:not([data-theme="light"]) .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root:not([data-theme="light"]) .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root:not([data-theme="light"]) .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root:not([data-theme="light"]) .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root:not([data-theme="light"]) .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root:not([data-theme="light"]) .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root:not([data-theme="light"]) .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root:not([data-theme="light"]) .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root:not([data-theme="light"]) .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root:not([data-theme="light"]) .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root:not([data-theme="light"]) .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root:not([data-theme="light"]) .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root:not([data-theme="light"]) .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root:not([data-theme="light"]) .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root:not([data-theme="light"]) .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root:not([data-theme="light"]) .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root:not([data-theme="light"]) .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root:not([data-theme="light"]) .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root:not([data-theme="light"]) .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root:not([data-theme="light"]) .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root:not([data-theme="light"]) .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root:not([data-theme="light"]) .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root:not([data-theme="light"]) .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root:not([data-theme="light"]) .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root:not([data-theme="light"]) .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root:not([data-theme="light"]) .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root:not([data-theme="light"]) .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root:not([data-theme="light"]) .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root:not([data-theme="light"]) .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root:not([data-theme="light"]) .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root:not([data-theme="light"]) .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root:not([data-theme="light"]) .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root:not([data-theme="light"]) .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root:not([data-theme="light"]) .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root:not([data-theme="light"]) .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root:not([data-theme="light"]) .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root:not([data-theme="light"]) .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root:not([data-theme="light"]) .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root:not([data-theme="light"]) .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root:not([data-theme="light"]) .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root:not([data-theme="light"]) .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root:not([data-theme="light"]) .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root:not([data-theme="light"]) .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root:not([data-theme="light"]) .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root:not([data-theme="light"]) .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root:not([data-theme="light"]) .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root:not([data-theme="light"]) .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root:not([data-theme="light"]) .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root:not([data-theme="light"]) .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root:not([data-theme="light"]) .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root:not([data-theme="light"]) .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+}
+:root[data-theme="dark"] .report .code-block .c { color: #959077 } /* Comment */
+:root[data-theme="dark"] .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root[data-theme="dark"] .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root[data-theme="dark"] .report .code-block .k { color: #66D9EF } /* Keyword */
+:root[data-theme="dark"] .report .code-block .l { color: #AE81FF } /* Literal */
+:root[data-theme="dark"] .report .code-block .n { color: #F8F8F2 } /* Name */
+:root[data-theme="dark"] .report .code-block .o { color: #FF4689 } /* Operator */
+:root[data-theme="dark"] .report .code-block .x { color: #F8F8F2 } /* Other */
+:root[data-theme="dark"] .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root[data-theme="dark"] .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root[data-theme="dark"] .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root[data-theme="dark"] .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root[data-theme="dark"] .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root[data-theme="dark"] .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root[data-theme="dark"] .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root[data-theme="dark"] .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root[data-theme="dark"] .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root[data-theme="dark"] .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root[data-theme="dark"] .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root[data-theme="dark"] .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root[data-theme="dark"] .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root[data-theme="dark"] .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root[data-theme="dark"] .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root[data-theme="dark"] .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root[data-theme="dark"] .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root[data-theme="dark"] .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root[data-theme="dark"] .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root[data-theme="dark"] .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root[data-theme="dark"] .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root[data-theme="dark"] .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root[data-theme="dark"] .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root[data-theme="dark"] .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root[data-theme="dark"] .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root[data-theme="dark"] .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root[data-theme="dark"] .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root[data-theme="dark"] .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root[data-theme="dark"] .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root[data-theme="dark"] .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root[data-theme="dark"] .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root[data-theme="dark"] .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root[data-theme="dark"] .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root[data-theme="dark"] .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root[data-theme="dark"] .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root[data-theme="dark"] .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root[data-theme="dark"] .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root[data-theme="dark"] .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root[data-theme="dark"] .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root[data-theme="dark"] .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root[data-theme="dark"] .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root[data-theme="dark"] .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root[data-theme="dark"] .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root[data-theme="dark"] .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root[data-theme="dark"] .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root[data-theme="dark"] .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root[data-theme="dark"] .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root[data-theme="dark"] .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root[data-theme="dark"] .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root[data-theme="dark"] .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root[data-theme="dark"] .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root[data-theme="dark"] .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root[data-theme="dark"] .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root[data-theme="dark"] .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root[data-theme="dark"] .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root[data-theme="dark"] .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root[data-theme="dark"] .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root[data-theme="dark"] .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root[data-theme="dark"] .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root[data-theme="dark"] .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root[data-theme="dark"] .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root[data-theme="dark"] .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root[data-theme="dark"] .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root[data-theme="dark"] .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root[data-theme="dark"] .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root[data-theme="dark"] .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root[data-theme="dark"] .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root[data-theme="dark"] .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root[data-theme="dark"] .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="section-1">Rook Runtime Skill Parity 审计：magpie-mode 路径来源</h1>
+<p>审计日期：2026-12-10（北京时间）。范围：只读分析。本次审计没有修改实现，没有合入，也没有部署。</p>
+<h2 id="section-2">结论</h2>
+<ul>
+<li><strong>该路径是原生的用户级发现，不是复制。</strong> 会话读取的 <code>/data/rook/chat/100005/8edb…6ad36/.agents/skills/magpie-mode/SKILL.md</code> 位于该 owner 普通 Chat 的稳定原生 HOME 下。Pi 1.7.0 从 <code>$HOME/.agents/skills</code> 发现用户级 skill，并在 system prompt 的 <code>&lt;location&gt;</code> 中给出发现时的路径，而不是 realpath。</li>
+<li><strong>整条链都是软链。</strong> HOME 中的 <code>.agents/skills</code> 链到 <code>/data/rook-users/8edb…6ad36/.agents/skills</code>。这个目录由 Rook 维护，属主为 root。其中的 <code>magpie-mode</code> 又链到 <code>/opt/rook/agent-home/installed/36f40e63…/magpie-mode</code>。realpath 与服务账号 <code>/root/.agents/skills/magpie-mode</code> 相同。</li>
+<li><strong>不是项目发现。</strong> 普通 Pi 以 <code>--no-approve</code> 启动，项目不受信任，Pi 不遍历 cwd 的祖先目录。即使项目受信任，Pi 也会把 <code>$HOME/.agents/skills</code> 从项目目录中排除。</li>
+<li><strong>不是每轮重建。</strong> 用户目录的 mtime 是 16:51:33，HOME 链接的 mtime 是 17:58:58，Session 文件最后写入是 18:03:43。这段时间内多次 Turn 都没有改写链接或目录。</li>
+<li><strong>生产版本：</strong> 两个 Pod 都运行 <code>e98a19f</code>，即当前 <code>main</code>，分别于 16:45 和 16:51 启动。该版本已包含 parity MR !389（<code>3328807</code>）和 !393（<code>9811ee2</code>）。上一个生产记录版本 <code>992ff94</code> 不含这两个 MR。</li>
+<li><strong>剩余差距不在这条路径。</strong> 用户要求系统公共 Skill 来自 Linux HOME 原生目录，Rook 执行层不复制、不注入 adapter。当前实现与该要求有四处出入：每个 Pod 会在安装期复制两次；Worker 在每个 Pod 的首个 Run 中写入 HOME 链接；Pi 通过 <code>-e</code> 加载 ClawSec extension，而不是原生目录；Claude Code 使用 Rook 的 <code>rook-resume</code> 文件恢复会话。三 Runtime 的真实 CLI 对照仍未验收。</li>
+</ul>
+<h2 id="section-3">证据：会话与路径</h2>
+<h3 id="section-4">会话归属</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">项</th>
+<th scope="col">实际值</th>
+<th scope="col">来源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pod</td>
+<td><code>rook-3093220-598747c478-6vsgq</code>（sh001）</td>
+<td>casteron <code>instances</code> / <code>script_exec</code>（只读命令）</td>
+</tr>
+<tr>
+<td>版本</td>
+<td><code>e98a19fdbdddf3967babdd9fba81d1e65cd3b326-nyx</code>，Pod 启动于 16:45:06</td>
+<td>casteron <code>instances</code></td>
+</tr>
+<tr>
+<td>执行 uid</td>
+<td><code>100005</code>（执行身份 id 5 + 100000，<code>getent passwd</code> 无此条目）</td>
+<td><code>src/chat/isolated.ts:62</code>，Pod <code>getent</code></td>
+</tr>
+<tr>
+<td>Session</td>
+<td><code>df83c665-43d7-4784-845c-5c5644e3d809</code>，Pi 原生 Session <code>01a25f64…</code>，创建于 09:58:59Z</td>
+<td><code>native-session.jsonl</code> 头部</td>
+</tr>
+<tr>
+<td>Runtime / 模型</td>
+<td>Pi，<code>bitto</code> / <code>deepseek-v4.1-flash</code>（33 条）</td>
+<td><code>native-session.jsonl</code></td>
+</tr>
+<tr>
+<td>工具调用</td>
+<td><code>bash</code>，<code>cat /data/rook/chat/100005/8edb…6ad36/.agents/skills/magpie-mode/SKILL.md</code>（该文件中 2 处匹配）</td>
+<td><code>native-session.jsonl</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>这是普通 Chat。HOME 下直接有 <code>.agents</code>、<code>.claude</code>、<code>.pi</code>，Session 目录内的 <code>home/</code> 为空。同一 owner 在另一个 Pod <code>ff2n4</code> 上有 Session <code>663927d2…</code>（17:10）。该 Session 使用私有的 <code>&lt;sid&gt;/home</code>，并且存在 <code>/data/rook/skill-runs/100005</code>，所以它是受限 Run，走另一条快照路径。</p>
+<h3 id="section-5">路径链（Pod 6vsgq，18:21 只读读取）</h3>
+<figure class="code-block"><figcaption class="code-header"><span>text</span><button type="button" class="code-copy" hidden>复制</button><span class="code-copy-status" role="status"></span></figcaption><pre tabindex="0"><code>/data/rook/chat/100005/8edb…6ad36/                     稳定原生 HOME，100005:100005 0700，17:58:58 创建
+├─ .agents/skills  -&gt; /data/rook-users/8edb…6ad36/.agents/skills          （uid 软链，17:58）
+├─ .claude/skills  -&gt; /data/rook-users/8edb…6ad36/.claude/skills          （uid 软链，17:58）
+├─ .pi/agent/skills/                                    空目录（probeEnvironment 创建）
+└─ df83c665…/{workspace,home,tmp,repos,native-session.jsonl}   cwd = df83c665…/workspace
+
+/data/rook-users/8edb…6ad36/                           root:100005 0710（isManagedSkillHome）
+└─ .agents/skills/                                      root 0755，16:51:33，含 .rook-installations.json 戳
+   ├─ magpie-mode -&gt; /opt/rook/agent-home/installed/36f40e63-…/magpie-mode
+   ├─ .rook       -&gt; /opt/rook/agent-home/installed/47d809f7-…/.rook     （ClawSec CLI 与 Pi extension）
+   └─ …（系统 skill 都是软链，没有复制件）
+
+/opt/rook/agent-home/installed/36f40e63-…/magpie-mode/SKILL.md   root 0444，29631 B，sha256 ca89972f…
+/data/rook/skill-installations/36f40e63-…/skills/magpie-mode/SKILL.md  同 sha256，不同 inode（复制件）
+/root/.agents|.claude|.codex|.pi/agent/skills/magpie-mode -&gt; 同一 /opt/.../magpie-mode
+</code></pre></figure>
+<p><code>/data</code> 下只有 <code>/data/script</code> 和 <code>/data/log/stdout</code> 是挂载卷。<code>/data/rook/*</code>、<code>/data/rook-users</code> 和 <code>/opt/rook/agent-home/installed</code> 都在容器文件系统上，因此每个 Pod 各有一份，Pod 重建后从 MySQL 安装记录恢复。</p>
+<h2 id="section-6">代码定位（main = e98a19f）</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">环节</th>
+<th scope="col">代码</th>
+<th scope="col">行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>执行根目录</td>
+<td><code>src/chat/isolated.ts:87</code>、<code>:318</code></td>
+<td><code>ownedRoot</code> 返回 <code>ROOK_CHAT_ROOT/&lt;uid&gt;</code>。</td>
+</tr>
+<tr>
+<td>Session 目录</td>
+<td><code>src/chat/native.ts:71-73</code></td>
+<td><code>root/&lt;workspace 或 sha256(ownerId)&gt;/&lt;sessionId&gt;</code>。</td>
+</tr>
+<tr>
+<td>普通 Run 判定</td>
+<td><code>src/chat/native.ts:122-124</code>、<code>:237</code></td>
+<td>非 review、无 runContext、非反馈分析、无受限工具、无 Bot skills。</td>
+</tr>
+<tr>
+<td>稳定 HOME</td>
+<td><code>src/chat/native.ts:240</code></td>
+<td>普通 Run 的 HOME 为 Session 目录的父目录 <code>…/&lt;uid&gt;/&lt;ownerKey&gt;</code>；受限 Run 为 <code>&lt;sid&gt;/home</code>。</td>
+</tr>
+<tr>
+<td>HOME 链接</td>
+<td><code>src/chat/native.ts:241</code>，<code>src/runtime/environment.ts:39-58</code></td>
+<td>Worker 以执行 uid 创建 <code>.agents/skills</code>、<code>.claude/skills</code> 软链。链接正确时只做 <code>readlink</code>。只把指向 owner 旧安装目录的链接原子改指；其他情况报 <code>native_skill_unavailable</code>。</td>
+</tr>
+<tr>
+<td>环境变量</td>
+<td><code>src/runtime/environment.ts:61-86</code></td>
+<td>设置 <code>HOME</code>、<code>CODEX_HOME=HOME/.codex</code>、<code>CLAUDE_CONFIG_DIR=HOME/.claude</code>、<code>PI_CODING_AGENT_DIR=HOME/.pi/agent</code>；<code>stableHome</code> 时不再创建 <code>.agents/skills</code> 实目录。</td>
+</tr>
+<tr>
+<td>用户 skill 目录</td>
+<td><code>src/chat/isolated.ts:320-325</code></td>
+<td><code>userSkillHome</code> 解析 <code>/data/rook-users/&lt;key&gt;</code>；Chat 管理器已传入 <code>skillInstallation</code> 时不再调用 <code>ensurePersonalSkillHome</code>。</td>
+</tr>
+<tr>
+<td>用户目录聚合</td>
+<td><code>src/personal-skill-directory.ts:106-183</code>，<code>:147</code></td>
+<td>在 root 持有 owner 行锁时执行 <code>reconcile</code>，生成软链目录和戳文件；系统 skill 链到共享目录（<code>server.ts:753</code> 传入 <code>SYSTEM_AGENT_HOME</code>）。</td>
+</tr>
+<tr>
+<td>Claude 入口</td>
+<td><code>src/personal-skill-directory.ts:185-211</code>，<code>:199</code></td>
+<td><code>.claude/skills/&lt;name&gt; -&gt; ../../.agents/skills/&lt;name&gt;</code>。</td>
+</tr>
+<tr>
+<td>共享发布</td>
+<td><code>src/system-dependency-install.ts:15-19</code>、<code>:30-47</code></td>
+<td>每个 receipt 每个 Pod 复制一次到 <code>/opt/rook/agent-home/installed/&lt;receipt&gt;/&lt;name&gt;</code>。</td>
+</tr>
+<tr>
+<td>Linux 登录 HOME</td>
+<td><code>src/system-dependency-install.ts:49-100</code>，<code>src/skill-installation.ts:733</code></td>
+<td><code>/root/.{agents,claude,codex,pi/agent}/skills/&lt;name&gt;</code> 链到同一共享目录。</td>
+</tr>
+<tr>
+<td>安装器</td>
+<td><code>src/skill-installer.ts:435</code>、<code>:643</code></td>
+<td><code>npx skills add … --copy</code> 写入隔离的任务 HOME，再落到 <code>/data/rook/skill-installations/&lt;receipt&gt;</code>。</td>
+</tr>
+<tr>
+<td>普通 Pi 参数</td>
+<td><code>src/chat/native.ts:739-743</code></td>
+<td>不传 <code>--no-skills</code>、<code>--no-context-files</code>；传 <code>--no-approve</code>、<code>-e rpcExtension -e clawsec-guard</code>、<code>--append-system-prompt</code>。</td>
+</tr>
+<tr>
+<td>普通 Claude/Codex HOME</td>
+<td><code>src/chat/native.ts:411-415</code></td>
+<td>普通 Run 直接使用 <code>env[CODEX_HOME / CLAUDE_CONFIG_DIR]</code>，不做 <code>mkdtemp</code>，<code>sources</code> 为空，不建链接。</td>
+</tr>
+<tr>
+<td>Pi 发现</td>
+<td><code>@earendil-works/pi-coding-agent</code> 1.7.0 <code>dist/core/package-manager.js:2198-2202</code>，<code>dist/core/skills.js:278-303</code></td>
+<td>用户目录为 <code>join(HOME, &quot;.agents/skills&quot;)</code>；项目祖先遍历只在受信任时执行，并排除用户目录；<code>&lt;location&gt;</code> 使用 <code>skill.filePath</code>。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-7">Parity MR 合入与部署</h2>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">MR</th>
+<th scope="col">内容</th>
+<th scope="col">合入</th>
+<th scope="col">生产</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>!389 <code>release_fix/runtime-cli-parity-contract-20261208</code></td>
+<td>普通 Chat 在稳定 HOME 原生发现（<code>21c84d9</code>、<code>ababdfe</code>、<code>ad0c13f</code>）</td>
+<td>已合入 <code>3328807</code>（2026-12-08）</td>
+<td>不在 <code>992ff94</code>，在 <code>e98a19f</code>，2026-12-10 16:45 后生效</td>
+</tr>
+<tr>
+<td>!393 <code>release_fix/pi-ordinary-clock-20261208</code></td>
+<td>普通 Pi 去掉 step clock</td>
+<td>已合入 <code>9811ee2</code></td>
+<td>同上</td>
+</tr>
+<tr>
+<td>!391 <code>release_fix/native-perf-parity-20261207</code></td>
+<td>RunEvent 持久化移出 Runtime 路径</td>
+<td>已合入 <code>d95ec5b</code></td>
+<td>同上</td>
+</tr>
+<tr>
+<td>!402 / !411</td>
+<td>Observer 与 DSH 对齐</td>
+<td>已合入</td>
+<td>同上</td>
+</tr>
+<tr>
+<td>!448 <code>release_fix/agent-projects-skills-20261210</code></td>
+<td>agent-projects skill 保留来源</td>
+<td>未合入（open）</td>
+<td>不涉及；本审计没有读取或改动它</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>!389 自身的验收记录写明：合成 Provider 探针结果为 Pi FAIL、Claude Code FAIL、Codex PASS；真实业务对照和 A/B 隔离为 BLOCKED。<code>scripts/runtime-cli-parity-baseline.json</code> 还剩 12 条存量项，其中 <code>native.ts</code> 的 <code>--no-skills</code> 和 <code>--no-context-files</code> 属于受限分支。</p>
+<h2 id="section-8">三 Runtime 差异矩阵</h2>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">维度</th>
+<th scope="col">Pi 1.7.0（RPC）</th>
+<th scope="col">Claude Code 2.1.332（Agent SDK）</th>
+<th scope="col">Codex 0.169.0（App Server）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原生用户级目录</td>
+<td><code>$HOME/.agents/skills</code>，以及 <code>PI_CODING_AGENT_DIR/skills</code></td>
+<td><code>CLAUDE_CONFIG_DIR/skills</code></td>
+<td><code>$HOME/.agents/skills</code>；<code>CODEX_HOME/skills/.system</code> 由 Codex 自管</td>
+</tr>
+<tr>
+<td>Rook 普通 Chat 入口</td>
+<td><code>HOME/.agents/skills</code> → 用户聚合目录 → <code>/opt/...</code></td>
+<td><code>HOME/.claude/skills</code> → 聚合目录 <code>.claude/skills/&lt;n&gt;</code> → <code>../../.agents/skills/&lt;n&gt;</code> → <code>/opt/...</code></td>
+<td>与 Pi 相同；<code>HOME/.codex/skills</code> 为空目录</td>
+</tr>
+<tr>
+<td>生产取证</td>
+<td>已取证（本会话）</td>
+<td>未取证（HOME 下只有 <code>.claude/claw-sec</code>）</td>
+<td>未取证（HOME 下没有 <code>.codex</code>）</td>
+</tr>
+<tr>
+<td>项目发现</td>
+<td>无项目信任 UI，<code>--no-approve</code> 时不加载项目资源；与 RPC 下的原生行为一致</td>
+<td><code>settingSources: user, project, local</code>（<code>claude-code.ts:155</code>）</td>
+<td>App Server <code>skills/list</code> 以 cwd 为准（<code>codex-app-server.ts:307</code>）</td>
+</tr>
+<tr>
+<td>每轮写入</td>
+<td>没有；每个 Pod 首个 Run 建两条 HOME 软链</td>
+<td>同 Pi</td>
+<td>同 Pi</td>
+</tr>
+<tr>
+<td>Session restore</td>
+<td>MySQL checkpoint → <code>&lt;sid&gt;/native-session.jsonl</code>；改写 cwd 头；Pod 间路径确定（uid 与 ownerKey 稳定）</td>
+<td>checkpoint → <code>HOME/.claude/rook-resume/&lt;id&gt;.jsonl</code>，SDK <code>resume: path</code>（<code>native.ts:430-433</code>），不经原生 <code>projects/</code> 查找</td>
+<td>rollout → <code>CODEX_HOME/sessions/...</code>，<code>thread/resume</code> 按 id（<code>native.ts:426-428</code>，<code>codex-app-server.ts:291</code>）</td>
+</tr>
+<tr>
+<td>剩余非等价项</td>
+<td><code>-e</code> 加载 rpc extension 和 ClawSec <code>clawsec-guard</code>，而不是 <code>~/.pi/agent/extensions</code>；<code>--append-system-prompt</code> rook-view</td>
+<td>SDK preset <code>sdk-ts</code> 与 CLI 不同；<code>strictMcpConfig</code>；后台 Bash 的默认 timeout 描述；rook-view</td>
+<td>合成探针 PASS；真实业务未对照</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-9">根因</h2>
+<p>这条路径看起来像复制件，原因有三个。</p>
+<ol>
+<li>Rook 把普通 Chat 的 HOME 定为 <code>ROOK_CHAT_ROOT/&lt;uid&gt;/&lt;ownerKey&gt;</code>，所有 Session 目录都放在这个 HOME 下面。所以该路径与 Session 目录共用前缀。</li>
+<li>Pi 的原生 prompt 用发现路径作为 <code>&lt;location&gt;</code>，并要求模型在工具调用中使用绝对路径。模型因此会看到并使用 HOME 下的绝对路径。</li>
+<li>系统 skill 要经过一层由 Rook 维护的用户聚合目录。这一层负责合并个人 skill、过滤停用项、执行 root 只读和 uid 组可进入的权限。</li>
+</ol>
+<p>只看路径会以为它是 Session 级复制。实际上，执行层不复制正文，也不在每轮重建目录。这次使用 <code>bash cat</code> 而不是 <code>read</code>，是模型自己的选择：Pi 在 <code>read</code> 工具可用时会提示模型使用 <code>read</code>（<code>system-prompt.js:100-105</code>）。这与 Rook 无关。</p>
+<p>与用户要求仍不一致的地方：</p>
+<ul>
+<li><strong>复制：</strong> 系统 skill 在安装期复制了两次，第一次复制到 <code>skill-installations</code>，第二次复制到 <code>/opt/rook/agent-home/installed</code>。普通 Run 的热路径不复制。</li>
+<li><strong>执行层写入：</strong> 每个 Pod 上，owner 的首个普通 Run 会由 Worker 写入两条 HOME 软链（<code>environment.ts:39-58</code>）。按 !389 的安全审查结论，这一步以执行 uid 而不是 root 执行，但它仍属于执行层的别名维护。</li>
+<li><strong>adapter：</strong> Pi 的 ClawSec extension 和 rpc extension 通过 <code>-e</code> 注入，Claude 通过 <code>rook-resume</code> 恢复会话。这两项不属于四项授权差异（Workspace、SSO、用户级配置、用户级环境变量）。</li>
+<li><strong>Linux HOME：</strong> 执行 uid 没有 passwd HOME。普通 Chat 使用 Rook 定义的 HOME，不读取 <code>/root/.agents/skills</code>，但两者的 realpath 相同。</li>
+<li><strong>历史兼容：</strong> 生产 <code>/data/rook-users</code> 不持久，新 Pod 只会生成受管目录，不会出现 uid 可写的旧目录。所以 <code>skillHome</code> 中的旧目录分支、<code>.rook-managed-&lt;key&gt;</code> 兄弟目录和 <code>previousSkillHome</code> 改指在生产上不会命中（<code>personal-skill-directory.ts:41-48</code>，<code>isolated.ts:324</code>）。Multica 尚未核对。</li>
+</ul>
+<h2 id="section-10">最小修复方案</h2>
+<p>这条路径本身<strong>不需要修复</strong>，它符合 SKILL_INSTALLATION.md 的约定。如果目标是完全满足“执行层不写入、不注入”，按影响从小到大有下面几项，每项都可以单独做：</p>
+<ol>
+<li><strong>只读化执行层（可选）：</strong> 把 HOME 的两条软链改到 <code>PersonalSkillDirectory.reconcile</code> 中，与用户聚合目录一起建立，因为 reconcile 已经持有 owner 行锁并负责恢复。<code>initializeNativeHome</code> 只保留 <code>readlink</code> 校验，失败时报 <code>native_skill_unavailable</code>。约束：root 写 uid 可写目录的风险是 !389 安全审查提出的，必须先在 root 侧用 <code>O_NOFOLLOW</code> 或 <code>openat</code> 证明目标父目录不是 uid 可替换的链接，否则保持现状。</li>
+<li><strong>删除历史兼容：</strong> 先核对 Multica 的 <code>/data/multica-users</code> 中没有 uid 可写的旧目录，再删除旧目录分支、<code>.rook-managed-</code> 兄弟目录和 <code>previousSkillHome</code> 改指，同时删除对应测试。这是减法，不改变普通 Chat 的行为。</li>
+<li><strong>Pi extension 走原生目录：</strong> 在聚合目录中提供 <code>HOME/.pi/agent/extensions/clawsec-guard</code> 的入口（与 skill 入口同一时机），不再用 <code>-e skillExtensionPath</code>。rpc extension 属于传输边界，可以保留。</li>
+<li><strong>Claude 原生恢复：</strong> 把 checkpoint 写回 <code>CLAUDE_CONFIG_DIR/projects/&lt;cwd 编码&gt;/&lt;id&gt;.jsonl</code>，用 <code>resume: &lt;id&gt;</code>，删除 <code>rook-resume</code>。这一项要先用锁定版本 2.1.332 的 CLI 验证按 id 恢复。</li>
+</ol>
+<p>建议的最小交付是第 2 项，加上第 1 项的可行性验证。第 3、4 项属于 RUNTIME_CLI_PARITY_PLAN 的剩余项，应在同一个开发 MR 中处理，不要拆成碎 MR。</p>
+<h2 id="section-11">真实回归验收标准</h2>
+<p>全部在 Multica 或同镜像环境，用同一测试用户、同一安装记录执行。每项记录 PASS、FAIL 或 BLOCKED；没有取证的项记 BLOCKED。</p>
+<ol>
+<li><strong>路径来源：</strong> 对 Pi、Claude Code、Codex 各跑一次普通 Chat，问题需要触发 magpie-mode。记录模型读取的路径和该路径的 <code>readlink -f</code>。三者的 realpath 都必须等于 <code>/opt/rook/agent-home/installed/&lt;当前 receipt&gt;/magpie-mode/SKILL.md</code>，且不能出现在 <code>/data/rook/skill-runs</code>、<code>/tmp/rook-*</code>、<code>&lt;sid&gt;/home</code> 下。</li>
+<li><strong>零热路径写入：</strong> 连续 5 个 Turn 前后对 HOME、用户聚合目录和 <code>/opt/.../installed</code> 运行 <code>find -printf '%i %T@ %p'</code>，两次结果必须一致。只有每个 Pod 的首个 Run 允许出现建链。</li>
+<li><strong>CLI 对照：</strong> 在同一 Pod，以同一 uid、同一 HOME 和 cwd 启动原生 CLI（<code>pi -p</code>、<code>claude -p</code>、<code>codex exec</code>），对比 skill 名称、描述和 location 的 realpath，以及正文和相对附件的读取结果，两侧必须相同。</li>
+<li><strong>更新：</strong> 管理员更新 Magpie 后，已有 Session 的下一个 Turn 和新 Session 都读到新 receipt 的 realpath；旧 receipt 的路径不再出现。</li>
+<li><strong>恢复：</strong> 在 Pod A 完成 3 个 Turn，停止常驻进程，再路由到 Pod B 发送第 4 个 Turn。原生 Session id 不变，上下文连续，skill 路径在 Pod B 上可读。三个 Runtime 分别执行。</li>
+<li><strong>隔离：</strong> 用户 A 和用户 B 各装一个同名个人 skill，彼此不可见；B 不能进入 A 的 <code>/data/rook-users/&lt;key&gt;</code>（0710 root:uidA）。</li>
+<li><strong>受限路径不回流：</strong> Bot、Task 或反馈分析 Run 仍使用 <code>&lt;sid&gt;/home</code> 和 <code>skill-runs</code> 快照，普通 Chat 不受影响。</li>
+</ol>
+<h2 id="section-12">缺口</h2>
+<ul>
+<li>Claude Code 和 Codex 的生产会话本次没有取证，原因是该 owner 在当前 Pod 上只有 Pi 普通会话。</li>
+<li><code>/data/rook/*</code> 不持久。16:45 之前旧 Pod 上的会话（旧版本）已无法核对，所以本报告只覆盖 <code>e98a19f</code>。</li>
+<li>跨 Pod 恢复、真实 CLI 对照、Multica 上的旧目录分布都没有实际执行。</li>
+<li>本审计只用 <code>script_exec</code> 在生产 Pod 上运行了 <code>ls</code>、<code>stat</code>、<code>readlink</code>、<code>grep -o</code>、<code>sha256sum</code> 等只读命令，没有读取或输出凭据，没有读取会话正文的业务内容。</li>
+</ul>
+
+</main>
+<script data-to-pages-report-script="copy-code-v1">/* Optional enhancement; the code itself is already static and readable. */
+(()=>{"use strict";
+for(const pre of document.querySelectorAll(".report pre")){
+ const code=pre.querySelector(":scope > code");if(!code)continue;
+ let figure=pre.closest(".code-block");
+ if(!figure){figure=document.createElement("figure");figure.className="code-block";pre.before(figure);figure.append(pre);}
+ let header=figure.querySelector(".code-header");
+ if(!header){header=document.createElement("figcaption");header.className="code-header";
+  const label=document.createElement("span");label.textContent=(code.className.match(/(?:^|\s)language-([^\s]+)/)||[])[1]||"code";header.append(label);figure.prepend(header);}
+ let button=header.querySelector(".code-copy");
+ if(!button){button=document.createElement("button");button.type="button";button.className="code-copy";button.textContent="复制";header.append(button);}
+ let status=header.querySelector(".code-copy-status");
+ if(!status){status=document.createElement("span");status.className="code-copy-status";status.setAttribute("role","status");header.append(status);}
+ button.hidden=false;
+ button.addEventListener("click",async()=>{
+  const value=code.textContent;try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(value);status.textContent="已复制";}
+  catch{const range=document.createRange();range.selectNodeContents(code);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);status.textContent="已选中，请复制";}
+ });
+}
+})();
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
