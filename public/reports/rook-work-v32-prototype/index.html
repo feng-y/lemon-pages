@@ -1,0 +1,966 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Work V3.2 原型</title>
+<style>
+/* ===== 复制自 web/style.css（:root token 与基础控件），未新建色板 ===== */
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  color: var(--text); background: var(--surface); color-scheme: light; font-synthesis: none;
+  --text-caption: 11px; --text-meta: 12px; --text-ui: 13px; --text-body: 14px; --text-content: 16px; --text-title: 20px; --text-heading: 24px;
+  --line-height-meta: 16px; --line-height-label: 18px; --line-height-body: 20px;
+  --weight-medium: 500; --weight-semibold: 600;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
+  --text: #202532; --text-2: #4e5969; --text-3: #8b919d;
+  --surface: #fff; --surface-muted: #f7f8fa; --border: #e8ebf0; --border-strong: #c9cdd4;
+  --accent: #3469e9; --accent-strong: #1c56bd; --accent-soft: #eef3fe;
+  --success: #067647; --danger: #d92d20; --danger-soft: #fef3f2;
+  --focus-ring: 0 0 0 3px rgba(52, 105, 233, .25);
+  --radius-sm: 6px; --view-tab-height: 40px; --radius: 9px; --radius-pill: 999px;
+  --shadow-dialog: 0 12px 32px rgba(32, 37, 50, .16);
+  --muted: var(--text-3); --line: var(--border); --blue: var(--accent);
+  --select-arrow: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='12'%20height='12'%20viewBox='0%200%2012%2012'%3E%3Cpath%20d='M3,4.5L6,7.5L9,4.5'%20fill='none'%20stroke='%23737d8d'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-width: 320px; overflow: hidden; }
+button, input, textarea, select { font: inherit; }
+small { font-size: var(--text-caption); }
+button { color: inherit; background: transparent; border: 1px solid #e0e4eb; border-radius: 9px; padding: 8px 13px; cursor: pointer; transition: background .15s, border-color .15s; }
+button:hover:not(:disabled), summary:hover { background: #f0f3f8; }
+button:disabled, input:disabled, select:disabled { opacity: .45; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #8baaf7; outline-offset: 3px; }
+input, textarea, select { color: inherit; background: #fff; border: 1px solid #dfe4ec; border-radius: 9px; padding: 10px 12px; min-width: 0; }
+select { appearance: none; cursor: pointer; padding: 8px 30px 8px 10px; border-color: transparent; background-color: #f4f6fa; background-image: var(--select-arrow); background-repeat: no-repeat; background-position: right 10px center; background-size: 12px; border-radius: 8px; }
+input::placeholder, textarea::placeholder { color: #a4acb9; }
+input[type=checkbox], input[type=radio] { width: 16px; height: 16px; padding: 0; margin: 0; accent-color: var(--blue); flex-shrink: 0; }
+h1, h2, h3, p { margin-top: 0; }
+button svg { flex-shrink: 0; vertical-align: middle; }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; border: 0; padding: 7px; border-radius: 9px; color: #737d8d; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.primary { background: var(--blue); color: #fff; border-color: var(--blue); font-weight: 500; white-space: nowrap; }
+.primary:hover:not(:disabled) { background: #2759cf; border-color: #2759cf; }
+.form-notice { border-radius: 9px; padding: 8px 12px; margin: 0 0 12px; font-size: var(--text-meta); background: #f2f7ff; color: #6b87b4; }
+
+/* ===== 应用 shell：.app / .sidebar / Work 导航（web/style.css 104-144） ===== */
+.app { --rail-width: 60px; --sidebar-width: 264px; --context-width: calc(var(--sidebar-width) - var(--rail-width)); display: grid; grid-template-columns: calc(var(--rail-width) + var(--context-width)) minmax(0, 1fr); height: 100%; overflow: clip; font-synthesis: weight; background: var(--surface); color: var(--text); }
+.sidebar { position: relative; display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); min-height: 0; }
+.primary-nav { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 0; padding: 12px 0 0; border-right: 1px solid var(--line); background: #f4f6fa; overflow: auto; }
+.primary-nav .brand-icon { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 18px; border-radius: 9px; background: #25354d; color: #fff; font-weight: 800; font-size: 17px; }
+.primary-nav .icon-button { width: 40px; height: 40px; flex: none; }
+.primary-nav .icon-button[aria-pressed="true"] { background: #fff; color: #202532; box-shadow: 0 1px 2px #2230470d; }
+.primary-nav-user { display: grid; width: 100%; height: 44px; margin-top: auto; place-items: center; border-top: 1px solid var(--line); }
+.primary-nav-user .avatar { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e3e9f3; color: #394354; font-size: 9px; font-weight: 650; }
+.sidebar-context { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 12px 10px 0; border-right: 1px solid var(--line); background: #f6f8fb; }
+.sidebar-brand { display: flex; align-items: center; min-height: 44px; padding-left: 7px; margin-bottom: 19px; color: #737d8d; font-size: var(--text-content); }
+.kanban-account-name { margin: auto -10px 0; padding: 0 10px; height: 44px; flex: none; border-top: 1px solid var(--line); color: #394354; font-size: var(--text-meta); line-height: 43px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-heading { display: flex; align-items: center; justify-content: space-between; color: #939caa; font-size: var(--text-meta); padding-left: 9px; }
+.kanban-views { display: grid; grid-auto-rows: max-content; min-height: 0; padding: 2px; margin: -2px; overflow: auto; }
+.kanban-views button { display: flex; align-items: center; gap: 8px; min-height: 31px; padding: 5px 10px; border-color: transparent; text-align: left; color: #627084; font-size: var(--text-ui); overflow-wrap: anywhere; }
+.kanban-views button svg { color: #8490a2; }
+.kanban-views button[aria-current="page"] { background: #fff; color: #202532; font-weight: 600; box-shadow: 0 1px 2px #2230470d; }
+.kanban-views button[data-view="review"] { color: #2f4f86; }
+.kanban-views button[data-view="review"] svg { color: var(--blue); }
+.kanban-views .workspace-heading { margin: 3px 0 4px; font-size: var(--text-caption); }
+.kanban-views .workspace-heading:not(:first-child) { margin-top: 16px; }
+.kanban-views .kanban-channel-new { color: #8490a2; }
+.kanban-views .kanban-count { margin-left: auto; font-size: var(--text-caption); }
+.kanban-views [data-view="review"] .kanban-count { padding: 2px 6px; border-radius: 10px; background: #edf2fc; color: var(--blue); font-weight: 650; }
+
+/* ===== Work 主区：.management / .kanban-top / .kanban-pane（web/style.css 1140-1668） ===== */
+.management { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.kanban { background: var(--surface); }
+.management-top { display: flex; align-items: center; flex-shrink: 0; border-bottom: 1px solid var(--border); background: var(--surface); }
+.kanban-top { width: 100%; min-height: 62px; gap: 8px; padding: 12px 22px 4px; flex-wrap: nowrap; border-bottom: 0; }
+.kanban-top h1 { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text); font-size: var(--text-title); font-weight: 650; line-height: 1.5; }
+.kanban-top h1 svg, .kanban-column h2 svg { flex: none; color: #778295; }
+.kanban-top h1 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-button.ui-menu-trigger { width: 28px; height: 28px; padding: 0; border-radius: var(--radius-sm); color: var(--text-2); }
+.ui-menu-trigger:hover:not(:disabled), .ui-menu-trigger[aria-expanded="true"] { background: var(--surface-muted); }
+.ui-menu-trigger:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
+.kanban-channel-create { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; font-size: var(--text-meta); }
+.kanban-channel-create[data-unavailable="true"] { visibility: hidden; }
+.kanban-body { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
+.management-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+.kanban .management-content.kanban-pane { display: flex; flex-direction: column; min-width: 0; width: 100%; container-type: inline-size; padding: 14px 22px 22px; }
+
+/* ===== 共享控件：.ui-view-tabs / .ui-filter-control / .ui-list-row（web/style.css 1294-1407, 2337-2347） ===== */
+.ui-view-tabs { display: flex; align-items: stretch; gap: var(--space-3); min-width: 0; }
+.ui-view-tabs > button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; min-height: 28px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 0 2px; background: transparent; color: var(--text-2); font-size: var(--text-ui); font-weight: var(--weight-medium); white-space: nowrap; transition: none; }
+.ui-view-tabs > button:hover:not(:disabled), .ui-view-tabs > button:is([aria-selected="true"], [aria-pressed="true"]) { color: var(--accent-strong); background: transparent; }
+.ui-view-tabs > button:is([aria-selected="true"], [aria-pressed="true"]) { border-bottom-color: var(--accent-strong); }
+.ui-view-tabs > button:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -3px; }
+.ui-filter-control { min-height: 32px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: var(--text-ui); line-height: var(--line-height-body); }
+input.ui-filter-control::placeholder { color: var(--text-3); }
+.ui-filter-control:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; border-color: var(--accent); }
+.ui-list-row { width: 100%; padding: 10px var(--space-3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); font-size: var(--text-ui); text-align: start; }
+.ui-list-row:hover:not(:disabled) { background: var(--surface-muted); }
+.ui-list-row:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
+.ui-list-row:is([aria-expanded="true"], [aria-current="true"]) { background: var(--accent-soft); }
+.ui-list-row[aria-current="true"]:hover:not(:disabled) { background: var(--accent-soft); }
+.menu-panel { min-width: 160px; background: var(--surface); padding: 6px; border: 1px solid var(--line); border-radius: 11px; box-shadow: 0 8px 30px #27375a1a; }
+
+/* ===== 状态图标：V3.2 改为不依赖父级的 [data-status]（plan-revised §2 TaskRow） ===== */
+.kanban-status-dot { display: inline-block; width: 11px; height: 11px; border: 1.5px solid #778295; border-radius: 50%; flex: none; }
+.kanban-status-dot[data-status="planning"] { border-style: dashed; }
+.kanban-status-dot[data-status="in_progress"] { border-color: #9b6b22; background: #eacc8b; }
+.kanban-status-dot[data-status="in_review"] { border-color: #7c52a8; background: #dfc9f3; }
+.kanban-status-dot[data-status="done"] { border-color: #267563; background: #a9d7c8; }
+.kanban-status-badge { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-size: var(--text-meta); white-space: nowrap; }
+.kanban-property-pill { display: inline-flex; align-items: center; flex: none; gap: 3px; padding: 1px 7px; border-radius: 99px; border: 1px solid transparent; background: #f0f2f6; color: #596579; font-size: var(--text-caption); line-height: 16px; white-space: nowrap; }
+.kanban-property-pill[data-color="purple"] { background: #f0eaff; color: #6c3c9d; }
+.kanban-property-pill[data-color="blue"] { background: #eaf2ff; color: #315da5; }
+.kanban-property-pill[data-color="amber"] { background: #fff1df; color: #a4641c; }
+.kanban-property-pill[data-color="green"] { background: #e7f6ee; color: #277154; }
+.kanban-property-pill[data-color="rose"] { background: #fbecef; color: #ae3d49; }
+.kanban-property-pill[data-color="teal"] { background: #e8f4f2; color: #276b65; }
+.kanban-card-state { display: inline-flex; align-items: center; gap: 5px; color: #53647e; font-size: var(--text-meta); white-space: nowrap; flex: none; }
+.kanban-card-state[data-live="true"] { color: #1f7a4d; }
+.kanban-card-state[data-review="true"] { color: #6c3c9d; }
+.kanban-card-state::before { content: ''; width: 5px; height: 5px; flex: none; border-radius: 50%; background: currentColor; }
+.kanban-count { color: #626c7b; font-size: var(--text-meta); font-weight: 500; font-variant-numeric: tabular-nums; }
+.kanban-empty { margin: 0; padding: 32px 0; text-align: center; color: #687589; font-size: var(--text-caption); }
+.kanban-empty button { padding: 0; border: 0; background: none; color: var(--accent-strong); font-size: inherit; }
+.kanban-empty button:hover:not(:disabled) { background: none; text-decoration: underline; }
+
+/* ===== V3.2 工具栏（新增，复用上面的共享控件） ===== */
+.kanban-toolbar { display: grid; gap: 8px; margin: 0 0 8px; font-size: var(--text-ui); }
+.kanban-toolbar-row { display: flex; align-items: center; gap: 8px 16px; min-width: 0; }
+.kanban-toolbar .ui-view-tabs > button { min-height: 32px; }
+.kanban-search { position: relative; flex: 0 1 300px; min-width: 0; }
+.kanban-search > svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--text-3); pointer-events: none; }
+.kanban-search > input { width: 100%; padding-left: 30px; }
+.kanban-toolbar .kanban-count { white-space: nowrap; }
+.kanban-layout { margin-inline-start: auto; }
+.kanban-filter-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: thin; padding: 2px 0 4px; }
+.kanban-filter { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 30px; padding: 4px 8px 4px 10px; white-space: nowrap; cursor: pointer; }
+.kanban-filter:hover:not(:disabled) { background: var(--surface-muted); }
+.kanban-filter-name { color: var(--text-3); }
+.kanban-filter-value { color: var(--text); max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.kanban-filter[data-active="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.kanban-filter[data-active="true"] .kanban-filter-value { color: var(--accent-strong); }
+.kanban-filter svg { color: var(--text-3); }
+
+/* ===== V3.2 TaskRow（列表唯一行组件） ===== */
+.kanban-list { display: grid; align-content: start; border-top: 1px solid var(--line); }
+.kanban-list > section > h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 14px var(--space-3) 6px; border-bottom: 1px solid var(--line); font-size: var(--text-meta); font-weight: 600; color: var(--text-2); }
+.kanban-list > section > h2 small { color: var(--muted); font-weight: 400; }
+.kanban-task-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) 44px; align-items: start; column-gap: 10px; color: var(--text); }
+.kanban-row-status { display: grid; place-items: center; height: 20px; }
+.kanban-row-main { display: grid; gap: 3px; min-width: 0; }
+.kanban-row-line { display: flex; align-items: flex-start; gap: 8px; min-width: 0; min-height: 20px; }
+.kanban-row-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; flex: 0 1 auto; font-size: var(--text-ui); font-weight: 600; line-height: 20px; overflow-wrap: anywhere; }
+.kanban-row-labels { display: flex; flex: 0 0 auto; gap: 4px; max-width: 45%; min-width: 0; overflow: hidden; white-space: nowrap; }
+.kanban-row-meta { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-3); font-size: var(--text-meta); line-height: var(--line-height-meta); }
+.kanban-row-facts { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kanban-row-facts time { color: inherit; }
+.kanban-row-replies { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; height: 20px; color: var(--text-3); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
+.kanban-skeleton { display: block; height: 12px; border-radius: 4px; background: var(--surface-muted); }
+
+/* ===== 看板（web/style.css 1762-1800；V3.2 删除 data-filtered 变宽，固定列宽） ===== */
+.kanban-columns { display: flex; gap: 8px; align-items: stretch; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.kanban-column { display: flex; flex: 0 0 264px; flex-direction: column; min-width: 0; min-height: 460px; padding: 8px; border-radius: 12px; background: #f2f4f8; }
+.kanban-column-body { flex: 1; min-height: 0; }
+.kanban-column-heading, .kanban-column h2 { display: flex; align-items: center; gap: 6px; }
+.kanban-column-heading { flex: none; justify-content: space-between; min-height: 23px; margin-bottom: 8px; padding: 2px 6px 0; }
+.kanban-column h2 { margin: 0; color: #394354; font-size: var(--text-meta); font-weight: 620; white-space: nowrap; }
+.kanban-column .kanban-count { padding: 1px 6px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: #738197; font-size: var(--text-caption); }
+.kanban-column[data-drop="over"] { outline: 2px dashed var(--blue); outline-offset: -3px; background: #e8eefa; }
+.kanban-column .kanban-empty { padding: 24px 8px; }
+.kanban-card { min-width: 0; margin-bottom: 8px; }
+.kanban-card[data-moving="true"] { opacity: .7; }
+.kanban-card[data-dragging="true"] { opacity: .45; }
+.kanban-card-open { display: grid; gap: 7px; width: 100%; padding: 10px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 1px 2px #2230470d; text-align: left; overflow-wrap: anywhere; cursor: grab; }
+.kanban-card-open:hover:not(:disabled) { background: var(--surface); border-color: #b9c5d8; }
+.kanban-card-open[aria-current="true"] { border-color: #8baaf7; background: var(--accent-soft); }
+.kanban-card-open:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
+.kanban-card-open strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--text-ui); line-height: 1.45; font-weight: 610; }
+.kanban-card-footer { display: flex; align-items: center; gap: 8px; min-width: 0; color: #687589; font-size: var(--text-caption); }
+.kanban-card-footer > .kanban-row-facts { flex: 1; }
+.kanban-card .kanban-row-labels { max-width: 100%; }
+
+/* ===== Thread 分屏（web/style.css 1665-1705） ===== */
+.kanban-thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
+.kanban-thread[data-layout="split"] { flex: 0 0 380px; max-width: 48%; border-inline-start: 1px solid var(--line); }
+.kanban-thread-header { display: flex; flex: none; align-items: center; gap: 4px; min-height: 44px; height: 44px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); }
+.kanban-thread-header h2 { display: flex; flex: 1; align-items: baseline; gap: 8px; min-width: 0; margin: 0; font-size: var(--text-ui); font-weight: 650; }
+.kanban-thread-header h2 small { color: var(--muted); font-size: var(--text-meta); font-weight: 500; }
+.kanban-thread-header .icon-button { width: 28px; height: 28px; padding: 0; color: var(--text-2); }
+.kanban-thread-back { display: none !important; }
+.kanban-thread-tabbar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); }
+.kanban-thread-tabs > button { min-height: var(--view-tab-height); }
+.kanban-subscribe { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; font-size: var(--text-meta); }
+.kanban-detail { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 16px 24px; overflow-wrap: anywhere; }
+.kanban-thread-summary { display: grid; gap: 6px; margin: 0 0 14px; }
+.kanban-thread-summary-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; color: var(--muted); font-size: var(--text-meta); }
+.kanban-thread-summary h1 { margin: 0; font-size: var(--text-title); line-height: 1.38; font-weight: 700; }
+.kanban-thread-desc { margin: 4px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 9px; color: var(--text-2); font-size: var(--text-ui); line-height: 1.7; }
+.kanban-reply { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); font-size: var(--text-ui); }
+.kanban-reply-avatar { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: #e9eef9; color: #394354; font-size: var(--text-meta); font-weight: 650; }
+.kanban-reply header { display: flex; gap: 8px; align-items: baseline; }
+.kanban-reply time { color: var(--muted); font-size: var(--text-caption); }
+.kanban-reply p { margin: 2px 0 0; line-height: 1.6; }
+.kanban-property-row { display: flex; align-items: center; gap: 8px; min-height: 31px; min-width: 0; font-size: var(--text-ui); }
+.kanban-property-label { flex: none; width: 56px; color: var(--muted); font-size: var(--text-meta); }
+.kanban-property-value { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.kanban-status-select { min-height: 28px; padding: 2px 28px 2px 8px; font-size: var(--text-ui); }
+
+/* ===== 弹层、对话框、提示 ===== */
+.kanban-popover { position: fixed; z-index: 30; width: max-content; min-width: 200px; max-width: min(300px, calc(100% - 24px)); max-height: 340px; overflow: auto; font-size: var(--text-ui); }
+.kanban-popover h3 { margin: 4px 6px 6px; color: var(--muted); font-size: var(--text-caption); font-weight: 650; }
+.kanban-option { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 6px; text-align: left; font-size: var(--text-ui); cursor: pointer; }
+.kanban-option:hover, .kanban-option:focus-within { background: var(--surface-muted); }
+.kanban-option input:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+.kanban-popover-foot { display: flex; gap: 6px; justify-content: space-between; margin-top: 4px; padding: 6px 4px 2px; border-top: 1px solid var(--line); }
+.kanban-popover-foot button, .kanban-popover-email button { padding: 4px 8px; font-size: var(--text-meta); }
+.kanban-popover-email { display: flex; gap: 6px; padding: 4px 6px; }
+.kanban-popover-email input { flex: 1; padding: 4px 8px; font-size: var(--text-meta); border-radius: 6px; }
+.kanban-popover .menu-item { display: block; width: 100%; padding: 7px 10px; border: 0; text-align: left; font-size: var(--text-ui); }
+.kanban-toast { position: absolute; left: 50%; bottom: 16px; z-index: 20; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 9px; background: #263b58; color: #fff; font-size: var(--text-meta); box-shadow: var(--shadow-dialog); }
+.kanban-toast:empty { display: none; }
+.state-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger); font-size: var(--text-ui); }
+.state-error button { padding: 5px 10px; font-size: var(--text-meta); background: var(--surface); }
+.kanban-create { width: min(620px, calc(100% - 28px)); max-height: calc(100dvh - 28px); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: var(--shadow-dialog); }
+.kanban-create::backdrop { background: #1a223040; }
+.kanban-create-content { padding: 18px 20px 14px; }
+.kanban-create h2 { margin: 0 0 8px; font-size: var(--text-content); }
+.kanban-create-content > :is(input, textarea) { display: block; width: 100%; padding: 8px; border-color: transparent; background: transparent; }
+.kanban-create-name { font-size: var(--text-heading); font-weight: 640; }
+.kanban-create-content > textarea { min-height: 112px; height: clamp(112px, 23dvh, 210px); resize: vertical; }
+.kanban-create-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 12px; color: #566176; font-size: var(--text-meta); }
+.kanban-create-fields > label { display: grid; gap: 4px; }
+.kanban-create footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+.kanban-create footer button { padding: 6px 12px; font-size: var(--text-meta); }
+.kanban-create footer .kanban-draft-clear { margin-inline-end: auto; }
+.kanban-collection { display: grid; gap: 10px; max-width: 820px; }
+
+/* ===== 窄屏 ≤760px（按 app frame 宽度判断，便于在同一窗口里切视口） ===== */
+@container app (max-width: 760px) {
+  .app { --rail-width: 48px; grid-template-columns: var(--rail-width) minmax(0, 1fr); }
+  .sidebar { z-index: 15; }
+  .sidebar-context { position: absolute; inset: 0 auto 0 100%; width: min(204px, calc(100cqw - var(--rail-width))); box-shadow: 15px 0 60px #23395821; }
+  .app:not([data-nav-open="true"]) .sidebar-context { display: none; }
+  .primary-nav .icon-button { width: 36px; height: 36px; }
+  .kanban-top { padding: 12px 16px 4px; }
+  .kanban .management-content.kanban-pane { padding: 12px 16px 16px; }
+  .kanban-toolbar-row { flex-wrap: wrap; gap: 8px 10px; }
+  .kanban-scope { gap: 10px; }
+  .kanban-search { order: 1; flex: 1 0 100%; }
+  .kanban-toolbar .kanban-count { margin-inline-start: auto; }
+  .kanban-layout { margin-inline-start: 0; gap: 8px; }
+  .kanban-layout-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .kanban-body[data-layout="split"] > .kanban-pane { display: none; }
+  .kanban-thread[data-layout="split"] { flex: 1; max-width: none; border: 0; }
+  .kanban-thread-back { display: grid !important; }
+  .kanban-thread-close { display: none !important; }
+  .kanban-column { flex-basis: 232px; }
+  .kanban-task-row { grid-template-columns: 16px minmax(0, 1fr) 36px; }
+  .kanban-task-row .kanban-row-labels { max-width: 35%; }
+}
+
+/* ===== 深色（预览，非验收）：Work 线上没有深色主题，这里只重定义 token 与少数硬编码色 ===== */
+.app[data-theme="dark"] { color-scheme: dark; --text: #e6e9ef; --text-2: #b5bdc9; --text-3: #8a93a3; --surface: #16191f; --surface-muted: #1f242c; --border: #2d323b; --border-strong: #434a56; --accent: #6c95f5; --accent-strong: #8fb0fa; --accent-soft: #1d2942; --danger-soft: #3a1d1b; --danger: #f28b82; --line: var(--border); --muted: var(--text-3); --blue: var(--accent); }
+.app[data-theme="dark"] :is(.primary-nav, .sidebar-context) { background: #12151a; }
+.app[data-theme="dark"] :is(.kanban-views button[aria-current="page"], .primary-nav .icon-button[aria-pressed="true"]) { background: #232833; color: var(--text); }
+.app[data-theme="dark"] .kanban-views button { color: #a9b2c0; }
+.app[data-theme="dark"] .kanban-column { background: #1c2027; }
+.app[data-theme="dark"] .kanban-column h2 { color: var(--text-2); }
+.app[data-theme="dark"] :is(input, textarea, select, .kanban-channel-create, .kanban-subscribe) { border-color: var(--border); }
+.app[data-theme="dark"] :is(input, textarea, select) { background-color: var(--surface); }
+.app[data-theme="dark"] .kanban-property-pill { filter: brightness(.78) saturate(1.2); }
+.app[data-theme="dark"] .kanban-status-dot:not([data-status]) , .app[data-theme="dark"] .kanban-status-dot[data-status="todo"], .app[data-theme="dark"] .kanban-status-dot[data-status="planning"] { border-color: #9aa5b6; }
+.app[data-theme="dark"] button:hover:not(:disabled) { background: var(--surface-muted); }
+
+/* ===== 原型外壳（不属于 Rook 页面） ===== */
+.proto-banner { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; white-space: nowrap; height: 28px; padding: 0 12px; overflow: hidden; background: #fffaeb; border-bottom: 1px solid #f3d9a4; color: #8a5a00; font-size: 12px; }
+.proto-banner span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.proto-banner strong { flex: none;  padding: 1px 6px; border-radius: 4px; background: #b54708; color: #fff; font-size: 11px; }
+.proto-stage { height: calc(100dvh - 28px); overflow: auto; background: #dfe3ea; }
+.frame { container: app / inline-size; position: relative; width: 100%; height: 100%; margin: 0 auto; background: var(--surface); }
+.frame[data-viewport]:not([data-viewport="fit"]) { flex: none; }
+.proto-controls { position: fixed; right: 12px; bottom: 12px; z-index: 60; max-width: calc(100vw - 24px); padding: 6px 10px; border: 1px solid #c9cdd4; border-radius: 10px; background: #fff; color: #202532; box-shadow: var(--shadow-dialog); font-size: 12px; }
+.proto-controls summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+.proto-controls fieldset { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 6px 0 0; padding: 4px 8px 6px; border: 1px solid #e8ebf0; border-radius: 8px; max-width: 360px; }
+.proto-controls legend { color: #8b919d; font-size: 11px; }
+.proto-controls label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="proto-banner" role="note"><strong>合成数据</strong><span>Rook Work V3.2 Task-first 交互原型 · 所有任务、人员与时间均为虚构 · 不代表线上实现</span></div>
+<div class="proto-stage" id="stage">
+  <div class="frame" id="frame" data-viewport="fit">
+    <div class="app" id="app" data-theme="light">
+      <aside class="sidebar" aria-label="Rook 导航">
+        <nav class="primary-nav" aria-label="主导航">
+          <span class="brand-icon" aria-hidden="true">R</span>
+          <button type="button" class="icon-button" data-proto-stub="Chat" aria-label="Chat" title="Chat"><svg data-i="chat" width="18" height="18"></svg></button>
+          <button type="button" class="icon-button" id="rail-work" aria-label="工作" title="工作" aria-pressed="true" aria-expanded="false"><svg data-i="check-square" width="18" height="18"></svg></button>
+          <button type="button" class="icon-button" data-proto-stub="自动化任务" aria-label="自动化任务" title="自动化任务"><svg data-i="clock" width="18" height="18"></svg></button>
+          <button type="button" class="icon-button" data-proto-stub="智能体" aria-label="智能体" title="智能体"><svg data-i="agent" width="18" height="18"></svg></button>
+          <div class="primary-nav-user"><span class="avatar" aria-label="当前用户 chen.yu">CY</span></div>
+        </nav>
+        <div class="sidebar-context">
+          <div class="sidebar-brand">工作</div>
+          <nav class="kanban-views" id="kanban-nav" aria-label="工作导航"></nav>
+          <div class="kanban-account-name">chen.yu@example.com</div>
+        </div>
+      </aside>
+      <main class="management kanban" aria-label="工作" id="main"></main>
+    </div>
+    <div class="kanban-popover menu-panel" id="popover" role="dialog" hidden></div>
+    <div class="kanban-toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
+<dialog class="kanban-create" id="create-dialog" aria-labelledby="create-title">
+  <form method="dialog" id="create-form">
+    <div class="kanban-create-content">
+      <h2 id="create-title">创建任务</h2>
+      <p class="form-notice" id="draft-notice" hidden>已恢复这个 Channel 未提交的草稿</p>
+      <label class="sr-only" for="create-name">标题</label>
+      <input id="create-name" class="kanban-create-name" name="title" placeholder="任务标题" autocomplete="off">
+      <label class="sr-only" for="create-desc">描述</label>
+      <textarea id="create-desc" name="desc" placeholder="补充描述（可选）"></textarea>
+      <div class="kanban-create-fields">
+        <label>项目<select id="create-project" name="project"></select></label>
+        <label>状态<select id="create-status" name="status"><option value="planning">待规划</option><option value="todo" selected>待办</option><option value="in_progress">进行中</option><option value="done">已完成</option></select></label>
+      </div>
+    </div>
+    <footer>
+      <button type="button" class="kanban-draft-clear" id="draft-clear">清空草稿</button>
+      <button type="button" id="create-cancel">取消</button>
+      <button type="submit" class="primary" id="create-submit" value="submit">创建任务</button>
+    </footer>
+  </form>
+</dialog>
+
+<details class="proto-controls" id="proto-controls">
+  <summary>原型控制</summary>
+  <fieldset><legend>数据状态</legend>
+    <label><input type="radio" name="proto-state" value="normal" checked>正常</label>
+    <label><input type="radio" name="proto-state" value="empty">空态</label>
+    <label><input type="radio" name="proto-state" value="loading">加载中</label>
+    <label><input type="radio" name="proto-state" value="error">读取失败</label>
+  </fieldset>
+  <fieldset><legend>主题</legend>
+    <label><input type="radio" name="proto-theme" value="light" checked>浅色</label>
+    <label><input type="radio" name="proto-theme" value="dark">深色（预览，非验收）</label>
+  </fieldset>
+  <fieldset><legend>App 视口</legend>
+    <label><input type="radio" name="proto-viewport" value="fit" checked>自适应</label>
+    <label><input type="radio" name="proto-viewport" value="1440">1440×900</label>
+    <label><input type="radio" name="proto-viewport" value="1920">1920×1080</label>
+    <label><input type="radio" name="proto-viewport" value="402">402×874</label>
+    <label><input type="radio" name="proto-viewport" value="390">390×844</label>
+    <label><input type="radio" name="proto-viewport" value="320">320×640</label>
+  </fieldset>
+</details>
+
+<script>
+'use strict';
+// ---------- 图标：lucide 路径，对应 web/icons.tsx 的名称 ----------
+const ICONS = {
+  hash: '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
+  inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  'check-square': '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  sliders: '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  list: '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
+  board: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/>',
+  close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  agent: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+};
+const svgAttrs = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"';
+const ic = (name, size = 13) => `<svg width="${size}" height="${size}" ${svgAttrs}>${ICONS[name]}</svg>`;
+document.querySelectorAll('svg[data-i]').forEach(el => { el.outerHTML = ic(el.dataset.i, +el.getAttribute('width')); });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- 合成数据（虚构） ----------
+const ME = 'chen.yu@example.com';
+const NOW = Date.parse('2026-12-10T10:00:00+08:00');
+const STATUS = { planning: '待规划', todo: '待办', in_progress: '进行中', in_review: '审核中', done: '已完成' };
+const ALL = Object.keys(STATUS);
+const OPEN = ['planning', 'todo', 'in_progress', 'in_review'];
+const DONE = ['done'];
+const PROJECTS = [{ id: 'feedback', title: '反馈组' }, { id: 'alarm', title: '告警组' }, { id: 'requirements', title: '需求组' }];
+const projectTitle = id => PROJECTS.find(p => p.id === id)?.title ?? id;
+// 与 src/kanban-types.ts 的 kanbanLabels 同名同色
+const LABELS = [
+  ['type:feature', '功能需求', 'purple'], ['type:bugfix', 'Bugfix', 'rose'], ['type:analysis', '分析', 'purple'], ['type:alarm', '告警处理', 'purple'],
+  ['type:answer', '回答错误', 'amber'], ['type:suggestion', '功能建议', 'green'], ['business:online', '在线', 'blue'], ['business:feature', '特征', 'blue'],
+  ['business:sample', '样本', 'amber'], ['business:training', '训练', 'amber'], ['business:pipeline', '数据流', 'green'], ['business:product', '产品体验', 'purple'],
+  ['business:model', '模型工程', 'teal'], ['business:aigc', 'AIGC', 'blue'], ['module:kanban', 'Kanban', 'blue'], ['module:chat', 'Chat', 'blue'], ['module:runtime', 'Runtime', 'blue'],
+].map(([id, title, color]) => ({ id, title, color }));
+const label = id => LABELS.find(l => l.id === id);
+const ORIGIN = { feedback: '反馈', manual: '手动', alarm: '告警' };
+const SEED = [
+  { id: 101, project: 'feedback', origin: 'feedback', status: 'todo', title: 'Chat 页面在 Safari 17 下复制代码块后，粘贴内容丢失换行与缩进，用户把命令直接贴进终端执行时会连成一行并报错，需要确认是剪贴板 API 还是渲染层的问题', labels: ['type:answer', 'module:chat'], creator: 'alice@example.com', assignee: ME, replies: 3, ago: 60 * 26, subscribed: true },
+  { id: 102, project: 'feedback', origin: 'feedback', status: 'planning', title: '反馈：打开 https://rook.example.com/chat/session/9f3c2a7e-41b8-4d0e-9a61-7c55e2b0d4f1?turn=128&step=42&view=trace&highlight=tool-call-000000000000000000000000000000000017&panel=inspector 后 Trace 空白', labels: ['type:bugfix'], creator: 'bob@example.com', assignee: '', replies: 0, ago: 60 * 3 },
+  { id: 103, project: 'feedback', origin: 'feedback', status: 'in_progress', title: 'Skill 列表加载慢', labels: ['type:bugfix', 'business:product', 'module:kanban', 'module:chat', 'module:runtime', 'business:model'], creator: 'carol@example.com', assignee: 'bob@example.com', replies: 12, ago: 60 * 50, running: 2, subscribed: true },
+  { id: 104, project: 'feedback', origin: 'feedback', status: 'done', title: '导出 CSV 文件名乱码', labels: ['type:bugfix'], creator: 'dave@example.com', assignee: ME, replies: 2, ago: 60 * 24 * 9 },
+  { id: 105, project: 'feedback', origin: 'feedback', status: 'in_review', title: '分享链接在企业微信内置浏览器打开时白屏', labels: ['type:bugfix', 'module:chat'], creator: 'eric@example.com', assignee: 'dave@example.com', reviewer: ME, replies: 4, ago: 60 * 24 * 2 },
+  { id: 106, project: 'feedback', origin: 'manual', status: 'todo', title: '设置页模型列表排序', labels: [], creator: ME, assignee: '', replies: 0, ago: 60 * 24 * 4 },
+  { id: 107, project: 'alarm', origin: 'alarm', status: 'in_progress', title: '【P1】rank-online 集群 p99 耗时超过 120ms 持续 15 分钟（华东机房多个分片同时抖动，疑似特征服务 特征缓存 回源变慢导致级联超时）', labels: ['type:alarm', 'business:online'], creator: 'Rook', assignee: ME, replies: 5, ago: 42, running: 7, subscribed: true },
+  { id: 108, project: 'alarm', origin: 'alarm', status: 'todo', title: '样本拼接任务延迟 2 小时', labels: ['type:alarm', 'business:sample'], creator: 'Rook', assignee: ME, replies: 0, ago: 60 * 5 },
+  { id: 109, project: 'alarm', origin: 'alarm', status: 'planning', title: 'GPU 利用率连续 6 小时低于 20%', labels: ['type:alarm', 'business:training'], creator: 'Rook', assignee: '', replies: 1, ago: 60 * 11 },
+  { id: 110, project: 'alarm', origin: 'alarm', status: 'done', title: '训练任务 OOM 重启', labels: ['type:alarm', 'business:training'], creator: 'Rook', assignee: ME, replies: 6, ago: 60 * 24 * 6 },
+  { id: 111, project: 'alarm', origin: 'alarm', status: 'in_review', title: '特征快照校验失败率升高', labels: ['type:alarm', 'business:feature'], creator: 'Rook', assignee: 'eric@example.com', reviewer: ME, replies: 4, ago: 60 * 30 },
+  { id: 112, project: 'alarm', origin: 'alarm', status: 'todo', title: '数据流 Kafka lag 告警', labels: ['type:alarm', 'business:pipeline'], creator: 'Rook', assignee: 'frank@example.com', replies: 2, ago: 60 * 8 },
+  { id: 113, project: 'requirements', origin: 'manual', status: 'in_progress', title: 'Work 任务列表支持按负责人筛选，包括我负责、未指派和指定成员，并在看板与列表之间共享同一筛选集合，切换视图时筛选不串到别的视图', labels: ['type:feature', 'module:kanban', 'business:product'], creator: 'alice@example.com', assignee: ME, replies: 7, ago: 60 * 24 * 3, subscribed: true },
+  { id: 114, project: 'requirements', origin: 'manual', status: 'todo', title: '批量导出会话', labels: ['type:suggestion'], creator: 'frank@example.com', assignee: 'alice@example.com', replies: 0, ago: 60 * 24 * 5 },
+  { id: 115, project: 'requirements', origin: 'manual', status: 'planning', title: 'AIGC 素材审核流程接入', labels: ['business:aigc', 'type:feature'], creator: 'carol@example.com', assignee: '', replies: 1, ago: 60 * 24 * 12 },
+  { id: 116, project: 'requirements', origin: 'manual', status: 'in_review', title: 'Runtime 中断恢复后保留原生 context', labels: ['module:runtime', 'type:feature'], creator: ME, assignee: 'bob@example.com', reviewer: ME, replies: 2, ago: 60 * 24 * 7 },
+  { id: 117, project: 'requirements', origin: 'manual', status: 'done', title: '看板拖拽支持撤销', labels: ['module:kanban'], creator: 'dave@example.com', assignee: 'dave@example.com', replies: 3, ago: 60 * 24 * 15 },
+  { id: 118, project: 'requirements', origin: 'manual', status: 'todo', title: '自动化任务支持按周执行', labels: ['type:feature'], creator: ME, assignee: ME, replies: 1, ago: 60 * 24 * 1 },
+  { id: 119, project: 'requirements', origin: 'manual', status: 'in_progress', title: '模型配置页支持 bitto 协议', labels: ['business:model'], creator: 'carol@example.com', assignee: 'carol@example.com', replies: 0, ago: 60 * 24 * 2, running: 31 },
+  { id: 120, project: 'feedback', origin: 'feedback', status: 'in_review', title: 'Markdown 表格在窄屏下横向滚动不可达', labels: ['type:bugfix', 'module:chat'], creator: 'frank@example.com', assignee: ME, reviewer: 'alice@example.com', replies: 1, ago: 60 * 24 * 8 },
+  { id: 121, project: 'alarm', origin: 'alarm', status: 'done', title: '推理服务实例摘流后未自动恢复', labels: ['type:alarm', 'business:online'], creator: 'Rook', assignee: 'frank@example.com', replies: 9, ago: 60 * 24 * 20 },
+  { id: 122, project: 'requirements', origin: 'manual', status: 'done', title: '收件箱支持标为已读', labels: ['module:kanban', 'type:feature'], creator: 'bob@example.com', assignee: 'bob@example.com', replies: 0, ago: 60 * 24 * 18 },
+];
+const iso = minutesAgo => new Date(NOW - minutesAgo * 60000).toISOString();
+let tasks = [];
+function resetData() { tasks = SEED.map(t => ({ reviewer: '', running: 0, subscribed: false, ...t, labels: [...t.labels], created: iso(t.ago) })); }
+resetData();
+const byId = id => tasks.find(t => t.id === id);
+const person = email => !email ? '' : email === 'Rook' ? 'Rook' : email.split('@')[0];
+function rel(at) {
+  const m = Math.round((NOW - Date.parse(at)) / 60000);
+  if (m < 1) return '刚刚';
+  if (m < 60) return `${m} 分钟前`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h} 小时前` : `${Math.round(h / 24)} 天前`;
+}
+const absTime = at => new Date(at).toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' });
+
+// ---------- 视图：所有任务视图共用一个 shell，只有数据查询、默认筛选、创建入口不同 ----------
+const VIEWS = {
+  inbox: { title: '收件箱', icon: 'inbox', stub: true },
+  mine: { title: '我的工作', icon: 'user', base: t => t.assignee === ME || t.reviewer === ME || t.creator === ME, create: true },
+  subscribed: { title: '已订阅', icon: 'bell', base: t => t.subscribed, create: true },
+  ...Object.fromEntries(PROJECTS.map(p => ['project-' + p.id, { title: p.title, icon: 'hash', project: p.id, base: t => t.project === p.id, create: true }])),
+  all: { title: '全部任务', icon: 'check-square', base: () => true, create: true },
+  review: { title: '待我评审', icon: 'check', base: t => t.status === 'in_review' && t.reviewer === ME, create: false, fixedAttention: '待我评审' },
+  running: { title: '运行中', icon: 'play', base: t => t.running > 0, create: false },
+  'saved-alarm-mine': { title: '我的告警未完成', icon: 'sliders', base: t => t.project === 'alarm', defaults: { assignee: 'me' }, create: true, createProject: 'alarm' },
+  views: { title: '全部视图', icon: 'sliders', stub: true },
+};
+const defaults = view => ({ statuses: [...OPEN], assignee: VIEWS[view].defaults?.assignee ?? '', labels: [], q: '', sort: 'created_desc', origin: '', attention: '', group: '' });
+
+const state = { view: 'project-feedback', filter: defaults('project-feedback'), layout: 'list', thread: null, threadTab: 'discussion', opener: null, data: 'normal', pending: new Map(), popover: null };
+
+function matches(t, f = state.filter, view = state.view) {
+  const v = VIEWS[view];
+  if (!v.base(t) || !f.statuses.includes(t.status)) return false;
+  if (f.assignee === 'me' && t.assignee !== ME) return false;
+  if (f.assignee === 'none' && t.assignee) return false;
+  if (f.assignee && !['me', 'none'].includes(f.assignee) && t.assignee.toLowerCase() !== f.assignee) return false;
+  if (!f.labels.every(l => t.labels.includes(l))) return false;
+  if (f.origin && t.origin !== f.origin) return false;
+  if (f.attention === 'claim' && (t.assignee || t.status === 'done')) return false;
+  if (f.attention === 'review' && t.status !== 'in_review') return false;
+  const q = f.q.trim().toLowerCase();
+  if (q) {
+    const rk = q.match(/^rk-?(\d+)$/);
+    if (rk ? t.id !== +rk[1] : !t.title.toLowerCase().includes(q)) return false;
+  }
+  return true;
+}
+const visible = () => state.data === 'empty' ? [] : tasks.filter(t => matches(t)).sort((a, b) => state.filter.sort === 'created_asc' ? a.created.localeCompare(b.created) : b.created.localeCompare(a.created));
+const sameSet = (a, b) => a.length === b.length && b.every(x => a.includes(x));
+const scopeOf = f => sameSet(f.statuses, OPEN) ? 'open' : sameSet(f.statuses, DONE) ? 'done' : sameSet(f.statuses, ALL) ? 'all' : '';
+const SCOPES = { open: ['未完成', OPEN], done: ['已完成', DONE], all: ['全部', ALL] };
+
+// ---------- 渲染 ----------
+const $ = id => document.getElementById(id);
+const app = $('app'), main = $('main');
+function renderNav() {
+  const reviewCount = tasks.filter(t => VIEWS.review.base(t)).length;
+  const runningCount = tasks.filter(t => VIEWS.running.base(t)).length;
+  const btn = (view, count) => `<button type="button" data-view="${view}" data-nav="${view}" ${state.view === view ? 'aria-current="page"' : ''}>${ic(VIEWS[view].icon)}${esc(VIEWS[view].title)}${count ? `<span class="kanban-count">${count}</span>` : ''}</button>`;
+  $('kanban-nav').innerHTML = btn('inbox', 3) + btn('mine') + btn('subscribed')
+    + '<span class="workspace-heading">Channels</span>' + PROJECTS.map(p => btn('project-' + p.id)).join('')
+    + `<button type="button" class="kanban-channel-new" data-proto-stub="新建项目">${ic('plus')}新建项目</button>`
+    + '<span class="workspace-heading">任务视图</span>' + btn('all') + btn('review', reviewCount) + btn('running', runningCount) + btn('saved-alarm-mine') + btn('views');
+}
+
+function filterSummaries() {
+  const f = state.filter, v = VIEWS[state.view], d = defaults(state.view);
+  const scope = scopeOf(f);
+  const statusText = scope ? SCOPES[scope][0] : !f.statuses.length ? '未选择' : f.statuses.length <= 2 ? f.statuses.map(s => STATUS[s]).join('、') : `${f.statuses.length} 项`;
+  const assigneeText = { '': '全部', me: '我负责', none: '未指派' }[f.assignee] ?? person(f.assignee);
+  const labelText = !f.labels.length ? '全部' : label(f.labels[0]).title + (f.labels.length > 1 ? ` +${f.labels.length - 1}` : '');
+  return [
+    ['status', '状态', statusText, !sameSet(f.statuses, d.statuses)],
+    ['assignee', '负责人', assigneeText, f.assignee !== d.assignee],
+    ['labels', '标签', labelText, f.labels.length > 0],
+    ['origin', '来源', f.origin ? ORIGIN[f.origin] : '全部', !!f.origin],
+    ['attention', '进展', v.fixedAttention ?? ({ '': '全部', claim: '待认领', review: '审核中' }[f.attention]), !!f.attention, !!v.fixedAttention],
+    ['sort', '排序', f.sort === 'created_asc' ? '最早创建' : '最新创建', f.sort !== 'created_desc'],
+    ['group', '分组', { '': '不分组', status: '按状态', project: '按 Channel' }[f.group], !!f.group, state.layout === 'board'],
+  ];
+}
+
+function renderMain() {
+  const v = VIEWS[state.view];
+  const header = `<header class="management-top kanban-top">
+      <h1>${ic(v.icon, 17)}<span>${esc(v.title)}</span></h1>
+      ${v.stub ? '' : `<button type="button" class="kanban-channel-create" id="kanban-create" ${v.create ? '' : 'data-unavailable="true" aria-hidden="true" tabindex="-1" inert'}>${ic('plus')}创建任务</button>
+      <button type="button" class="icon-button ui-menu-trigger" id="kanban-more" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">${ic('more', 16)}</button>`}
+    </header>`;
+  if (v.stub) {
+    main.innerHTML = header + `<div class="kanban-body"><div class="management-content kanban-pane"><p class="kanban-empty">「${esc(v.title)}」不是任务视图，不在本原型范围；沿用现有实现。</p></div></div>`;
+    return;
+  }
+  const scope = scopeOf(state.filter);
+  main.innerHTML = header + `<div class="kanban-body" id="kanban-body" data-layout="${state.thread ? 'split' : 'pane'}">
+      <div class="management-content kanban-pane" id="kanban-pane">
+        <div class="kanban-toolbar" id="kanban-toolbar">
+          <div class="kanban-toolbar-row">
+            <div class="ui-view-tabs kanban-scope" role="group" aria-label="任务范围">${Object.entries(SCOPES).map(([k, [name]]) => `<button type="button" id="scope-${k}" data-scope="${k}" aria-pressed="${scope === k}">${name}</button>`).join('')}</div>
+            <label class="kanban-search">${ic('search')}<span class="sr-only">搜索任务</span><input id="kanban-search" type="search" class="ui-filter-control" placeholder="搜索任务 / RK-ID" value="${esc(state.filter.q)}" autocomplete="off"></label>
+            <span class="kanban-count" id="kanban-count"></span>
+            <div class="ui-view-tabs kanban-layout" role="group" aria-label="显示方式">
+              <button type="button" id="layout-list" data-layout="list" aria-pressed="${state.layout === 'list'}" title="列表">${ic('list', 14)}<span class="kanban-layout-text">列表</span></button>
+              <button type="button" id="layout-board" data-layout="board" aria-pressed="${state.layout === 'board'}" title="看板">${ic('board', 14)}<span class="kanban-layout-text">看板</span></button>
+            </div>
+          </div>
+          <div class="kanban-filter-row" role="group" aria-label="任务筛选">${filterSummaries().map(([key, name, value, active, disabled]) =>
+            `<button type="button" class="ui-filter-control kanban-filter" id="filter-${key}" data-filter="${key}" aria-haspopup="dialog" aria-expanded="${state.popover === key}" data-active="${!!active && !disabled}" ${disabled ? 'disabled' : ''}><span class="kanban-filter-name">${name}</span><span class="kanban-filter-value">${esc(value)}</span>${ic('down', 12)}</button>`).join('')}</div>
+        </div>
+        <div id="kanban-content"></div>
+      </div>
+      ${renderThread()}
+    </div>`;
+  renderContent();
+}
+
+function labelPills(ids) {
+  return `<span class="kanban-row-labels">${ids.map(id => { const l = label(id); return `<span class="kanban-property-pill" data-color="${l.color}">${esc(l.title)}</span>`; }).join('')}<span class="kanban-property-pill" data-more hidden></span></span>`;
+}
+function hint(t) {
+  if (t.running && t.status !== 'done') return `<span class="kanban-card-state" data-live="true">运行中 ${t.running} 分钟</span>`;
+  if (t.status === 'in_review' && t.reviewer === ME) return '<span class="kanban-card-state" data-review="true">待你评审</span>';
+  return '';
+}
+function facts(t, compact) {
+  const inChannel = !!VIEWS[state.view].project;
+  return [`RK-${t.id}`, ...(inChannel ? [] : [projectTitle(t.project)]),
+    ...(compact ? [] : [`${esc(person(t.creator))} 创建于 <time datetime="${t.created}" title="${absTime(t.created)}">${rel(t.created)}</time>`]),
+    t.assignee ? `负责人 ${esc(person(t.assignee))}` : '未指派'].join(' · ');
+}
+const replies = t => t.replies ? `${ic('chat', 13)}<span aria-hidden="true">${t.replies}</span><span class="sr-only">${t.replies} 条回复</span>` : '';
+function row(t) {
+  return `<button type="button" class="ui-list-row kanban-task-row" id="kanban-task-${t.id}" data-open="${t.id}" ${state.thread === t.id ? 'aria-current="true"' : ''}>
+    <span class="kanban-row-status"><span class="kanban-status-dot" data-status="${t.status}"></span><span class="sr-only">${STATUS[t.status]}</span></span>
+    <span class="kanban-row-main">
+      <span class="kanban-row-line"><strong class="kanban-row-title" title="${esc(t.title)}">${esc(t.title)}</strong>${t.labels.length ? labelPills(t.labels) : ''}</span>
+      <span class="kanban-row-meta">${hint(t)}<span class="kanban-row-facts">${facts(t)}</span></span>
+    </span>
+    <span class="kanban-row-replies">${replies(t)}</span>
+  </button>`;
+}
+function card(t, moving) {
+  return `<div class="kanban-card" draggable="true" data-drag="${t.id}" ${moving ? 'data-moving="true"' : ''}>
+    <button type="button" class="kanban-card-open" id="kanban-card-${t.id}" data-open="${t.id}" ${state.thread === t.id ? 'aria-current="true"' : ''}>
+      <strong title="${esc(t.title)}">${esc(t.title)}</strong>
+      ${t.labels.length ? labelPills(t.labels) : ''}
+      ${hint(t) ? `<span class="kanban-row-meta">${hint(t)}</span>` : ''}
+      <span class="kanban-card-footer"><span class="kanban-status-dot" data-status="${t.status}" aria-hidden="true"></span><span class="sr-only">${STATUS[t.status]}</span><span class="kanban-row-facts">${facts(t, true)}</span><span class="kanban-row-replies">${replies(t)}</span></span>
+    </button></div>`;
+}
+
+const COLUMNS = [
+  { key: 'todo', title: '待办', statuses: ['planning', 'todo'], drop: 'todo' },
+  { key: 'in_progress', title: '进行中', statuses: ['in_progress'], drop: 'in_progress' },
+  { key: 'in_review', title: '审核中', statuses: ['in_review'], drop: 'in_review' },
+  { key: 'done', title: '已完成', statuses: ['done'], drop: 'done' },
+];
+
+function renderContent() {
+  const box = $('kanban-content');
+  if (!box) return;
+  const list = visible();
+  $('kanban-count').textContent = state.data === 'loading' || state.data === 'error' ? '— 项' : `${list.length} 项`;
+  if (state.data === 'loading') {
+    box.innerHTML = `<div class="kanban-list" aria-busy="true"><p class="sr-only" role="status">正在读取任务…</p>${Array.from({ length: 6 }, () => `<div class="ui-list-row kanban-task-row" aria-hidden="true"><span class="kanban-row-status"><span class="kanban-status-dot"></span></span><span class="kanban-row-main"><span class="kanban-row-line"><span class="kanban-skeleton" style="width:46%;margin-top:4px"></span></span><span class="kanban-skeleton" style="width:30%;height:10px;margin-top:3px"></span></span><span></span></div>`).join('')}</div>`;
+    return;
+  }
+  if (state.data === 'error') {
+    box.innerHTML = '<div class="state-error" role="alert"><span>读取任务失败：503 Service Unavailable（合成错误）</span><button type="button" id="kanban-retry">重试</button></div>';
+    return;
+  }
+  const isDefault = JSON.stringify(state.filter) === JSON.stringify(defaults(state.view));
+  const empty = state.data === 'empty' || !tasks.some(t => VIEWS[state.view].base(t))
+    ? '<p class="kanban-empty">这个视图还没有任务</p>'
+    : `<p class="kanban-empty">没有符合筛选的任务 · <button type="button" data-action="reset">${isDefault ? '显示全部状态' : '重置筛选'}</button></p>`;
+  if (state.layout === 'list') {
+    if (!list.length) { box.innerHTML = `<div class="kanban-list">${empty}</div>`; return; }
+    const g = state.filter.group;
+    if (!g) { box.innerHTML = `<div class="kanban-list" id="kanban-list">${list.map(row).join('')}</div>`; }
+    else {
+      const keys = g === 'status' ? ALL : PROJECTS.map(p => p.id);
+      box.innerHTML = `<div class="kanban-list" id="kanban-list">${keys.map(k => {
+        const items = list.filter(t => (g === 'status' ? t.status : t.project) === k);
+        return items.length ? `<section><h2>${g === 'status' ? STATUS[k] : projectTitle(k)}<small>${items.length}</small></h2>${items.map(row).join('')}</section>` : '';
+      }).join('')}</div>`;
+    }
+  } else {
+    const pendingTasks = [...state.pending.keys()].map(byId);
+    box.innerHTML = `<div class="kanban-columns" id="kanban-columns" role="region" aria-label="看板，可横向滚动" tabindex="0">${COLUMNS.map(c => {
+      const hidden = !c.statuses.some(s => state.filter.statuses.includes(s));
+      const items = list.filter(t => !state.pending.has(t.id) && c.statuses.includes(t.status));
+      const moving = pendingTasks.filter(t => c.statuses.includes(state.pending.get(t.id)));
+      const body = hidden && !moving.length ? '<p class="kanban-empty">已按筛选隐藏 · <button type="button" data-scope="all">显示全部</button></p>'
+        : items.length || moving.length ? moving.map(t => card(t, true)).join('') + items.map(t => card(t)).join('')
+        : '<p class="kanban-empty">拖到这里改为「' + c.title + '」</p>';
+      return `<section class="kanban-column" data-status="${c.key}" data-drop-target="${c.drop}" aria-label="${c.title}">
+        <div class="kanban-column-heading"><h2><span class="kanban-status-dot" data-status="${c.key}" aria-hidden="true"></span>${c.title}</h2><span class="kanban-count">${hidden ? '—' : items.length + moving.length}</span></div>
+        <div class="kanban-column-body">${body}</div></section>`;
+    }).join('')}</div>`;
+  }
+  fitLabels();
+}
+
+// 标签只占一行，溢出部分收成 +N（按实际宽度量）
+function fitLabels() {
+  document.querySelectorAll('.kanban-row-labels').forEach(box => {
+    const pills = [...box.children].filter(el => !el.hasAttribute('data-more'));
+    const more = box.querySelector('[data-more]');
+    pills.forEach(p => { p.hidden = false; });
+    more.hidden = true;
+    if (box.scrollWidth <= box.clientWidth + 1) return;
+    more.hidden = false;
+    let hiddenCount = 0;
+    for (let i = pills.length - 1; i >= 0; i--) {
+      pills[i].hidden = true; hiddenCount++;
+      more.textContent = `+${hiddenCount}`;
+      more.title = pills.filter(p => p.hidden).map(p => p.textContent).join('、');
+      if (box.scrollWidth <= box.clientWidth + 1) break;
+    }
+  });
+}
+
+const REPLY_POOL = [['alice@example.com', '我先看一下日志，稍后同步结论。'], ['Rook', '已生成诊断摘要：相关 Run 的最后一步在 14:02 超时，证据见属性中的链接。'], ['bob@example.com', '已复现，和上周的问题同源，修复分支在路上。'], [ME, '收到，评审时请附上回归截图。'], ['carol@example.com', '验证通过，等你评审。']];
+function renderThread() {
+  const t = state.thread && byId(state.thread);
+  if (!t) return '';
+  const shown = Math.min(t.replies, 3);
+  const discussion = `${t.replies > shown ? `<p class="kanban-empty" style="padding:8px 0;text-align:left">较早的 ${t.replies - shown} 条回复已折叠（原型）</p>` : ''}
+    ${Array.from({ length: shown }, (_, i) => { const [who, text] = REPLY_POOL[(t.id + i) % REPLY_POOL.length]; const at = iso(Math.max(1, (shown - i) * 17)); return `<article class="kanban-reply"><span class="kanban-reply-avatar" aria-hidden="true">${esc(person(who).slice(0, 2).toUpperCase())}</span><div><header><strong>${esc(person(who))}</strong><time datetime="${at}" title="${absTime(at)}">${rel(at)}</time></header><p>${esc(text)}</p></div></article>`; }).join('')}
+    ${shown ? '' : '<p class="kanban-empty">还没有回复</p>'}`;
+  const prop = (name, value) => `<div class="kanban-property-row"><span class="kanban-property-label">${name}</span><span class="kanban-property-value">${value}</span></div>`;
+  const props = prop('状态', `<label class="sr-only" for="thread-status">状态</label><select id="thread-status" class="kanban-status-select">${Object.entries(STATUS).map(([k, n]) => `<option value="${k}" ${k === t.status ? 'selected' : ''}>${n}</option>`).join('')}</select>`)
+    + prop('负责人', t.assignee ? esc(person(t.assignee)) : '<span style="color:var(--muted)">未指派</span>')
+    + prop('评审人', t.reviewer ? esc(person(t.reviewer)) : '<span style="color:var(--muted)">—</span>')
+    + prop('标签', t.labels.length ? t.labels.map(id => `<span class="kanban-property-pill" data-color="${label(id).color}">${esc(label(id).title)}</span>`).join('') : '<span style="color:var(--muted)">无</span>')
+    + prop('项目', esc(projectTitle(t.project))) + prop('来源', ORIGIN[t.origin]) + prop('创建者', esc(person(t.creator)))
+    + prop('创建于', `<time datetime="${t.created}">${absTime(t.created)}</time>`);
+  return `<aside class="kanban-thread" data-layout="split" id="kanban-thread" aria-label="Task Thread">
+    <div class="kanban-thread-header">
+      <button type="button" class="icon-button kanban-thread-back" data-action="close-thread" aria-label="返回列表">${ic('back', 16)}</button>
+      <h2>Thread <small>RK-${t.id}</small></h2>
+      <button type="button" class="icon-button kanban-thread-close" data-action="close-thread" aria-label="关闭 Thread">${ic('close', 16)}</button>
+    </div>
+    <div class="kanban-thread-tabbar">
+      <div class="ui-view-tabs kanban-thread-tabs" role="tablist" aria-label="Thread 内容">
+        <button type="button" role="tab" id="thread-tab-discussion" data-tab="discussion" aria-selected="${state.threadTab === 'discussion'}" aria-controls="thread-panel">讨论</button>
+        <button type="button" role="tab" id="thread-tab-props" data-tab="props" aria-selected="${state.threadTab === 'props'}" aria-controls="thread-panel">属性</button>
+      </div>
+      <button type="button" class="kanban-subscribe" data-action="subscribe" aria-pressed="${t.subscribed}">${ic('bell', 12)}${t.subscribed ? '已订阅' : '订阅'}</button>
+    </div>
+    <div class="kanban-detail">
+      <div class="kanban-thread-summary">
+        <div class="kanban-thread-summary-row"><span>RK-${t.id} · ${esc(projectTitle(t.project))}</span></div>
+        <h1 tabindex="-1" id="thread-title">${esc(t.title)}</h1>
+        <div class="kanban-thread-summary-row"><span class="kanban-status-badge"><span class="kanban-status-dot" data-status="${t.status}" aria-hidden="true"></span>${STATUS[t.status]}</span><span>${t.assignee ? '负责人 ' + esc(person(t.assignee)) : '未指派'}</span></div>
+        <p class="kanban-thread-desc">合成描述：${esc(person(t.creator))} 于 ${absTime(t.created)} 创建。完整标题与正文只在 Thread 中展开，列表不展开正文。</p>
+      </div>
+      <div id="thread-panel" role="tabpanel" aria-labelledby="thread-tab-${state.threadTab}">${state.threadTab === 'discussion' ? discussion : props}</div>
+    </div>
+  </aside>`;
+}
+
+function render() {
+  const active = document.activeElement?.id;
+  renderNav();
+  app.dataset.navOpen = String(!!state.navOpen);
+  $('rail-work').setAttribute('aria-expanded', String(!!state.navOpen));
+  renderMain();
+  if (active && active !== 'kanban-search') $(active)?.focus();
+}
+
+// ---------- 交互 ----------
+let toastTimer;
+function toast(text) { const el = $('toast'); el.textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.textContent = ''; }, 4000); }
+function setFilter(patch) { Object.assign(state.filter, patch); render(); }
+function switchView(view) {
+  // 每个视图实例独立：筛选、列表/看板、Thread 都回到该视图默认值（对应 KanbanPageView 以 kanbanView 为 key 重新挂载）
+  Object.assign(state, { view, filter: defaults(view), layout: 'list', thread: null, threadTab: 'discussion', navOpen: false });
+  closePopover(false);
+  render();
+}
+function openThread(id, opener) { state.thread = id; state.opener = opener; state.threadTab = 'discussion'; render(); $('thread-title')?.focus(); }
+function closeThread() {
+  const opener = state.opener; state.thread = null; render();
+  (opener && $(opener) || $('kanban-search'))?.focus();
+}
+function moveTask(id, status) {
+  const t = byId(id);
+  if (!t || t.status === status || state.pending.has(id)) return;
+  state.pending.set(id, status);
+  renderContent();
+  setTimeout(() => { // 合成请求延迟：卡片停在目标列直到「服务端」确认
+    state.pending.delete(id);
+    t.status = status;
+    if (status === 'done') t.running = 0;
+    const still = matches(t);
+    render();
+    toast(still ? `RK-${id} 已移到「${STATUS[status]}」` : `RK-${id} 已移到「${STATUS[status]}」，不符合当前筛选，已移出视图`);
+  }, 450);
+}
+
+// 筛选弹层
+const popover = $('popover');
+function closePopover(refocus = true) {
+  if (!state.popover) return;
+  const trigger = state.popover === 'more' ? 'kanban-more' : 'filter-' + state.popover;
+  state.popover = null; popover.hidden = true; popover.innerHTML = '';
+  $(trigger)?.setAttribute('aria-expanded', 'false');
+  if (refocus) $(trigger)?.focus();
+}
+function popoverHtml(key) {
+  const f = state.filter;
+  const radio = (name, value, text, checked) => `<label class="kanban-option"><input type="radio" name="${name}" value="${esc(value)}" ${checked ? 'checked' : ''}>${text}</label>`;
+  if (key === 'more') return '<div role="menu" aria-label="更多操作"><button type="button" role="menuitem" class="menu-item" data-proto-stub="保存为视图">保存为视图…</button><button type="button" role="menuitem" class="menu-item" data-proto-stub="复制视图链接">复制视图链接</button></div>';
+  if (key === 'status') return '<h3>状态（可多选，范围按钮是它的预设）</h3>' + ALL.map(s => `<label class="kanban-option"><input type="checkbox" name="status" value="${s}" ${f.statuses.includes(s) ? 'checked' : ''}><span class="kanban-status-dot" data-status="${s}" aria-hidden="true"></span>${STATUS[s]}</label>`).join('');
+  if (key === 'assignee') {
+    const emails = [...new Set(tasks.map(t => t.assignee).filter(Boolean).concat(f.assignee && !['me', 'none'].includes(f.assignee) ? [f.assignee] : []))].sort();
+    const custom = !!f.assignee && !['me', 'none'].includes(f.assignee);
+    return '<h3>负责人</h3>' + radio('assignee', '', '全部', !f.assignee) + radio('assignee', 'me', '我负责', f.assignee === 'me') + radio('assignee', 'none', '未指派', f.assignee === 'none')
+      + `<h3>指定…</h3>` + emails.map(e => radio('assignee', e, esc(e), f.assignee === e)).join('')
+      + `<form class="kanban-popover-email" data-email-form><label class="sr-only" for="assignee-email">输入邮箱</label><input id="assignee-email" type="email" placeholder="输入邮箱" value="${custom ? esc(f.assignee) : ''}"><button type="submit">应用</button></form>`;
+  }
+  if (key === 'labels') return '<h3>标签（同时满足）</h3>' + LABELS.map(l => `<label class="kanban-option"><input type="checkbox" name="labels" value="${l.id}" ${f.labels.includes(l.id) ? 'checked' : ''}><span class="kanban-property-pill" data-color="${l.color}">${esc(l.title)}</span></label>`).join('')
+    + '<div class="kanban-popover-foot"><button type="button" data-action="clear-labels">清除</button></div>';
+  if (key === 'origin') return '<h3>来源</h3>' + radio('origin', '', '全部', !f.origin) + Object.entries(ORIGIN).map(([k, n]) => radio('origin', k, n, f.origin === k)).join('');
+  if (key === 'attention') return '<h3>进展</h3>' + radio('attention', '', '全部', !f.attention) + radio('attention', 'claim', '待认领', f.attention === 'claim') + radio('attention', 'review', '审核中', f.attention === 'review');
+  if (key === 'sort') return '<h3>排序</h3>' + radio('sort', 'created_desc', '最新创建', f.sort === 'created_desc') + radio('sort', 'created_asc', '最早创建', f.sort === 'created_asc');
+  if (key === 'group') return '<h3>分组（仅列表）</h3>' + radio('group', '', '不分组', !f.group) + radio('group', 'status', '按状态', f.group === 'status') + radio('group', 'project', '按 Channel', f.group === 'project');
+}
+function openPopover(key) {
+  const trigger = $(key === 'more' ? 'kanban-more' : 'filter-' + key);
+  if (state.popover === key) { closePopover(); return; }
+  closePopover(false);
+  state.popover = key;
+  popover.innerHTML = popoverHtml(key);
+  popover.setAttribute('aria-label', key === 'more' ? '更多操作' : trigger.querySelector('.kanban-filter-name').textContent + '筛选');
+  popover.hidden = false;
+  trigger.setAttribute('aria-expanded', 'true');
+  positionPopover();
+  popover.querySelector('input:checked, input, button')?.focus();
+}
+function positionPopover() {
+  if (!state.popover) return;
+  const trigger = $(state.popover === 'more' ? 'kanban-more' : 'filter-' + state.popover);
+  if (!trigger) return closePopover(false);
+  const frame = $('frame').getBoundingClientRect(), r = trigger.getBoundingClientRect();
+  const width = popover.offsetWidth;
+  const left = Math.max(8, Math.min(r.left - frame.left, frame.width - width - 8));
+  popover.style.left = left + 'px';
+  popover.style.top = (r.bottom - frame.top + 4) + 'px';
+}
+popover.addEventListener('change', e => {
+  const input = e.target, f = state.filter, key = state.popover;
+  if (input.name === 'status') f.statuses = [...popover.querySelectorAll('input[name=status]:checked')].map(i => i.value).sort((a, b) => ALL.indexOf(a) - ALL.indexOf(b));
+  else if (input.name === 'labels') f.labels = [...popover.querySelectorAll('input[name=labels]:checked')].map(i => i.value);
+  else if (['assignee', 'origin', 'attention', 'sort', 'group'].includes(input.name)) f[input.name] = input.value;
+  else return;
+  const focusValue = input.value, focusName = input.name;
+  render();
+  // 重绘后弹层保持打开，焦点留在刚操作的选项上
+  state.popover = null; openPopover(key);
+  popover.querySelector(`input[name="${focusName}"][value="${CSS.escape(focusValue)}"]`)?.focus();
+});
+popover.addEventListener('submit', e => {
+  e.preventDefault();
+  const value = popover.querySelector('#assignee-email').value.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+$/.test(value)) { toast('请输入有效邮箱'); return; }
+  state.filter.assignee = value; closePopover(false); render(); $('filter-assignee')?.focus();
+});
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('button, [data-open]');
+  if (!el) return;
+  if (el.dataset.protoStub) { closePopover(false); toast(`原型未实现：${el.dataset.protoStub}`); return; }
+  if (el.dataset.nav) return switchView(el.dataset.nav);
+  if (el.id === 'rail-work') { state.navOpen = !state.navOpen; render(); return; }
+  if (el.dataset.scope) { setFilter({ statuses: [...SCOPES[el.dataset.scope][1]] }); return; }
+  if (el.dataset.layout && el.closest('.kanban-layout')) { state.layout = el.dataset.layout; render(); return; }
+  if (el.dataset.filter) return openPopover(el.dataset.filter);
+  if (el.id === 'kanban-more') return openPopover('more');
+  if (el.dataset.open) return openThread(+el.dataset.open, el.id);
+  if (el.dataset.action === 'close-thread') return closeThread();
+  if (el.dataset.action === 'reset') { const d = defaults(state.view); setFilter(JSON.stringify(state.filter) === JSON.stringify(d) ? { statuses: [...ALL] } : d); return; }
+  if (el.dataset.action === 'clear-labels') { state.filter.labels = []; render(); state.popover = null; openPopover('labels'); return; }
+  if (el.dataset.action === 'subscribe') { const t = byId(state.thread); t.subscribed = !t.subscribed; render(); return; }
+  if (el.dataset.tab) { state.threadTab = el.dataset.tab; render(); $('thread-tab-' + el.dataset.tab)?.focus(); return; }
+  if (el.id === 'kanban-retry') { state.data = 'loading'; render(); setTimeout(() => { state.data = 'normal'; setControl('proto-state', 'normal'); render(); }, 600); return; }
+  if (el.id === 'kanban-create') return openCreate();
+});
+document.addEventListener('mousedown', e => {
+  if (state.popover && !popover.contains(e.target) && !e.target.closest('[data-filter], #kanban-more')) closePopover(false);
+});
+document.addEventListener('focusin', e => {
+  if (state.popover && !popover.contains(e.target) && !e.target.closest('[data-filter], #kanban-more')) closePopover(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || $('create-dialog').open) return;
+  if (state.popover) { e.preventDefault(); closePopover(); return; }
+  if (state.navOpen) { state.navOpen = false; render(); $('rail-work').focus(); return; }
+  if (state.thread) { e.preventDefault(); closeThread(); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id !== 'kanban-search') return;
+  state.filter.q = e.target.value;
+  renderContent();
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'thread-status') { moveTask(state.thread, e.target.value); return; }
+  if (e.target.name === 'proto-state') { state.data = e.target.value; render(); return; }
+  if (e.target.name === 'proto-theme') { app.dataset.theme = e.target.value; return; }
+  if (e.target.name === 'proto-viewport') { setViewport(e.target.value); }
+});
+
+// 看板拖拽
+let dragId = null;
+document.addEventListener('dragstart', e => {
+  const c = e.target.closest?.('[data-drag]');
+  if (!c) return;
+  dragId = +c.dataset.drag; c.dataset.dragging = 'true';
+  e.dataTransfer.setData('text/plain', String(dragId)); e.dataTransfer.effectAllowed = 'move';
+});
+document.addEventListener('dragend', e => { e.target.closest?.('[data-drag]')?.removeAttribute('data-dragging'); document.querySelectorAll('[data-drop]').forEach(c => c.removeAttribute('data-drop')); });
+document.addEventListener('dragover', e => {
+  const col = e.target.closest?.('[data-drop-target]');
+  if (!col || dragId === null) return;
+  e.preventDefault();
+  document.querySelectorAll('[data-drop]').forEach(c => c !== col && c.removeAttribute('data-drop'));
+  col.dataset.drop = 'over';
+});
+document.addEventListener('drop', e => {
+  const col = e.target.closest?.('[data-drop-target]');
+  if (!col || dragId === null) return;
+  e.preventDefault();
+  const id = dragId; dragId = null;
+  const t = byId(id), target = col.dataset.dropTarget;
+  // 拖回同一列（待办含待规划）不改状态
+  if (COLUMNS.find(c => c.drop === target).statuses.includes(t.status)) { renderContent(); return; }
+  moveTask(id, target);
+});
+
+// 创建对话框与草稿：每个 Channel 一份，关闭保留，清空草稿丢弃，提交清除
+const dialog = $('create-dialog'), drafts = {};
+const draftKey = p => 'rook.kanban.createDraft:prototype:' + p;
+const readDraft = p => { try { return JSON.parse(localStorage.getItem(draftKey(p))) ?? drafts[p]; } catch { return drafts[p]; } };
+const writeDraft = (p, d) => { drafts[p] = d; try { d ? localStorage.setItem(draftKey(p), JSON.stringify(d)) : localStorage.removeItem(draftKey(p)); } catch { /* 内存回退 */ } };
+let dialogProject = null, dialogOutcome = null;
+$('create-project').innerHTML = PROJECTS.map(p => `<option value="${p.id}">${p.title}</option>`).join('');
+function loadDraft(project) {
+  dialogProject = project;
+  $('create-project').value = project;
+  const d = readDraft(project);
+  $('create-name').value = d?.title ?? ''; $('create-desc').value = d?.desc ?? '';
+  $('draft-notice').hidden = !d;
+}
+function saveCurrentDraft() {
+  const title = $('create-name').value, desc = $('create-desc').value;
+  writeDraft(dialogProject, title.trim() || desc.trim() ? { title, desc } : null);
+}
+function openCreate() {
+  const v = VIEWS[state.view];
+  dialogOutcome = null;
+  loadDraft(v.project ?? v.createProject ?? PROJECTS[0].id);
+  dialog.showModal();
+  $('create-name').focus();
+}
+$('create-project').addEventListener('change', e => { saveCurrentDraft(); loadDraft(e.target.value); });
+$('create-cancel').addEventListener('click', () => dialog.close());
+$('draft-clear').addEventListener('click', () => { dialogOutcome = 'cleared'; writeDraft(dialogProject, null); $('create-name').value = ''; $('create-desc').value = ''; $('draft-notice').hidden = true; dialogOutcome = null; toast('已清空这个 Channel 的草稿'); $('create-name').focus(); });
+$('create-form').addEventListener('submit', e => {
+  const title = $('create-name').value.trim();
+  if (e.submitter?.value !== 'submit') return;
+  if (!title) { e.preventDefault(); toast('请填写标题'); $('create-name').focus(); return; }
+  const id = Math.max(...tasks.map(t => t.id)) + 1;
+  const t = { id, project: dialogProject, origin: 'manual', status: $('create-status').value, title, labels: [], creator: ME, assignee: '', reviewer: '', replies: 0, running: 0, subscribed: true, created: new Date(NOW).toISOString() };
+  tasks.push(t);
+  writeDraft(dialogProject, null);
+  dialogOutcome = 'submitted';
+  render();
+  toast(matches(t) ? `已创建 RK-${id}` : `已创建 RK-${id}，不符合当前视图或筛选，未显示在列表中`);
+});
+dialog.addEventListener('close', () => {
+  if (dialogOutcome !== 'submitted') saveCurrentDraft();
+  $('kanban-create')?.focus();
+});
+
+// 原型控制：视口
+const VIEWPORTS = { fit: null, 1440: [1440, 900], 1920: [1920, 1080], 402: [402, 874], 390: [390, 844], 320: [320, 640] };
+function setViewport(v) {
+  const frame = $('frame'), size = VIEWPORTS[v];
+  frame.dataset.viewport = v;
+  frame.style.width = size ? size[0] + 'px' : '';
+  frame.style.height = size ? size[1] + 'px' : '';
+}
+function setControl(name, value) { const input = document.querySelector(`input[name="${name}"][value="${value}"]`); if (input) input.checked = true; }
+new ResizeObserver(() => { fitLabels(); positionPopover(); }).observe($('frame'));
+$('proto-controls').open = innerWidth > 760;
+const params = new URLSearchParams(location.search);
+if (params.get('viewport') in VIEWPORTS) { setViewport(params.get('viewport')); setControl('proto-viewport', params.get('viewport')); }
+if (params.get('view') in VIEWS) state.view = params.get('view'), state.filter = defaults(state.view);
+render();
+</script>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
