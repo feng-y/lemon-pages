@@ -51,7 +51,10 @@ button svg { flex-shrink: 0; vertical-align: middle; }
 .primary-nav .brand-icon { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 18px; border-radius: 9px; background: #25354d; color: #fff; font-weight: 800; font-size: 17px; }
 .primary-nav .icon-button { width: 40px; height: 40px; flex: none; }
 .primary-nav .icon-button[aria-pressed="true"] { background: #fff; color: #202532; box-shadow: 0 1px 2px #2230470d; }
-.primary-nav-user { display: grid; width: 100%; height: 44px; margin-top: auto; place-items: center; border-top: 1px solid var(--line); }
+.primary-nav-account { display: grid; justify-items: center; gap: 4px; width: 100%; margin-top: auto; }
+.kanban-column-heading .kanban-count { margin-left: auto; }
+.kanban-column-add { width: 24px; height: 24px; }
+.primary-nav-user { display: grid; width: 100%; height: 44px; place-items: center; border-top: 1px solid var(--line); }
 .primary-nav-user .avatar { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e3e9f3; color: #394354; font-size: 9px; font-weight: 650; }
 .sidebar-context { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 12px 10px 0; border-right: 1px solid var(--line); background: #f6f8fb; }
 .sidebar-brand { display: flex; align-items: center; min-height: 44px; padding-left: 7px; margin-bottom: 19px; color: #737d8d; font-size: var(--text-content); }
@@ -103,6 +106,8 @@ input.ui-filter-control::placeholder { color: var(--text-3); }
 .menu-panel { min-width: 160px; background: var(--surface); padding: 6px; border: 1px solid var(--line); border-radius: 11px; box-shadow: 0 8px 30px #27375a1a; }
 
 /* ===== 状态图标：V3.2 改为不依赖父级的 [data-status]（plan-revised §2 TaskRow） ===== */
+.kanban-status-icon { display: inline-block; flex: none; vertical-align: middle; }
+#create-status-icon { align-self: end; min-height: 32px; }
 .kanban-status-dot { display: inline-block; width: 11px; height: 11px; border: 1.5px solid #778295; border-radius: 50%; flex: none; }
 .kanban-status-dot[data-status="planning"] { border-style: dashed; }
 .kanban-status-dot[data-status="in_progress"] { border-color: #9b6b22; background: #eacc8b; }
@@ -131,7 +136,7 @@ input.ui-filter-control::placeholder { color: var(--text-3); }
 .kanban-toolbar .ui-view-tabs > button { min-height: 32px; }
 .kanban-search { position: relative; flex: 0 1 300px; min-width: 0; }
 .kanban-search > svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--text-3); pointer-events: none; }
-.kanban-search > input { width: 100%; padding-left: 30px; }
+.kanban-search > input { width: 100%; }
 .kanban-toolbar .kanban-count { white-space: nowrap; }
 .kanban-layout { margin-inline-start: auto; }
 .kanban-filter-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: thin; padding: 2px 0 4px; }
@@ -165,7 +170,7 @@ input.ui-filter-control::placeholder { color: var(--text-3); }
 .kanban-column { display: flex; flex: 0 0 264px; flex-direction: column; min-width: 0; min-height: 460px; padding: 8px; border-radius: 12px; background: #f2f4f8; }
 .kanban-column-body { flex: 1; min-height: 0; }
 .kanban-column-heading, .kanban-column h2 { display: flex; align-items: center; gap: 6px; }
-.kanban-column-heading { flex: none; justify-content: space-between; min-height: 23px; margin-bottom: 8px; padding: 2px 6px 0; }
+.kanban-column-heading { flex: none; min-height: 23px; margin-bottom: 8px; padding: 2px 6px 0; }
 .kanban-column h2 { margin: 0; color: #394354; font-size: var(--text-meta); font-weight: 620; white-space: nowrap; }
 .kanban-column .kanban-count { padding: 1px 6px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: #738197; font-size: var(--text-caption); }
 .kanban-column[data-drop="over"] { outline: 2px dashed var(--blue); outline-offset: -3px; background: #e8eefa; }
@@ -296,11 +301,14 @@ input.ui-filter-control::placeholder { color: var(--text-3); }
       <aside class="sidebar" aria-label="Rook 导航">
         <nav class="primary-nav" aria-label="主导航">
           <span class="brand-icon" aria-hidden="true">R</span>
-          <button type="button" class="icon-button" data-proto-stub="Chat" aria-label="Chat" title="Chat"><svg data-i="chat" width="18" height="18"></svg></button>
-          <button type="button" class="icon-button" id="rail-work" aria-label="工作" title="工作" aria-pressed="true" aria-expanded="false"><svg data-i="list-checks" width="18" height="18"></svg></button>
+          <button type="button" class="icon-button" data-proto-stub="新会话（创建会话，原型不实现）" aria-label="新会话" title="新会话"><svg data-i="chat-plus" width="18" height="18"></svg></button>
           <button type="button" class="icon-button" data-proto-stub="自动化任务" aria-label="自动化任务" title="自动化任务"><svg data-i="clock" width="18" height="18"></svg></button>
-          <button type="button" class="icon-button" data-proto-stub="智能体" aria-label="智能体" title="智能体"><svg data-i="agent" width="18" height="18"></svg></button>
-          <div class="primary-nav-user"><span class="avatar" aria-label="当前用户 chen.yu">CY</span></div>
+          <button type="button" class="icon-button" id="rail-work" aria-label="工作" title="工作" aria-pressed="true" aria-expanded="false"><svg data-i="list-checks" width="18" height="18"></svg></button>
+          <button type="button" class="icon-button" data-proto-stub="Bots" aria-label="Bots" title="Bots"><svg data-i="agent" width="18" height="18"></svg></button>
+          <button type="button" class="icon-button" data-proto-stub="CPU 资源（按权限显示）" aria-label="CPU 资源" title="CPU 资源"><svg data-i="cpu" width="18" height="18"></svg></button>
+          <button type="button" class="icon-button" data-proto-stub="GPU 资源（按权限显示）" aria-label="GPU 资源" title="GPU 资源"><svg data-i="gpu" width="18" height="18"></svg></button>
+          <div class="primary-nav-account"><button type="button" class="icon-button" data-proto-stub="系统管理（管理员可见）" aria-label="系统管理" title="系统管理"><svg data-i="settings" width="18" height="18"></svg></button>
+          <div class="primary-nav-user"><span class="avatar" aria-label="当前用户 chen.yu">CY</span></div></div>
         </nav>
         <div class="sidebar-context">
           <div class="sidebar-brand">工作</div>
@@ -326,7 +334,7 @@ input.ui-filter-control::placeholder { color: var(--text-3); }
       <textarea id="create-desc" name="desc" placeholder="补充描述（可选）"></textarea>
       <div class="kanban-create-fields">
         <label>项目<select id="create-project" name="project"></select></label>
-        <label>状态<select id="create-status" name="status"><option value="planning">待规划</option><option value="todo" selected>待办</option><option value="in_progress">进行中</option><option value="done">已完成</option></select></label>
+        <span class="kanban-status-badge kanban-create-status" id="create-status-icon"></span><input type="hidden" id="create-status" name="status" value="todo">
       </div>
     </div>
     <footer>
@@ -368,6 +376,14 @@ const ICONS = {
   user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   'list-checks': '<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/>',
+  'clipboard-check': '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+  'activity': '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+  'bookmark': '<path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"/>',
+  'layout-grid': '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+  'chat-plus': '<path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M12 8v6"/><path d="M9 11h6"/>',
+  'cpu': '<path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/>',
+  'gpu': '<path d="M2 17h18a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H2"/><path d="M2 21V3"/><path d="M7 17v3a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1v-3"/><circle cx="16" cy="11" r="2"/><circle cx="8" cy="11" r="2"/>',
+  'settings': '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
   'check-square': '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   play: '<polygon points="6 3 20 12 6 21 6 3"/>',
@@ -385,7 +401,18 @@ const ICONS = {
   agent: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
 };
 const svgAttrs = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"';
-const ic = (name, size = 13) => `<svg width="${size}" height="${size}" ${svgAttrs}>${ICONS[name]}</svg>`;
+const STATUS_COLOR = { planning: '#778295', todo: '#778295', in_progress: '#9b6b22', in_review: '#7c52a8', done: '#267563' };
+const RING = '<circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/>';
+const STATUS_SHAPE = {
+  planning: '<circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.4 1.8"/>',
+  todo: RING,
+  in_progress: RING + '<path d="M8 3.5a4.5 4.5 0 0 1 0 9z" fill="currentColor"/>',
+  in_review: RING + '<path d="M8 8V3.5a4.5 4.5 0 1 1-4.5 4.5z" fill="currentColor"/>',
+  done: '<circle cx="8" cy="8" r="7" fill="currentColor"/><path d="m5 8.2 2.1 2.1 4-4.3" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+/** The one shared status icon (16px): shape tells the status, color only supports it. */
+const statusIcon = (s, size = 16) => `<svg class="kanban-status-icon" data-status="${s}" width="${size}" height="${size}" viewBox="0 0 16 16" style="color:${STATUS_COLOR[s]}" aria-hidden="true">${STATUS_SHAPE[s]}</svg>`;
+const ic = (name, size = 13) => `<svg data-icon="${name}" width="${size}" height="${size}" ${svgAttrs}>${ICONS[name]}</svg>`;
 document.querySelectorAll('svg[data-i]').forEach(el => { el.outerHTML = ic(el.dataset.i, +el.getAttribute('width')); });
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -414,7 +441,7 @@ const SEED = [
   { id: 104, project: 'feedback', origin: 'feedback', status: 'done', title: '导出 CSV 文件名乱码', labels: ['type:bugfix'], creator: 'dave@example.com', assignee: ME, replies: 2, ago: 60 * 24 * 9 },
   { id: 105, project: 'feedback', origin: 'feedback', status: 'in_review', title: '分享链接在企业微信内置浏览器打开时白屏', labels: ['type:bugfix', 'module:chat'], creator: 'eric@example.com', assignee: 'dave@example.com', reviewer: ME, replies: 4, ago: 60 * 24 * 2 },
   { id: 106, project: 'feedback', origin: 'manual', status: 'todo', title: '设置页模型列表排序', labels: [], creator: ME, assignee: '', replies: 0, ago: 60 * 24 * 4 },
-  { id: 107, project: 'alarm', origin: 'alarm', status: 'in_progress', title: '【P1】rank-online 集群 p99 耗时超过 120ms 持续 15 分钟（华东机房多个分片同时抖动，疑似特征服务 特征缓存 回源变慢导致级联超时）', labels: ['type:alarm', 'business:online'], creator: 'Rook', assignee: ME, replies: 5, ago: 42, running: 7, subscribed: true },
+  { id: 107, project: 'alarm', origin: 'alarm', status: 'in_progress', title: '【P1】davinci-online 集群 p99 耗时超过 120ms 持续 15 分钟（华东机房多个分片同时抖动，疑似特征服务 KFC 回源变慢导致级联超时）', labels: ['type:alarm', 'business:online'], creator: 'Rook', assignee: ME, replies: 5, ago: 42, running: 7, subscribed: true },
   { id: 108, project: 'alarm', origin: 'alarm', status: 'todo', title: '样本拼接任务延迟 2 小时', labels: ['type:alarm', 'business:sample'], creator: 'Rook', assignee: ME, replies: 0, ago: 60 * 5 },
   { id: 109, project: 'alarm', origin: 'alarm', status: 'planning', title: 'GPU 利用率连续 6 小时低于 20%', labels: ['type:alarm', 'business:training'], creator: 'Rook', assignee: '', replies: 1, ago: 60 * 11 },
   { id: 110, project: 'alarm', origin: 'alarm', status: 'done', title: '训练任务 OOM 重启', labels: ['type:alarm', 'business:training'], creator: 'Rook', assignee: ME, replies: 6, ago: 60 * 24 * 6 },
@@ -452,12 +479,12 @@ const VIEWS = {
   mine: { title: '我的工作', icon: 'user', base: t => t.assignee === ME || t.reviewer === ME || t.creator === ME, create: true },
   subscribed: { title: '已订阅', icon: 'bell', base: t => t.subscribed, create: true },
   ...Object.fromEntries(PROJECTS.map(p => ['project-' + p.id, { title: p.title, icon: 'hash', project: p.id, base: t => t.project === p.id, create: true }])),
-  all: { title: '全部任务', icon: 'check-square', base: () => true, create: true },
-  review: { title: '待我评审', icon: 'check', base: t => t.status === 'in_review' && t.reviewer === ME, create: false, fixedAttention: '待我评审' },
-  running: { title: '运行中', icon: 'play', base: t => t.running > 0, create: false },
-  'saved-alarm-mine': { title: '我的告警未完成', icon: 'sliders', base: t => t.project === 'alarm', defaults: { assignee: 'me', statuses: OPEN }, create: true, createProject: 'alarm' },
-  'saved-legacy-all': { title: '告警全部（旧视图，未存状态）', icon: 'sliders', base: t => t.project === 'alarm', defaults: { statuses: ALL }, create: true, createProject: 'alarm' },
-  views: { title: '全部视图', icon: 'sliders', stub: true },
+  all: { title: '全部任务', icon: 'list', base: () => true, create: true },
+  review: { title: '待我评审', icon: 'clipboard-check', base: t => t.status === 'in_review' && t.reviewer === ME, create: false, fixedAttention: '待我评审' },
+  running: { title: '运行中', icon: 'activity', base: t => t.running > 0, create: false },
+  'saved-alarm-mine': { title: '我的告警未完成', icon: 'bookmark', base: t => t.project === 'alarm', defaults: { assignee: 'me', statuses: OPEN }, create: true, createProject: 'alarm' },
+  'saved-legacy-all': { title: '告警全部（旧视图，未存状态）', icon: 'bookmark', base: t => t.project === 'alarm', defaults: { statuses: ALL }, create: true, createProject: 'alarm' },
+  views: { title: '全部视图', icon: 'layout-grid', stub: true },
 };
 const defaults = view => ({ statuses: [...(VIEWS[view].defaults?.statuses ?? OPEN)], assignee: VIEWS[view].defaults?.assignee ?? '', labels: [], q: '', sort: 'created_desc', origin: '', attention: '', group: '' });
 
@@ -491,10 +518,10 @@ const app = $('app'), main = $('main');
 function renderNav() {
   const reviewCount = tasks.filter(t => VIEWS.review.base(t)).length;
   const runningCount = tasks.filter(t => VIEWS.running.base(t)).length;
-  const btn = (view, count) => `<button type="button" data-view="${view}" data-nav="${view}" ${state.view === view ? 'aria-current="page"' : ''}>${ic(VIEWS[view].icon)}${esc(VIEWS[view].title)}${count ? `<span class="kanban-count">${count}</span>` : ''}</button>`;
+  const btn = (view, count) => `<button type="button" data-view="${view}" data-nav="${view}" ${state.view === view ? 'aria-current="page"' : ''}>${ic(VIEWS[view].icon, 16)}${esc(VIEWS[view].title)}${count ? `<span class="kanban-count">${count}</span>` : ''}</button>`;
   $('kanban-nav').innerHTML = btn('inbox', 3) + btn('mine') + btn('subscribed')
     + '<span class="workspace-heading">Channels</span>' + PROJECTS.map(p => btn('project-' + p.id)).join('')
-    + `<button type="button" class="kanban-channel-new" data-proto-stub="新建项目">${ic('plus')}新建项目</button>`
+    + `<button type="button" class="kanban-channel-new" data-proto-stub="新建项目">${ic('plus', 16)}新建项目</button>`
     + '<span class="workspace-heading">任务视图</span>' + btn('all') + btn('review', reviewCount) + btn('running', runningCount) + btn('saved-alarm-mine') + btn('saved-legacy-all') + btn('views');
 }
 
@@ -518,9 +545,9 @@ function filterSummaries() {
 function renderMain() {
   const v = VIEWS[state.view];
   const header = `<header class="management-top kanban-top">
-      <h1>${ic(v.icon, 17)}<span>${esc(v.title)}</span></h1>
-      ${v.stub ? '' : `<button type="button" class="kanban-channel-create" id="kanban-create" ${v.create ? '' : 'data-unavailable="true" aria-hidden="true" tabindex="-1" inert'}>${ic('plus')}创建任务</button>
-      <button type="button" class="icon-button ui-menu-trigger" id="kanban-more" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">${ic('more', 16)}</button>`}
+      <h1><span>${esc(v.title)}</span></h1>
+      ${v.stub ? '' : `<button type="button" class="kanban-channel-create" id="kanban-create" ${v.create ? '' : 'data-unavailable="true" aria-hidden="true" tabindex="-1" inert'}>${ic('plus', 14)}创建任务</button>
+      <button type="button" class="icon-button ui-menu-trigger" id="kanban-more" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">${ic('more', 14)}</button>`}
     </header>`;
   if (v.stub) {
     main.innerHTML = header + `<div class="kanban-body"><div class="management-content kanban-pane"><p class="kanban-empty">「${esc(v.title)}」不是任务视图，不在本原型范围；沿用现有实现。</p></div></div>`;
@@ -531,8 +558,7 @@ function renderMain() {
       <div class="management-content kanban-pane" id="kanban-pane">
         <div class="kanban-toolbar" id="kanban-toolbar">
           <div class="kanban-toolbar-row">
-            <div class="ui-view-tabs kanban-scope" role="group" aria-label="任务范围">${Object.entries(SCOPES).map(([k, [name]]) => `<button type="button" id="scope-${k}" data-scope="${k}" aria-pressed="${scope === k}">${name}</button>`).join('')}</div>
-            <label class="kanban-search">${ic('search')}<span class="sr-only">搜索任务</span><input id="kanban-search" type="search" class="ui-filter-control" placeholder="搜索任务 / RK-ID" value="${esc(state.filter.q)}" autocomplete="off"></label>
+            <label class="kanban-search"><span class="sr-only">搜索任务</span><input id="kanban-search" type="search" class="ui-filter-control" placeholder="搜索任务 / RK-ID" value="${esc(state.filter.q)}" autocomplete="off"></label>
             <span class="kanban-count" id="kanban-count"></span>
             <div class="ui-view-tabs kanban-layout" role="group" aria-label="显示方式">
               <button type="button" id="layout-list" data-layout="list" aria-pressed="${state.layout === 'list'}" title="列表">${ic('list', 14)}<span class="kanban-layout-text">列表</span></button>
@@ -566,7 +592,7 @@ function facts(t, compact, noState) {
 const replies = t => t.replies ? `${ic('chat', 13)}<span aria-hidden="true">${t.replies}</span><span class="sr-only">${t.replies} 条回复</span>` : '';
 function row(t) {
   return `<button type="button" class="ui-list-row kanban-task-row" id="kanban-task-${t.id}" data-open="${t.id}" ${state.thread === t.id ? 'aria-current="true"' : ''}>
-    <span class="kanban-row-status"><span class="kanban-status-dot" data-status="${t.status}" aria-hidden="true"></span></span>
+    <span class="kanban-row-status">${statusIcon(t.status)}</span>
     <span class="kanban-row-main">
       <span class="kanban-row-line"><strong class="kanban-row-title" title="${esc(t.title)}">${esc(t.title)}</strong>${t.labels.length ? labelPills(t.labels) : ''}</span>
       <span class="kanban-row-meta"><span class="kanban-row-state">${STATUS[t.status]}</span>${hint(t)}<span class="kanban-row-facts">${facts(t, false, true)}</span></span>
@@ -580,7 +606,7 @@ function card(t, moving) {
       <strong title="${esc(t.title)}">${esc(t.title)}</strong>
       ${t.labels.length ? labelPills(t.labels) : ''}
       ${hint(t) ? `<span class="kanban-row-meta">${hint(t)}</span>` : ''}
-      <span class="kanban-card-footer"><span class="kanban-status-dot" data-status="${t.status}" aria-hidden="true"></span><span class="kanban-row-facts">${facts(t, true)}</span><span class="kanban-row-replies">${replies(t)}</span></span>
+      <span class="kanban-card-footer">${t.status === 'planning' ? `<span class="kanban-status-badge">${statusIcon(t.status)}${STATUS[t.status]}</span>` : ''}<span class="kanban-row-facts">${facts(t, true, true)}</span><span class="kanban-row-replies">${replies(t)}</span></span>
     </button></div>`;
 }
 
@@ -597,7 +623,7 @@ function renderContent() {
   const list = visible();
   $('kanban-count').textContent = state.data === 'loading' || state.data === 'error' ? '— 项' : `${list.length} 项`;
   if (state.data === 'loading') {
-    box.innerHTML = `<div class="kanban-list" aria-busy="true"><p class="sr-only" role="status">正在读取任务…</p>${Array.from({ length: 6 }, () => `<div class="ui-list-row kanban-task-row" aria-hidden="true"><span class="kanban-row-status"><span class="kanban-status-dot"></span></span><span class="kanban-row-main"><span class="kanban-row-line"><span class="kanban-skeleton" style="width:46%;margin-top:4px"></span></span><span class="kanban-skeleton" style="width:30%;height:10px;margin-top:3px"></span></span><span></span></div>`).join('')}</div>`;
+    box.innerHTML = `<div class="kanban-list" aria-busy="true"><p class="sr-only" role="status">正在读取任务…</p>${Array.from({ length: 6 }, () => `<div class="ui-list-row kanban-task-row" aria-hidden="true"><span class="kanban-row-status">${statusIcon('todo')}</span><span class="kanban-row-main"><span class="kanban-row-line"><span class="kanban-skeleton" style="width:46%;margin-top:4px"></span></span><span class="kanban-skeleton" style="width:30%;height:10px;margin-top:3px"></span></span><span></span></div>`).join('')}</div>`;
     return;
   }
   if (state.data === 'error') {
@@ -629,7 +655,7 @@ function renderContent() {
         : items.length || moving.length ? moving.map(t => card(t, true)).join('') + items.map(t => card(t)).join('')
         : '<p class="kanban-empty">拖到这里改为「' + c.title + '」</p>';
       return `<section class="kanban-column" data-status="${c.key}" data-drop-target="${c.drop}" aria-label="${c.title}">
-        <div class="kanban-column-heading"><h2><span class="kanban-status-dot" data-status="${c.key}" aria-hidden="true"></span>${c.title}</h2><span class="kanban-count">${hidden ? '—' : items.length + moving.length}</span></div>
+        <div class="kanban-column-heading"><h2>${statusIcon(c.key)}${c.title}</h2><span class="kanban-count">${hidden ? '—' : items.length + moving.length}</span>${['todo', 'in_progress'].includes(c.key) && VIEWS[state.view].create ? `<button type="button" class="icon-button kanban-column-add" data-column-create="${c.key}" aria-label="在${c.title}创建需求" title="在${c.title}创建需求">${ic('plus', 14)}</button>` : ''}</div>
         <div class="kanban-column-body">${body}</div></section>`;
     }).join('')}</div>`;
   }
@@ -664,7 +690,7 @@ function renderThread() {
     ${Array.from({ length: shown }, (_, i) => { const [who, text] = REPLY_POOL[(t.id + i) % REPLY_POOL.length]; const at = iso(Math.max(1, (shown - i) * 17)); return `<article class="kanban-reply"><span class="kanban-reply-avatar" aria-hidden="true">${esc(person(who).slice(0, 2).toUpperCase())}</span><div><header><strong>${esc(person(who))}</strong><time datetime="${at}" title="${absTime(at)}">${rel(at)}</time></header><p>${esc(text)}</p></div></article>`; }).join('')}
     ${shown ? '' : '<p class="kanban-empty">还没有回复</p>'}`;
   const prop = (name, value) => `<div class="kanban-property-row"><span class="kanban-property-label">${name}</span><span class="kanban-property-value">${value}</span></div>`;
-  const props = prop('状态', `<label class="sr-only" for="thread-status">状态</label><select id="thread-status" class="kanban-status-select">${Object.entries(STATUS).map(([k, n]) => `<option value="${k}" ${k === t.status ? 'selected' : ''}>${n}</option>`).join('')}</select>`)
+  const props = prop('状态', `${statusIcon(t.status)}<label class="sr-only" for="thread-status">状态</label><select id="thread-status" class="kanban-status-select">${Object.entries(STATUS).map(([k, n]) => `<option value="${k}" ${k === t.status ? 'selected' : ''}>${n}</option>`).join('')}</select>`)
     + prop('负责人', t.assignee ? esc(person(t.assignee)) : '<span style="color:var(--muted)">未指派</span>')
     + prop('评审人', t.reviewer ? esc(person(t.reviewer)) : '<span style="color:var(--muted)">—</span>')
     + prop('标签', t.labels.length ? t.labels.map(id => `<span class="kanban-property-pill" data-color="${label(id).color}">${esc(label(id).title)}</span>`).join('') : '<span style="color:var(--muted)">无</span>')
@@ -687,7 +713,7 @@ function renderThread() {
       <div class="kanban-thread-summary">
         <div class="kanban-thread-summary-row"><span>RK-${t.id} · ${esc(projectTitle(t.project))}</span></div>
         <h1 tabindex="-1" id="thread-title">${esc(t.title)}</h1>
-        <div class="kanban-thread-summary-row"><span class="kanban-status-badge"><span class="kanban-status-dot" data-status="${t.status}" aria-hidden="true"></span>${STATUS[t.status]}</span><span>${t.assignee ? '负责人 ' + esc(person(t.assignee)) : '未指派'}</span></div>
+        <div class="kanban-thread-summary-row"><span class="kanban-status-badge">${statusIcon(t.status)}${STATUS[t.status]}</span><span>${t.assignee ? '负责人 ' + esc(person(t.assignee)) : '未指派'}</span></div>
         <p class="kanban-thread-desc">合成描述：${esc(person(t.creator))} 于 ${absTime(t.created)} 创建。完整标题与正文只在 Thread 中展开，列表不展开正文。</p>
       </div>
       <div id="thread-panel" role="tabpanel" aria-labelledby="thread-tab-${state.threadTab}">${state.threadTab === 'discussion' ? discussion : props}</div>
@@ -747,7 +773,7 @@ function popoverHtml(key) {
   const f = state.filter;
   const radio = (name, value, text, checked) => `<label class="kanban-option"><input type="radio" name="${name}" value="${esc(value)}" ${checked ? 'checked' : ''}>${text}</label>`;
   if (key === 'more') return '<div role="menu" aria-label="更多操作"><button type="button" role="menuitem" class="menu-item" data-proto-stub="保存为视图">保存为视图…</button><button type="button" role="menuitem" class="menu-item" data-proto-stub="复制视图链接">复制视图链接</button></div>';
-  if (key === 'status') return '<h3>状态（可多选，范围按钮是它的预设）</h3>' + ALL.map(s => `<label class="kanban-option"><input type="checkbox" name="status" value="${s}" ${f.statuses.includes(s) ? 'checked' : ''}><span class="kanban-status-dot" data-status="${s}" aria-hidden="true"></span>${STATUS[s]}</label>`).join('');
+  if (key === 'status') return '<h3>状态（可多选）</h3>' + `<label class="kanban-option"><input type="checkbox" name="status-all" ${f.statuses.length === ALL.length ? 'checked' : ''}>全部状态</label>` + ALL.map(s => `<label class="kanban-option" ${f.statuses.length === 1 && f.statuses[0] === s ? 'title="至少保留一个状态"' : ''}><input type="checkbox" name="status" value="${s}" ${f.statuses.includes(s) ? 'checked' : ''} ${f.statuses.length === 1 && f.statuses[0] === s ? 'disabled' : ''}>${statusIcon(s)}${STATUS[s]}</label>`).join('');
   if (key === 'assignee') {
     const emails = [...new Set(tasks.map(t => t.assignee).filter(Boolean).concat(f.assignee && !['me', 'none'].includes(f.assignee) ? [f.assignee] : []))].sort();
     return '<h3>负责人</h3>' + radio('assignee', '', '全部', !f.assignee) + radio('assignee', 'me', '我负责', f.assignee === 'me') + radio('assignee', 'none', '未指派', f.assignee === 'none')
@@ -784,7 +810,8 @@ function positionPopover() {
 }
 popover.addEventListener('change', e => {
   const input = e.target, f = state.filter, key = state.popover;
-  if (input.name === 'status') f.statuses = [...popover.querySelectorAll('input[name=status]:checked')].map(i => i.value).sort((a, b) => ALL.indexOf(a) - ALL.indexOf(b));
+  if (input.name === 'status-all') f.statuses = input.checked ? [...ALL] : [...OPEN];
+  else if (input.name === 'status') f.statuses = [...popover.querySelectorAll('input[name=status]:checked')].map(i => i.value).sort((a, b) => ALL.indexOf(a) - ALL.indexOf(b));
   else if (input.name === 'labels') f.labels = [...popover.querySelectorAll('input[name=labels]:checked')].map(i => i.value);
   else if (['assignee', 'origin', 'attention', 'sort', 'group'].includes(input.name)) f[input.name] = input.value;
   else return;
@@ -813,6 +840,7 @@ document.addEventListener('click', e => {
   if (el.dataset.tab) { state.threadTab = el.dataset.tab; render(); $('thread-tab-' + el.dataset.tab)?.focus(); return; }
   if (el.id === 'kanban-retry') { state.data = 'loading'; render(); setTimeout(() => { state.data = 'normal'; setControl('proto-state', 'normal'); render(); }, 600); return; }
   if (el.id === 'kanban-create') return openCreate();
+  if (el.dataset.columnCreate) return openCreate(el.dataset.columnCreate);
 });
 document.addEventListener('mousedown', e => {
   if (state.popover && !popover.contains(e.target) && !e.target.closest('[data-filter], #kanban-more')) closePopover(false);
@@ -883,8 +911,10 @@ function saveCurrentDraft() {
   const title = $('create-name').value, desc = $('create-desc').value;
   writeDraft(dialogProject, title.trim() || desc.trim() ? { title, desc } : null);
 }
-function openCreate() {
+function openCreate(status = 'todo') {
   const v = VIEWS[state.view];
+  $('create-status').value = status;
+  $('create-status-icon').innerHTML = statusIcon(status) + STATUS[status];
   dialogOutcome = null;
   loadDraft(v.project ?? v.createProject ?? PROJECTS[0].id);
   dialog.showModal();
