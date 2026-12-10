@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Work V3.2 Task-first 修订方案（r4 冻结：两轮审查 + 用户 2026-12-10 设计决策 + 图标价值审核）</title>
+<title>Work V3.2 Task-first 修订方案（r5：两轮审查 + 用户 2026-12-10 设计决策 + 图标价值审核 + Agent-first/NPC 边界）</title>
 <style>
 /* Canonical report presentation. Inline unchanged into newly generated reports. */
 :root {
@@ -426,7 +426,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </head>
 <body>
 <main class="report">
-<h1 id="section-1">Work V3.2 Task-first 修订方案（r4 冻结：两轮审查 + 用户 2026-12-10 设计决策 + 图标价值审核）</h1>
+<h1 id="section-1">Work V3.2 Task-first 修订方案（r5：两轮审查 + 用户 2026-12-10 设计决策 + 图标价值审核 + Agent-first/NPC 边界）</h1>
 <p>基线：<code>.scratch/work-task-list-v32/plan.md</code>（原计划，只读）、<code>rules.md</code>（662d732）、<code>UI_DESIGN.md</code>。V3.1 文件（<code>.scratch/work-slack-kanban/ui-parity/*</code>、<code>report/*</code>）只读。</p>
 <blockquote>
 <p>可交互原型同期发布在本站 <code>reports/rook-work-v32-prototype</code>（合成数据，非线上实现）。</p>
@@ -566,7 +566,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <ul>
 <li>所有任务视图渲染同样的控件、同样的顺序（审查 A#1）：评审视图的「进展」显示为禁用的「待我评审」；看板下「分组」禁用而不移除；评审/运行中也允许看板（删掉 <code>kanban.tsx:853</code> 的限制）。工具栏高度在所有视图恒为两行。</li>
 <li>删除 <code>.kanban-list-head</code>（看板/列表不同 h2 + 搜索框），计数移入工具栏第 1 行；拖拽提示放进空列占位（审查 A#2）。</li>
-<li>状态只有一个多选控件（取消未完成/已完成/全部独立切换）：默认选中待规划/待办/进行中/审核中，摘要「状态：未完成」；控件内首项「全部状态」全选（摘要「状态：全部」），再次点击回到未完成；最后一个选中项禁用（提示「至少保留一个状态」），零选不可达，不会误查全部。列表、看板、保存视图共用这一组状态；旧 saved view 未存状态按「全部」打开。</li>
+<li>状态只有一个多选控件（取消未完成/已完成/全部独立切换）：默认选中待规划/待办/进行中/审核中，摘要「状态：未完成」；控件内首项「全部状态」全选（摘要「状态：全部」），再次点击回到未完成；最后一个选中项不可取消（<code>aria-disabled</code>，仍可聚焦，提示「至少保留一个状态」），零选不可达，不会误查全部。列表、看板、保存视图共用这一组状态；旧 saved view 未存状态按「全部」打开。</li>
 <li>状态多选、负责人用 <code>PropertyPicker</code> + 复选/单选（与标签筛选同一模式），触发按钮复用 <code>.ui-filter-control</code> 并显示摘要；列表|看板复用 <code>.ui-view-tabs</code> 的 <code>aria-pressed</code> 样式（审查 A#9、#12）。</li>
 <li>删除 Channel 栏（<code>.kanban-channel-bar</code>）：消息 Tab 隐藏后只剩「创建任务」和视图切换，二者移入通用 header/toolbar，所有视图同一位置。评审/运行中不显示「创建任务」按钮，不影响列表边界。</li>
 <li>筛选栏常驻，不再有「筛选」折叠按钮。焦点回退目标从 <code>kanban-filters</code> 改为 <code>kanban-search</code>（审查 A#7）。</li>
@@ -588,7 +588,120 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>整行仍是一个 <code>button</code>（打开同一 Thread），<code>aria-current</code> 选中、键盘 Enter/Space、<code>id=kanban-task-&lt;id&gt;</code> 焦点恢复不变。</li>
 <li>窄屏（≤760px）：同一结构，次级信息单行省略；不设 640px 最小宽度。</li>
 </ul>
-<h3 id="section-6">图标规范（V3.2 冻结）</h3>
+<h3 id="section-6">Agent-first 定位与执行信息（r5，用户 2026-12-10）</h3>
+<p>Work 是 Agent-first 的协作面，学习 Slack 类产品，不是传统 Issue 管理。TaskRow 借鉴 GitHub 只为信息密度。</p>
+<p>参考（本轮读取的官方文档）：</p>
+<ul>
+<li>Slack《Work with AI agents in Slack》：Agent 像队友一样被加入 Channel、在消息里 @ 提及、在 DM 或 split view 里对话，会话和状态集中在 Agents &amp; tools；Agent 可能出错，需要人的判断。对应 Rook：@Bot、Thread 讨论和执行证据留在 Thread，人工关注进收件箱。</li>
+<li>Linear《Assign and delegate issues》：Issue 只有一个人类负责人；委派给 Agent 时「The assignee remains responsible for the work, while the agent contributes on their behalf」，委派的 Issue 仍出现在负责人的 My Issues。对应 Rook：负责人始终是人，Agent 是协作者，不替换负责人。</li>
+<li>Linear《Agent platform》：Agent 通过指派或 @mention 触发，按授权范围行动，可按 Delegate 筛选。对应 Rook 的缺口 G1。</li>
+</ul>
+<p>三类工作共用同一个 TaskRow：</p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">类别</th>
+<th scope="col">例子</th>
+<th scope="col">列表表达</th>
+<th scope="col">不做</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>系统 NPC 自动执行</td>
+<td>告警处理、反馈分析，由预定义职责触发</td>
+<td>创建者显示「Rook」（<code>alarmCreated</code> / <code>autoCreated</code>）；只在需要人时出现提示</td>
+<td>不把系统 Bot 当负责人或用户的 Chief；不展示每次 NPC Run；不另建 NPC 列表；不加 Bot 图标或执行行。NPC 定义和维护在管理面</td>
+</tr>
+<tr>
+<td>用户委派的 Agent 工作</td>
+<td>Thread 里 @Bot、Agent 接单、关联自己的 Chat Run</td>
+<td>「运行中 N 分钟 · 步骤」「已接单」「待你回复」</td>
+<td>不虚构 Agent 名称</td>
+</tr>
+<tr>
+<td>普通人工 Task</td>
+<td>需求、Oncall</td>
+<td>状态 + 负责人；有交付时「等待评审」</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>现有字段的真实语义（列表 DTO，未改后端）：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">字段</th>
+<th scope="col">来源与语义</th>
+<th scope="col">列表怎么用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>assignee</code></td>
+<td>负责人，人</td>
+<td>次级信息「负责人 X」；看板卡片人员位置只放它</td>
+</tr>
+<tr>
+<td><code>createdBy</code> / <code>alarmCreated</code> / <code>autoCreated</code></td>
+<td>创建者；系统创建记为 Rook</td>
+<td>「X 创建于」，不等于执行者</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>Task 生命周期</td>
+<td><code>StatusIcon</code> + 状态文字；「进行中」不代表 Agent 在执行</td>
+</tr>
+<tr>
+<td><code>execution</code></td>
+<td>用户把自己 Chat Session 的最新 Run 关联到 Task（<code>owner/session/run</code>），列表只带 <code>state/createdAt/finishedAt/step/events/tokens</code></td>
+<td>运行中、失败、中断才提示；没有 Agent 或 Runtime 身份</td>
+</tr>
+<tr>
+<td><code>collaboration.claimant</code></td>
+<td><code>{ kind: 'rd' | 'agent', id }</code>；agent 时 id 是 Bot id，没有显示名</td>
+<td>只写「已接单」，不显示 Bot id</td>
+</tr>
+<tr>
+<td><code>collaboration.waitingOn</code></td>
+<td>接单方 <code>question</code> 未回复；只有 <code>canReview</code> 的人能 <code>reply</code></td>
+<td>「待你回复」（当前用户 <code>canReview</code>）或「待回复」</td>
+</tr>
+<tr>
+<td><code>collaboration.delivery</code> + <code>pendingDelivery</code></td>
+<td>交付待评审</td>
+<td>「等待评审 N 分钟 · MR !x」</td>
+</tr>
+<tr>
+<td><code>collaboration.canClaim</code></td>
+<td>当前用户可接单</td>
+<td>「可接单」</td>
+</tr>
+<tr>
+<td><code>collaboration.agentAuthorized</code></td>
+<td>Agent 凭据已绑定</td>
+<td>列表不显示</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>修正（只改表达，不改后端职责和权限）：</p>
+<ul>
+<li>看板卡片原把 <code>claimant</code> 或关联 Run 放进人员位置，并显示虚构的「Rook Agent」「Agent」。现只显示负责人。</li>
+<li>原提示「待 RD 回复」写错了回复方：提问来自接单方（可能是 RD），回复需要 <code>canReview</code>。现按当前用户权限写「待你回复」或「待回复」。</li>
+<li>TaskRow 与看板卡片共用 <code>taskHint</code>，每个 Task 最多一条提示，顺序：等待评审 → 待回复 → 运行中 → 失败/中断 → 可接单 → 已接单。succeeded/stopped 的 Run 不在列表显示，证据在 Thread。</li>
+<li>提示紧跟状态文字、不收缩；超长时自身省略，后面的 RK-ID、项目、创建者、负责人先被截断；标题独占一行，不会挤掉提示。</li>
+</ul>
+<p>图标价值：提示是文字加 5px 圆点（<code>data-live</code> 绿、<code>data-attention</code> 用 <code>--warn</code>），颜色只做辅助；不新增 Bot 图标、执行图标或执行行。</p>
+<p>缺口（本轮不做，不新增模型）：</p>
+<ul>
+<li>G1 列表回答不了「哪个 Agent 在执行」：<code>execution</code> 没有 Agent/Runtime 身份，<code>claimant</code> 只有 Bot id。最小后续方案是在列表投影里复用现有 Bot 目录，为 <code>claimant.kind='agent'</code> 附 Bot 显示名，为 <code>execution</code> 附 Runtime 名，并按当前用户可见性过滤；不建新表、不改触发权限。之后 TaskRow 可写「&lt;Bot&gt; 运行中」，并支持按 Agent 筛选（对齐 Linear 的 Delegate 筛选）。</li>
+<li>G2 NPC Run 不进入列表：<code>executions</code> 只来自用户关联。NPC 的输出、异常和待人工经 Thread 与收件箱到达，保持现状。</li>
+<li>G3「已接单」不区分 RD 和 Agent：<code>kind</code> 可区分但没有名称，随 G1 处理。</li>
+</ul>
+<p>本轮不宣称 Agent-first 完成：只落实了表达约束、字段语义和 G1–G3 缺口。</p>
+<h3 id="section-7">图标规范（V3.2 冻结）</h3>
 <p>沿用现有共享 <code>Icon</code>（<code>web/icons.tsx</code>，lucide-react）体系，不另起图标库。同级图标同尺寸、同线宽。</p>
 <div class="table-wrap"><table>
 <thead>
@@ -669,7 +782,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>列表、看板列头、Thread 摘要、状态筛选、创建对话框和属性中的状态都使用 <code>StatusIcon</code> + 同一文案（<code>statusText</code>）；禁止各处自画圆或只用色点。属性的原生 <code>select</code> 前显示当前状态的 <code>StatusIcon</code>。</li>
 <li>看板列头显示 <code>StatusIcon</code> + 一次列名（不再拼 <code>StatusBadge</code> 文案）。卡片不重复同列状态；只有「待办」列里的待规划卡片显示 <code>StatusIcon</code> + 「待规划」，与待办卡片区分。</li>
 </ul>
-<h3 id="section-7">图标清单（逐项价值审核，依据 icon-value-review.md）</h3>
+<h3 id="section-8">图标清单（逐项价值审核，依据 icon-value-review.md）</h3>
 <p>原型与实际一致的含义：同一位置、同一 Lucide 图标、同一可访问名称。「原型未含」的项以真实截图验收。</p>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
@@ -926,13 +1039,13 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<h3 id="section-8">看板</h3>
+<h3 id="section-9">看板</h3>
 <p>保持四列且固定列宽（删除 <code>.kanban-columns[data-filtered]</code> 变宽规则）。列的全部状态都被筛选排除时，列计数显示「—」、主体显示「已按筛选隐藏」与「显示全部」（把范围设为全部，与列表同步），仍可拖入；待办列只排除 planning/todo 之一时照常显示剩下的那个。拖拽中的卡片在占位列里显示到请求完成；完成后不符合筛选的任务离开视图并提示。删除列菜单里的「仅显示此列」（被状态多选取代）。列头加号只出现在可创建视图的「待办」「进行中」列，点击以该列状态打开创建对话框；「审核中」「已完成」不显示无动作的加号。</p>
-<h3 id="section-9">消息 Tab</h3>
+<h3 id="section-10">消息 Tab</h3>
 <p>隐藏消息 Tab 并删除前端根消息渲染：只删 <code>messages()</code>、<code>openReplies</code>、<code>.kanban-messages</code>、<code>.kanban-message-*</code> 与 <code>.kanban-board:has(&gt; .kanban-messages)</code>；保留 Thread 活动在用的 <code>.kanban-message</code> 基础规则、<code>taskSource</code>、<code>taskDate</code>（审查 A#8）。保留：<code>replyCount</code> DTO（TaskRow 右侧使用）、Thread 讨论、后端活动与收件箱，均不改。现在没有指向消息 Tab 的 URL，所以无深链需要迁移。D1 已确认。</p>
-<h2 id="section-10">3. 创建草稿</h2>
+<h2 id="section-11">3. 创建草稿</h2>
 <p><code>CreateTaskDialog</code> 在未带 <code>initial</code>（来自其他页面的建议内容）时，关闭对话框把标题、描述、项目和标签写入 <code>rook.kanban.createDraft:&lt;userId&gt;:&lt;projectId&gt;</code>（与未确认提交同一 localStorage + 内存回退机制）；下次在同一 Channel 打开时恢复。成功提交清除；新增「清空草稿」按钮显式丢弃。未确认提交的恢复优先于草稿。不加后端草稿表。</p>
-<h2 id="section-11">4. 文档与回归</h2>
+<h2 id="section-12">4. 文档与回归</h2>
 <ul>
 <li><code>UI_DESIGN.md</code> Work 表：「默认入口」「Channel 栏」「消息流」「根消息」「回复数」「列表/看板」替换为 V3.2 条款并写明取代 V3.1；<code>rules.md</code> 去掉「下一版」措辞中已实现的部分。</li>
 <li><code>scripts/check-kanban-task-ui.ts</code>：V3.1 parity 段（消息流）替换为 V3.2 parity：9 个任务视图 × {1440×900, 1920×1080, 402, 390, 320} 比较 pane/toolbar/行/图标 bounding rect；长标题/URL/多标签/无负责人/0 与多回复/空态/错误/键盘/深浅主题；默认排除 done、多状态、负责人、标签、搜索、排序跨页、列表/看板切换、刷新、状态变更、旧深链、保存视图、草稿恢复。</li>
@@ -940,7 +1053,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li><code>tests/kanban.test.ts</code>（已实现并通过）：隔离 MySQL 下 56 个任务跨两页，验证缺省=全部、<code>active</code> 排除 done、<code>all</code>、<code>done</code>、<code>todo|done</code> OR、<code>working</code> 别名、legacy 与 explicit 两种状态模式下 OR、assignee me/邮箱（含大写）/none（两种存储形态）、成员与管理员同结果、标签 AND、组合条件、<code>created_asc</code> 跨页无重无漏、<code>projectCounts</code> 在 asc 下完整、精确 RK-ID 搜索仍受状态约束、隐藏的 done 任务仍能按 id 打开、8 种非法参数 400、保存视图接受 <code>assignee</code>/<code>sort</code>。</li>
 <li>权限说明（审查 B#4）：列表本就没有行级可见性过滤，只遮罩反馈标题与描述；搜索匹配遮罩后的字段。新筛选不改变可见性，现有 <code>Kanban shows feedback handoffs…</code> 测试继续覆盖遮罩。</li>
 </ul>
-<h2 id="section-12">5. 验收门禁</h2>
+<h2 id="section-13">5. 验收门禁</h2>
 <p>原计划「验收门禁」全部保留。</p>
 <ul>
 <li>Work 页当前没有深色主题（<code>style.css:769-771</code> 只覆盖 chat 和 agents，审查 A#11）。深色截图只证明不出错、不变形，不标为「深色主题已验收」。</li>
@@ -948,9 +1061,10 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>同尺寸：同一视口、侧栏和 Thread 状态下，9 个任务视图的 pane、工具栏两行、首行 TaskRow、状态图标和回复图标的 bounding rect 一致（容差 ≤2px）。</li>
 <li>图标：rail 各入口 svg 均为 18×18 且 <code>stroke-width</code> 2，Work 为 <code>ListChecks</code>；Work 导航 svg 均为 16px；工具栏同级操作 svg 均为 14px；所有状态位置渲染 <code>StatusIcon</code>（16px）且 5 种形状互不相同，页面不再出现 <code>.kanban-status-dot</code>。</li>
 <li>图标语义：rail 顺序与图标为 新会话 <code>MessageSquarePlus</code>、自动化任务 <code>Clock</code>、工作 <code>ListChecks</code>、Bots <code>Bot</code>、CPU 资源 <code>Cpu</code>、GPU 资源 <code>Gpu</code>、系统管理 <code>Settings</code>（后三项按权限）；任务视图图标按图标清单；内容页标题无图标；列头加号只在可创建的待办/进行中；列头列名只出现一次；卡片只有待规划显示状态；窄屏 Thread 只有一个返回动作。原型与真实页面用同一组 DOM 断言。</li>
-<li>单一状态筛选：不存在独立范围切换；默认摘要「状态：未完成」且请求带 <code>status=active</code>；「全部状态」后请求不带 status；最后一个选中项禁用；旧 saved view 无 status 打开为「全部」。</li>
+<li>Agent-first 提示：TaskRow 与看板卡片按 <code>taskHint</code> 顺序最多一条；waitingOn 对 <code>canReview</code> 用户显示「待你回复」、对其他人显示「待回复」，且优先于运行中；succeeded Run 不显示；页面不出现「Rook Agent」；看板卡片人员等于负责人；长标题下提示在 1440 与 320 宽度都可见且紧跟状态文字。</li>
+<li>单一状态筛选：不存在独立范围切换；默认摘要「状态：未完成」且请求带 <code>status=active</code>；「全部状态」后请求不带 status；最后一个选中项 <code>aria-disabled</code> 且点击不改变选择；旧 saved view 无 status 打开为「全部」。</li>
 </ul>
-<h2 id="section-13">审查记录</h2>
+<h2 id="section-14">审查记录</h2>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
@@ -982,21 +1096,22 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<h2 id="section-14">已按授权代为决定（可推翻）</h2>
+<h2 id="section-15">已按授权代为决定（可推翻）</h2>
 <ul>
 <li>A 评审/运行中允许看板（审查 A 推荐）。备选：显示切换但禁用看板。</li>
 <li>B 评审视图固定条件显示为禁用控件。备选：隐藏但保留占位。</li>
 <li>C 窄屏筛选单行横向滚动仍算常驻。备选：折叠成「筛选 (n)」按钮（违背「常驻」）。</li>
 </ul>
-<h2 id="section-15">已确认决策（用户 2026-12-10）</h2>
+<h2 id="section-16">已确认决策（用户 2026-12-10）</h2>
 <ul>
 <li>单一状态筛选：取消未完成/已完成/全部的独立切换，只保留状态多选控件；默认未完成，摘要「状态：未完成」；全选用控件内「全部状态」；最后一个选中项不可取消，零选不查询全部。</li>
 <li>D1 消息 Tab：只隐藏消息入口；删除重复的前端根消息展示可以接受；Thread 讨论、<code>replyCount</code> 和后端数据能力保留。</li>
 <li>D2 旧保存视图缺省 status：按既有语义解释为「全部」，不静默改变保存视图；新默认「未完成」只作用于未保存的普通视图。</li>
 <li>Work 一级导航图标：Lucide <code>ListChecks</code>，尺寸、线宽、选中态与其他一级导航一致；只改 Work 入口。</li>
 <li>图标规范与图标价值审核（icon-value-review.md）：按「图标规范」「图标清单」执行。</li>
+<li>Agent-first 与 NPC 边界：按「Agent-first 定位与执行信息」执行；本轮只改表达，G1–G3 记为后续。</li>
 </ul>
-<h2 id="section-16">待决策</h2>
+<h2 id="section-17">待决策</h2>
 <ul>
 <li>D3 最近更新排序：本期不做。备选：用现有 <code>ix_mtime</code> 做 <code>(mtime,id)</code> 键集分页（无需 DDL），接受通知写入刷新 mtime 与跨页漂移；或新增「最近活动时间」字段（需要 DDL）。</li>
 <li>D4 负责人「指定」候选：本期只从已加载任务的负责人和当前选择生成，不提供自由输入邮箱。服务端已接受邮箱参数，深链和保存视图可以指定任意负责人。备选：新增服务端负责人目录接口，或在下拉中加输入框。</li>
