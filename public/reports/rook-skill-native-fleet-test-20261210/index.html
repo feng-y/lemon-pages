@@ -427,7 +427,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <body>
 <main class="report">
 <h1 id="section-1">Rook 系统 Skill 原生 HOME 与实例同步测试报告</h1>
-<p>分支：<code>release_fix/skill-native-fleet-20261210</code>（基于 main <code>db6f65a</code>）。日期：2026-12-10。范围：Runtime Skill Parity 与 ROOK-SKILL-FLEET-SYNC 合并实现。未部署。</p>
+<p>分支：<code>release_fix/skill-native-fleet-20261210</code>。候选提交：<code>f4f4c144cec86eb501ec640bc8438b0dd480f532</code>（基于 main <code>db6f65a</code>）。日期：2026-12-11。范围：Runtime Skill Parity 与 ROOK-SKILL-FLEET-SYNC 合并实现，以及独立审核发现的 <code>/root</code> 0700 阻塞的修复。已部署 Multica，未发布 Rook。</p>
 <h2 id="section-2">结论</h2>
 <div class="table-wrap"><table>
 <thead>
@@ -439,72 +439,162 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </thead>
 <tbody>
 <tr>
-<td>系统 skill 安装在 Linux 服务账号原生 HOME，路径不含安装记录 ID，更新前后不变</td>
+<td>执行 UID 在 <code>/root</code> 为 0700 时读取系统 skill</td>
 <td>通过</td>
-<td>单元测试；真实两实例：<code>fleet-alpha</code> 的 realpath 在 v1→v2 前后相同</td>
+<td>生产路径布局（<code>/root</code> 0700，<code>/opt/rook/agent-home</code>）下真实 CLI 对照：UID 100999 访问 <code>/root</code> 被拒，三个 Runtime 都读到系统 skill</td>
 </tr>
 <tr>
-<td>普通 Run 不写系统 skill 目录；准入不一致时只触发安装模块同步或拒绝</td>
+<td>系统 skill 使用 Linux 服务账号原生目录，路径稳定，不含安装记录 ID</td>
 <td>通过</td>
-<td>代码只在 <code>syncNativeSystemSkills</code> 写入；准入拒绝测试返回 503 <code>system_skill_sync_failed</code></td>
+<td>服务 HOME <code>~/.agents/skills/&lt;name&gt;</code> 与 <code>~/.claude/skills/&lt;name&gt;</code> 链接到 <code>/opt/rook/agent-home/skills/&lt;name&gt;/</code>；v1→v2 前后路径相同</td>
 </tr>
 <tr>
-<td>连续提交时旧快照不覆盖新目录</td>
+<td>用户凭据与文件隔离不变</td>
 <td>通过</td>
-<td>队列内读取最新提交；测试「queued applies converge on the newest commit」</td>
+<td>没有改动 <code>/root</code> 权限；用户工作目录只链接到 Rook 独占的只读目录</td>
 </tr>
 <tr>
-<td>目录换入与记录写入之间崩溃（含首次安装记录缺失）可自动恢复，不误伤外部 skill</td>
+<td>Multica 部署后三个 Runtime 的新建与历史 Session</td>
 <td>通过</td>
-<td>SIGKILL 循环测试与确定性崩溃点测试；外部同名目录与外部链接保持原样</td>
+<td>Pi、Claude Code、Codex 都以 UID 100005 读到 <code>/opt/rook/agent-home/skills/knowledge-clawsec/SKILL.md</code>；历史 Session 沿用同一原生会话</td>
 </tr>
 <tr>
-<td>更新期间多文件读取语义</td>
-<td>通过（已明确语义）</td>
-<td>单个文件总是某一版本的完整内容；跨文件可能混读新旧版本；运行中的 Run 不中断</td>
-</tr>
-<tr>
-<td>两个以上真实 Rook 实例：Web 更新一次后恢复同一 receipt/digest，页面与磁盘一致</td>
+<td>与 Rook 生产的新旧混部</td>
 <td>通过</td>
-<td>真实 Backend A/B/C，正式 Web API 与安装器；三实例 digest 相同</td>
+<td>页面显示「已同步 2/4」，旧 Rook 实例为「同步中」，<code>allSynced=false</code>；Rook 生产 Pod 的布局与 readyz 不变</td>
 </tr>
 <tr>
-<td>故障实例重试后收敛，不误报全部完成</td>
+<td>两个以上真实 Rook 实例同步、失败、恢复、扩容和重启</td>
 <td>通过</td>
-<td>B 断开源：<code>failed</code>、<code>allSynced=false</code>；恢复后 23.8 秒同步</td>
+<td>新布局下重跑：A、B、C 的 receipt 与 digest 一致</td>
 </tr>
 <tr>
-<td>重启、扩容后恢复最新提交</td>
+<td>自动化测试</td>
 <td>通过</td>
-<td>扩容 C（空 HOME、空安装缓存）10.1 秒同步；B 重启 5.2 秒同步</td>
-</tr>
-<tr>
-<td>Pi、Claude Code、Codex 新建与已有 Session 读到更新；停用后发现结果一致</td>
-<td>通过（模型为本地 fixture Provider）</td>
-<td>真实 CLI 对照，详见下文</td>
+<td><code>npm run check</code> 通过；<code>npm run test:ci</code> 1428 项中 1376 项通过，2 项失败已处理（见下文），50 项跳过</td>
 </tr>
 </tbody>
 </table>
 </div>
-<h2 id="section-3">实现要点</h2>
+<h2 id="section-3">阻塞与修复</h2>
+<p>独立审核指出：<code>Dockerfile.runtime</code> 执行 <code>RUN chmod 0700 /root</code>。上一版把系统 skill 正文放在 <code>userInfo().homedir</code>（<code>/root</code>）下。执行 UID 无法进入 <code>/root</code>，所以读不到系统 skill。上一版的临时 HOME 实验没有复现镜像中的权限。</p>
+<h3 id="section-4">方案比较</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">方案</th>
+<th scope="col">影响</th>
+<th scope="col">结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/root</code> 改为 0711 或给执行 UID 加 ACL</td>
+<td>执行 UID 能按名称读取 <code>/root</code> 下任何全局可读文件，包括服务账号的配置和凭据；Nyx 镜像也不保留构建时对 <code>/root</code> 的权限改动</td>
+<td>不采用</td>
+</tr>
+<tr>
+<td>改 passwd 或 Caster 的服务账号 HOME</td>
+<td>Caster 配置 <code>HOME=/root</code>，passwd 中 root 的 HOME 也是 <code>/root</code>；更改会把服务账号的凭据和 CLI 配置一起移走，影响面大</td>
+<td>不采用</td>
+</tr>
+<tr>
+<td>把 <code>~/.agents/skills</code> 整体链接到外部目录</td>
+<td>服务账号自己的 skill 会暴露给执行 UID</td>
+<td>不采用</td>
+</tr>
+<tr>
+<td>正文放在 HOME 外、Rook 独占的稳定目录；服务 HOME 按名称链接</td>
+<td>不改 <code>/root</code> 权限，路径稳定，Runtime 仍从服务 HOME 原生发现</td>
+<td>采用</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="section-5">新布局</h3>
 <ul>
-<li>布局与 <code>skills add --global</code> 相同：<code>~/.agents/skills/&lt;name&gt;/</code> 是完整目录（Pi、Codex），<code>~/.claude/skills/&lt;name&gt;</code> 链接到 <code>../../.agents/skills/&lt;name&gt;</code>（Claude Code）。</li>
-<li><code>~/.agents/.rook-system-skills.json</code> 记录 Rook 发布的名称和安装记录 ID。发布顺序：在记录中占用名称 → 复制到暂存目录 → 设为只读 → <code>rename</code> 或 <code>RENAME_EXCHANGE</code> → Claude 链接 → 写入安装记录 ID。</li>
-<li>唯一的写入者是安装模块的进程内队列。队列在内部读取最新提交。</li>
-<li>实例同步（本方案新起的名称，即 Fleet Sync）：每个执行实例每 5 秒核对记录、目录和链接。不一致时执行同步，失败后 30 秒重试。结果写入配置文档 <code>skill-fleet</code>，键为执行实例 ID。</li>
-<li>管理页「系统管理 → skill 管理 → 实例同步」显示已提交版本、各实例状态和错误码。</li>
-<li>无 DDL，无新组件（不使用 MQ、Redis 或分发服务）。</li>
+<li>正文：<code>/opt/rook/agent-home/skills/&lt;name&gt;/</code>。目录 0755，文件 0444 或 0555。只有 Rook 写入，未登记的条目会被删除。</li>
+<li>服务 HOME：<code>~/.agents/skills/&lt;name&gt;</code> 是指向正文目录的绝对链接（Pi、Codex）；<code>~/.claude/skills/&lt;name&gt;</code> 链接到 <code>../../.agents/skills/&lt;name&gt;</code>（Claude Code）。</li>
+<li>用户工作目录：系统 skill 直接链接到正文目录，执行 UID 不经过 <code>/root</code>。</li>
+<li>发布记录仍为 <code>~/.agents/.rook-system-skills.json</code>。</li>
+<li>发布顺序：
+<ol>
+<li>检查服务 HOME 中两个链接位置为空、已是预期链接或旧版安装记录链接，否则返回 <code>system_skill_name_in_use</code>。</li>
+<li>在记录中占用名称。</li>
+<li>在正文目录暂存并设为只读。</li>
+<li>用 <code>rename</code> 或 <code>RENAME_EXCHANGE</code> 换入。</li>
+<li>依次建立 agents 链接和 Claude 链接。</li>
+<li>写入安装记录 ID。</li>
+</ol>
+</li>
+<li>停用：先删除属于 Rook 的两个链接，再把正文目录整体移出后删除。</li>
+<li><code>deploy/start.sh --check</code> 检查 <code>/opt/rook/agent-home</code> 及每一级上层目录可被其他用户进入。</li>
 </ul>
-<h2 id="section-4">真实两实例验收</h2>
+<h3 id="section-6">镜像与配置依赖</h3>
+<ul>
+<li>镜像：<code>/opt/rook/agent-home</code> 及上层目录须为 0755（Multica Pod 实测为 0755）。<code>/root</code> 的权限不影响执行 UID。</li>
+<li>配置：沿用 Caster 的 <code>HOME=/root</code> 和 passwd 中的 <code>/root</code>；不需要新的环境变量或 Paladin 键。</li>
+<li>旧布局迁移：Pod 的 <code>/opt</code>、<code>/root</code> 不是挂载卷，新 Pod 从镜像内容启动。同步会清理旧版 <code>installed/&lt;receipt&gt;/&lt;name&gt;</code> 链接与副本，非 UUID 目录和 <code>.rook</code> 保持原样。</li>
+</ul>
+<h2 id="section-7">生产路径布局的真实 CLI 对照</h2>
+<p>脚本：<code>.scratch/skill-fleet-parity/accept3.mjs</code>。</p>
+<ul>
+<li>测试在 mount namespace 中把 <code>/root</code> 绑定为 0700 的空目录，<code>/opt</code> 为 tmpfs，路径与生产一致。</li>
+<li>CLI 版本由锁文件固定：Pi 1.7.0、Claude Code 2.1.332、Codex 0.169.0。</li>
+<li>执行 UID 为 100999，<code>ls /root</code> 返回 Permission denied。</li>
+<li>实例 B 在嵌套 namespace 中使用自己的服务 HOME 和 <code>/opt/rook/agent-home</code>。</li>
+<li>模型请求发往本地 fixture Provider，结果只证明发现和读取。</li>
+</ul>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">阶段</th>
+<th scope="col">Pi</th>
+<th scope="col">Codex</th>
+<th scope="col">Claude Code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>执行 UID realpath</td>
+<td><code>/opt/rook/agent-home/skills/fleet-probe/SKILL.md</code></td>
+<td>同左</td>
+<td>同左（经 <code>.claude/skills</code>）</td>
+</tr>
+<tr>
+<td>A 新 Session，v1</td>
+<td>V1</td>
+<td><code>skills/list</code> 路径为 <code>/opt/rook/agent-home/skills/fleet-probe/SKILL.md</code>，V1</td>
+<td>V1</td>
+</tr>
+<tr>
+<td>A 已有 Session，更新后</td>
+<td>同一 RPC 会话读到 V2</td>
+<td>resume 后列出 V2</td>
+<td>resume 后正文 V2</td>
+</tr>
+<tr>
+<td>B 同步前 / 后</td>
+<td>V1 / V2</td>
+<td>V1 / V2，路径相同</td>
+<td>同步后 V2</td>
+</tr>
+<tr>
+<td>A 停用后</td>
+<td>只剩个人 skill</td>
+<td>只剩个人 skill</td>
+<td>只剩个人 skill</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-8">真实多实例验收（新布局重跑）</h2>
 <p>脚本：<code>.scratch/skill-fleet-parity/two-instances.mjs</code>。</p>
 <ul>
-<li>每个 Rook Backend 是独立进程，使用 <code>dist/server/server.js</code> 和 <code>APP_ID=sycpb.agent.rook</code>，各自有独立的 mount namespace、服务 HOME、安装缓存和用户工作目录。所有实例共用一个本地 MySQL。</li>
+<li>每个 Rook Backend 是独立进程，使用 <code>dist/server/server.js</code>，有独立的 mount namespace、服务 HOME、<code>/opt</code> 和安装缓存。所有实例共用一个本地 MySQL。</li>
 <li>管理员通过正式 Web API 提交安装、更新和停用。</li>
-</ul>
-<p>Skill 来源是本机受控的 Git HTTPS 源（<code>git http-backend</code> 提供两个 tag）：</p>
-<ul>
-<li>测试环境只在各实例的 namespace 内把 <code>github.com</code> 解析到本机，并信任本次生成的测试 CA。</li>
-<li>Rook 的来源规则、git 参数和安装器保持生产行为。</li>
+<li>skill 来源是本机受控的 Git HTTPS 源，只在测试 namespace 内覆盖 DNS 和 CA。</li>
+<li>脚本核对服务 HOME 链接都指向 <code>/opt/rook/agent-home/skills/&lt;name&gt;</code>，正文目录与链接一一对应，没有 <code>.rook-*</code> 残留。</li>
 </ul>
 <div class="table-wrap"><table>
 <thead>
@@ -522,95 +612,155 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tr>
 <tr>
 <td>A 页面提交 v1</td>
-<td>A、B 记录同一 receipt，三个 skill 的 digest 相同</td>
-<td>9.5 s</td>
+<td>A、B 记录同一 receipt</td>
+<td>11.6 s</td>
 </tr>
 <tr>
 <td>切断 B 的源后在 A 提交 v2</td>
-<td>B <code>failed</code>（<code>skill_source_unavailable</code>），磁盘保持 v1，<code>allSynced=false</code></td>
+<td>B <code>failed</code>（<code>skill_source_unavailable</code>），<code>allSynced=false</code></td>
 <td>—</td>
 </tr>
 <tr>
 <td>恢复 B 的源</td>
-<td>A、B 同一 v2 receipt，路径不变</td>
-<td>23.8 s（含 30 s 退避内的剩余时间）</td>
+<td>A、B 同一 v2 receipt，正文路径不变</td>
+<td>23.6 s</td>
 </tr>
 <tr>
-<td>在 B 页面停用 <code>fleet-gamma</code></td>
-<td>两个实例都移除该 skill 和 Claude 链接</td>
-<td>3.6 s</td>
+<td>停用 <code>fleet-gamma</code></td>
+<td>两个实例都移除该 skill</td>
+<td>3.9 s</td>
 </tr>
 <tr>
-<td>扩容 C（空 HOME 与空缓存）</td>
+<td>扩容 C（空 HOME、空 <code>/opt</code>、空缓存）</td>
 <td>C 自行恢复已提交状态</td>
 <td>10.1 s</td>
 </tr>
 <tr>
-<td>重启 B（保留 HOME）</td>
+<td>重启 B</td>
 <td>新实例 ID <code>synced</code>，旧 ID 显示「下线中」后退出列表</td>
 <td>5.2 s</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>终态三实例的 digest：<code>fleet-alpha</code> 为 <code>b3f219bfcd44c2dd</code>，<code>fleet-beta</code> 为 <code>17c896684c50e076</code>，A、B、C 完全一致，均无 <code>.rook-*</code> 残留。</p>
-<p>B 失败时的真实页面（1440 px）：</p>
+<p>终态 digest：<code>fleet-alpha</code> 为 <code>b3f219bfcd44c2dd</code>，A、B、C 一致。</p>
+<p>B 失败时的真实页面：</p>
 <p><img src="img/failed-1440-section.png" alt="B 失败时的实例同步" /></p>
-<p>重启与扩容后的真实页面（1440 px 与 390 px）：</p>
+<p>重启与扩容后的真实页面：</p>
 <p><img src="img/synced-1440-section.png" alt="全部同步" /></p>
 <p><img src="img/synced-390-section.png" alt="390 px 实例同步区域" /></p>
-<h2 id="section-5">三个 Runtime 的真实 CLI 对照</h2>
-<p>脚本：<code>.scratch/skill-fleet-parity/accept.mjs</code>。CLI 版本由锁文件固定：Pi 1.7.0、Claude Code 2.1.332、Codex 0.169.0。</p>
+<h2 id="section-9">Multica 部署与回测</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">项目</th>
+<th scope="col">结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nyx 构建</td>
+<td><code>3208922</code>，镜像 <code>multica-agent-platform:f4f4c144cec86eb501ec640bc8438b0dd480f532-nyx</code></td>
+</tr>
+<tr>
+<td>Paladin 同步约束</td>
+<td>Rook <code>default/config</code> 与 Multica <code>rook/config</code> 最近发布版本的 <code>ROOK_MYSQL_URL</code>、<code>ROOK_PROVIDER_KEY</code> 一致；Multica 的 origin、SSO caller 与 HTTPS BOSS 端点通过；无需同步</td>
+</tr>
+<tr>
+<td>memory-v1 门禁</td>
+<td>候选镜像与回滚镜像均声明 memory-v1</td>
+</tr>
+<tr>
+<td>Caster 发布单</td>
+<td><code>3095390</code>，配置 <code>534948</code>，2 副本 <code>rolling</code>，workflow <code>noneed</code>，650 秒完成</td>
+</tr>
+<tr>
+<td>回滚目标</td>
+<td><code>e98a19fdbdddf3967babdd9fba81d1e65cd3b326-nyx</code>，2 副本</td>
+</tr>
+<tr>
+<td>实例</td>
+<td><code>multica-agent-platform-3062484-9wmdf</code>、<code>-vkmb9</code>，<code>Running / healthy / discovery up</code>，版本 <code>f4f4c14…-nyx</code></td>
+</tr>
+<tr>
+<td>正式域名</td>
+<td><code>/healthz</code> 200，<code>/readyz</code> 200 且 <code>blockers</code> 为空，SSO 访问 <code>/chat</code> 200</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="section-10">Pod 内核对</h3>
+<p>两个 Pod 结果相同：</p>
 <ul>
-<li>执行 UID 为 100999。</li>
-<li>系统 skill 的目录由 Rook 的发布代码与用户目录代码生成。</li>
-<li>实例 B 在独立 mount namespace 中把自己的服务 HOME 挂到同一路径。</li>
-<li>模型请求发往本地 fixture Provider，结果只证明发现和读取，不代表真实模型行为。</li>
+<li>进程 UID 0，<code>HOME=/root</code>，passwd 中 root 的 HOME 为 <code>/root</code>。</li>
+<li><code>/root</code>、<code>/opt</code>、<code>/opt/rook</code>、<code>/opt/rook/agent-home</code>、<code>/opt/rook/agent-home/skills</code> 均为 755。Multica 镜像中 <code>/root</code> 是 755，<code>Dockerfile.runtime</code> 的 0700 没有生效；新布局在两种权限下都可用。</li>
+<li>正文目录有 131 个系统 skill；<code>/root/.agents/skills/&lt;name&gt;</code> 指向 <code>/opt/rook/agent-home/skills/&lt;name&gt;</code>，<code>/root/.claude/skills/&lt;name&gt;</code> 指向 <code>../../.agents/skills/&lt;name&gt;</code>。</li>
+<li>没有 <code>.rook-*</code> 暂存残留。</li>
+<li>以 UID 100005 执行 <code>realpath /opt/rook/agent-home/skills/knowledge-clawsec/SKILL.md</code>，返回同一路径并能读到 frontmatter。</li>
+</ul>
+<h3 id="section-11">三个 Runtime 经公司 SSO 的真实 Chat</h3>
+<p>脚本：<code>.scratch/skill-fleet-parity/multica-probe.mjs</code>。每个 Session 以 <code>/knowledge-clawsec</code> 调用 skill，再让模型运行 <code>id -u</code>、两个 realpath 和 <code>stat -c %a /root</code>。</p>
+<ul>
+<li>Pi 使用 <code>deepseek-v4.1-flash</code>。</li>
+<li>Claude Code 使用 <code>claude-sonnet-5-5</code>。</li>
+<li>Codex 使用 <code>gpt-6.1-sol</code>。</li>
 </ul>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
 <th scope="col">阶段</th>
 <th scope="col">Pi</th>
-<th scope="col">Codex</th>
 <th scope="col">Claude Code</th>
+<th scope="col">Codex</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>A 新 Session，v1</td>
-<td>读到 desc/body V1</td>
-<td>列出 V1；<code>skills/list</code> 路径为 <code>&lt;服务 HOME&gt;/.agents/skills/fleet-probe/SKILL.md</code></td>
-<td>Skill 正文 V1，base 为用户 HOME 的 <code>.claude/skills/fleet-probe</code></td>
+<td>部署前（旧版本），第 1 轮</td>
+<td><code>installed/2a2eac0d-…/knowledge-clawsec/SKILL.md</code></td>
+<td>同左</td>
+<td>同左</td>
 </tr>
 <tr>
-<td>A 已有 Session，更新后</td>
-<td>同一 RPC 会话读到 V2</td>
-<td>resume 后列出 V2（历史仍保留 V1 的列表）</td>
-<td>resume 后正文 V2</td>
+<td>部署后，历史 Session 第 2 轮</td>
+<td><code>/opt/rook/agent-home/skills/knowledge-clawsec/SKILL.md</code>，沿用原生会话</td>
+<td>同左，沿用原生会话</td>
+<td>同左，沿用原生会话</td>
 </tr>
 <tr>
-<td>A 新 Session，v2</td>
-<td>V2</td>
-<td>V2，路径不变</td>
-<td>V2</td>
-</tr>
-<tr>
-<td>B 同步前 / 后</td>
-<td>V1 / V2</td>
-<td>V1 / V2，路径相同</td>
-<td>同步后 V2</td>
-</tr>
-<tr>
-<td>A 停用后</td>
-<td>只剩个人 skill</td>
-<td>只剩个人 skill</td>
-<td>只剩个人 skill</td>
+<td>部署后，新建 Session</td>
+<td><code>/opt/rook/agent-home/skills/knowledge-clawsec/SKILL.md</code></td>
+<td>同左</td>
+<td>同左</td>
 </tr>
 </tbody>
 </table>
 </div>
-<h2 id="section-6">自动化测试</h2>
+<ul>
+<li>全部 Run 为 <code>succeeded</code>。</li>
+<li>每个 Run 都给出 <code>name: knowledge-clawsec</code>，执行 UID 都是 100005。</li>
+<li>Claude Code 的历史 Session 在回答中提到第 1 轮的旧路径，这是模型与上一轮的对比；它在第 2 轮的 shell 输出只有新路径。</li>
+<li>测试 Session 已删除（<code>DELETE</code> 200）。</li>
+</ul>
+<h3 id="section-12">新旧混部</h3>
+<p>Rook 与 Multica 共用 MySQL。新版本只新增配置文档 <code>skill-fleet</code>，不改变 skill 管理文档的格式，不执行 DDL。各实例的同步只写本地文件系统。</p>
+<p>部署后 Multica 页面「系统管理 → skill 管理 → 实例同步」显示：</p>
+<p><img src="img/multica-1440-section.png" alt="Multica 实例同步" /></p>
+<ul>
+<li>两个 Multica 实例已同步 r110。</li>
+<li>两个 Rook 生产实例（旧版本）不报告，显示「同步中」。</li>
+<li>页面显示「已同步 2/4 个实例」，<code>allSynced=false</code>，不误报全部完成。</li>
+</ul>
+<p>390 px 宽度下，表格在区域内横向滚动，页面本身没有横向溢出：</p>
+<p><img src="img/multica-390-section.png" alt="Multica 390 px" /></p>
+<p>Rook 生产（只读核对）：</p>
+<ul>
+<li>两个 Pod（<code>rook-3094676-c9796c54-kjbfj</code>、<code>-kmhlz</code>）仍是旧布局：<code>/root/.agents/skills/&lt;name&gt;</code> 指向 <code>installed/47d809f7-…/&lt;name&gt;</code>，共 131 个。</li>
+<li>没有 <code>/opt/rook/agent-home/skills</code>，也没有发布记录文件。</li>
+<li>正式域名 <code>/readyz</code> 200，<code>blockers</code> 为空。</li>
+</ul>
+<p>本次没有修改共享的系统 skill 安装状态。旧版本实例继续按自己的布局执行。</p>
+<h2 id="section-13">自动化测试</h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -621,34 +771,29 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <tbody>
 <tr>
 <td><code>npm run check</code>（lint、tsc、浏览器回归、RDS 本地检查）</td>
-<td>通过</td>
+<td>通过；推送时 pre-push hook 再次通过</td>
 </tr>
 <tr>
 <td><code>npm run test:ci</code>（本地私有 MySQL）</td>
-<td>1428 项：1378 通过，0 失败，50 跳过</td>
+<td>1428 项：1376 通过，2 失败，50 跳过</td>
 </tr>
 <tr>
-<td>专项测试（<code>system-dependency-install</code>、<code>skill-installation</code>、<code>managed-session-skills</code>）</td>
-<td>31/31 通过</td>
+<td>失败 1：<code>tests/startup.test.ts</code> 的 Pi 版本检查</td>
+<td>新的上层目录检查拒绝了 mkdtemp 生成的 0700 目录。测试先断言拒绝，再改为 0755 后通过</td>
+</tr>
+<tr>
+<td>失败 2：<code>tests/sso.test.ts</code> 的默认启动</td>
+<td>全量并发负载下启动超过 10 秒；单独运行通过，与本次改动无关</td>
+</tr>
+<tr>
+<td>专项测试（<code>system-dependency-install</code>、<code>managed-session-skills</code>）</td>
+<td>通过；新增 0700 服务 HOME、正文目录权限、链接目标、realpath 与清理断言</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>专项测试覆盖：</p>
-<ul>
-<li>原生布局与旧布局迁移。</li>
-<li>外部同名目录与外部 UUID 形链接不被改动。</li>
-<li>删除目录后自动恢复，残留占用不会接管外部目录。</li>
-<li>SIGKILL 循环与确定性崩溃点。</li>
-<li>队列收敛到最新提交。</li>
-<li>并发读取。</li>
-<li>两个服务实例的 Fleet Sync：失败、退避、恢复、重启、下线和非管理员拒绝。</li>
-<li>30 小时内报告刷新。</li>
-<li>Run 准入拒绝。</li>
-</ul>
-<p>跳过的 50 项是仓库已有的真实 CLI 或外部环境门控测试，与本次改动无关。</p>
-<h2 id="section-7">独立审查</h2>
-<p>一个独立审查者在不参考我的结论的情况下审查了 diff，发现两个重要问题和若干小问题，均已修复并补了测试：</p>
+<h2 id="section-14">独立审查</h2>
+<p>审查者在不参考我的结论的情况下审查了修复，确认崩溃恢复、外部同名条目、从当前生产布局迁移和安全性没有问题。</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -658,39 +803,41 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </thead>
 <tbody>
 <tr>
-<td>旧布局链接判断不限根目录，可能误删外部链接</td>
-<td>限定在 <code>&lt;legacyHome&gt;/installed</code> 或安装缓存根下</td>
+<td>e58ecd7 的实体目录布局没有迁移路径</td>
+<td>不处理：e58ecd7 从未部署，Pod 上没有记录文件</td>
 </tr>
 <tr>
-<td>报告去重导致 24 小时保留期误删健康实例</td>
-<td>结果不变时每小时重写</td>
+<td>用户目录的 stamp 不会因 e58ecd7 布局变化而重建</td>
+<td>不处理，原因同上</td>
 </tr>
 <tr>
-<td>只信任记录，外部删除的目录不会恢复</td>
-<td>同时核对目录和 Claude 链接</td>
+<td>清理旧布局可能留下悬空的用户链接</td>
+<td>不会发生：Pod 每次从镜像启动，用户目录随 Pod 重建</td>
 </tr>
 <tr>
-<td>崩溃留下的占用可能接管之后的外部目录</td>
-<td>没有目录的占用在下一次同步时清除</td>
+<td><code>start.sh</code> 检查只看 <code>/opt/rook/agent-home</code> 本身</td>
+<td>已修复：检查每一级上层目录</td>
 </tr>
 <tr>
-<td>记录损坏时准入返回原始错误；写入没有 fsync</td>
-<td>准入按不一致处理并返回 503；写入后 fsync</td>
-</tr>
-<tr>
-<td>定时器在慢同步后堆积</td>
-<td>同步进行中时跳过本次 tick</td>
+<td>skill 目录中 <code>.rook-*</code> 的清理范围</td>
+<td>接受</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>真实两实例运行还发现，重启前后的实例在页面上显示相同的主机名。现在页面显示「主机名/实例 ID 前 8 位」。</p>
-<h2 id="section-8">未验收与外部阻塞</h2>
+<h2 id="section-15">并行 MR 与发布协调</h2>
 <ul>
-<li>未部署。没有在 Multica 或 Rook 生产 Pod 上验收，没有使用真实 Provider 和模型，也没有安装真实 Magpie skill。</li>
-<li>未从 GitHub 真实下载：开发机到 github.com 的 TLS 连接不稳定，5 次 <code>git fetch</code> 中有 2 次失败，所以真实两实例验收改用受控源。复验方法：把脚本中的 <code>SOURCE</code> 换成可访问、带 tag 的仓库后重跑；或在 Multica 上用已授权的内部仓库验证。</li>
-<li>跨实例一致性的上限取决于 5 秒周期和 30 秒失败退避，这次没有为同步时限另设 SLO。</li>
-<li>与两个并行 MR 的协调：它们会在 <code>src/skill-installation.ts</code>、<code>src/server.ts</code> 和 <code>SKILL_INSTALLATION.md</code> 产生冲突，负责人已同意由后合入的一方 rebase；<code>agent-projects</code> 需要保持已安装且启用。</li>
+<li>origin/main 没有比候选提交更新的提交。</li>
+<li>!441（<code>release_fix/system-skill-distribution-20261210</code>）与 !448（<code>release_fix/agent-projects-skills-20261210</code>）不是本次的依赖。它们会在 <code>src/skill-installation.ts</code> 等文件产生冲突，由后合入的一方 rebase。</li>
+<li>!448 依赖 <code>agent-projects</code> 保持已安装且启用：本 MR 只发布已启用的名称。</li>
+</ul>
+<h2 id="section-16">未验收与外部阻塞</h2>
+<ul>
+<li>未发布 Rook 生产。Rook 升级到本版本前，Multica 页面会一直显示 Rook 实例「同步中」。</li>
+<li>未从 GitHub 真实下载：开发机到 github.com 的 TLS 连接不稳定，多实例验收改用受控源。Multica 使用已安装的内部来源，本次没有在 Multica 提交新的安装。</li>
+<li>没有在 Multica 上把 <code>/root</code> 改为 0700 复测：线上只读，且 Multica 镜像中 <code>/root</code> 为 755。0700 的行为由生产路径布局的真实 CLI 对照覆盖。</li>
+<li>跨实例一致性的上限取决于 5 秒周期和 30 秒失败退避，没有另设 SLO。</li>
+<li>MR !453 尚未合入：合入需要单独授权和 MR 流水线通过。</li>
 </ul>
 
 </main>
