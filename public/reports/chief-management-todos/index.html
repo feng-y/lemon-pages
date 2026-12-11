@@ -427,7 +427,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <body>
 <main class="report">
 <h1 id="section-1">Chief / Agent 管理能力 Todo</h1>
-<p>更新：2026-12-11，第一轮真实接管复盘。</p>
+<p>更新于 2026-12-11。Chief 已接管此表，保留 CT-01 至 CT-07 的原编号。七项均开放。</p>
 <p><strong>目标：减少用户和 ChatGPT 对日常研发的代查、代催、代决策、代清理。</strong> 本页只跟踪 Chief 产品的管理能力缺口，不复制各研发项目的任务状态或授权。产品 Roadmap、已有实施任务及实际项目记录仍是对应事实源。</p>
 <h2 id="section-2">当前 Todo</h2>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
@@ -444,25 +444,25 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <td>CT-01</td>
 <td>P0</td>
 <td>已复现，待修复</td>
-<td>M0/M1 · 决策</td>
+<td>M0/M1 决策，关联 CT-02 的旧 Ask</td>
 </tr>
 <tr>
 <td>CT-02</td>
 <td>P0</td>
-<td>已复现，待修复</td>
-<td>M0/M1 · 自主恢复</td>
+<td>原 Worker 已恢复，仍待修复派发门</td>
+<td>Chief 自举</td>
 </tr>
 <tr>
 <td>CT-03</td>
 <td>P0</td>
-<td>已有隔离基线，待实现</td>
-<td>M0 · 原生交互</td>
+<td>已有隔离基线，待登记及实现</td>
+<td>Worker 原生问题处理</td>
 </tr>
 <tr>
 <td>CT-04</td>
 <td>P1</td>
 <td>已复现，待闭环</td>
-<td>M1 · Agent 退役</td>
+<td>原负责 Chief</td>
 </tr>
 <tr>
 <td>CT-05</td>
@@ -473,14 +473,14 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <tr>
 <td>CT-06</td>
 <td>P0</td>
-<td>已发现迁移阻塞</td>
-<td>M0 · TS 自举</td>
+<td>已复现依赖检查缺口，待实现</td>
+<td>Chief 自举</td>
 </tr>
 <tr>
 <td>CT-07</td>
 <td>P1</td>
-<td>待定位</td>
-<td>M0/M1 · 持续触发与回执</td>
+<td>已核实结算与业务结果不同步，触发延迟待定位</td>
+<td>M0/M1 持续触发与回执</td>
 </tr>
 </tbody>
 </table>
@@ -488,30 +488,33 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <h3 id="section-3">CT-01　过期 Ask 自动失效</h3>
 <p><strong>问题与证据：</strong> Bot 专项的一个 MR 已 merged，Chief 仍等待合入许可；Skill 专项的候选提交已变化，旧 Ask 却绑定之前的提交。两位 Chief 已收到核实结果，消息已结算，但旧 Ask 仍处于 blocked。不能靠用户回答一个已经失效的问题恢复任务。</p>
 <p><strong>行动：</strong> 复用决策记录和证据版本，识别已完成、候选变化、授权条件变化等失效原因，记录作废依据，重新评估下一步。没有新增授权时只推进已获授权的工作；需要新决定才生成新 Ask。RC7 过渡处置与 TS 产品修复区分。</p>
+<p>Chief 自举也复现了同类阻塞。原恢复问题已失效，RC7 仍保留待答 Ask 并拦截派发。</p>
 <p><strong>验收：</strong> 用上述两个真实形态回归：已合入不再次合入；提交变化不复用旧授权；旧 Ask 不计入待处理；有剩余工作时原 Chief 自主续推。重启及晚到的旧答复不能重新激活失效决策。</p>
 <h3 id="section-4">CT-02　常规恢复不转嫁给用户</h3>
-<p><strong>问题与证据：</strong> Chief 自举的开发 Agent 已回到 done 并返回新证据，旧 Ask 仍要求用户选择 provider 限流时是否重试。已通知 Chief 自主判断，消息结算后仍需复核实际恢复。</p>
+<p>Chief 核实原 Worker 已恢复并交付，原派发已确认，无需重试。RC7 仍保留旧 Ask，并拒绝由受管终端录入答复。Chief 继续复查正式登记和派发门状态。</p>
 <p><strong>行动：</strong> 先读原生会话和最新事实；对暂时限流、可逆重试、已有授权内的恢复由 Chief 决定；保留失败边界、重试条件和必要回执。永久阻塞、权限变化或重大选择才上报具体决定。</p>
 <p><strong>验收：</strong> 在真实暂时失败和恢复场景中，不要求用户重复选择，原 Worker 继续；真实新增授权仍能形成 Ask；不反复重试、不误报完成。</p>
 <h3 id="section-5">CT-03　处理 Worker 原生交互问题</h3>
 <p><strong>问题与证据：</strong> 已有真实 Claude Code AskUserQuestion 隔离基线：控制方能用原生按键选择一个已有授权的选项，并核对 Worker 只收到一次答案；Chief 自主处理、重启去重尚未通过。当前 RC7 尚有登记限制。</p>
-<p><strong>行动：</strong> 沿用 chief-worker-question-control.md 和 M0 已有方案，补齐读取原生问题、识别当前调用、选择合法选项、提交并核对真实回执。普通技术判断由 Chief 处理；新增权限或契约变更才 Ask。不得将终端文本当成用户授权。</p>
+<p><strong>行动：</strong> 沿用 M0 的 Worker 原生问题处理方案，补齐读取原生问题、识别当前调用、选择合法选项、提交并核对真实回执。普通技术判断由 Chief 处理；新增权限或契约变更才 Ask。不得将终端文本当成用户授权。</p>
+<p>Chief 核实登记脚本通过语法检查，实施 Todo 仍待登记。现有 Thread Agent 继续原职责。</p>
 <p><strong>验收：</strong> 原生真实问题中，合法选项确实只被接收一次；过期调用、错误选项、重复动作、重启均有判别；不允许的选项不提交；Worker 恢复并报告实际结果。</p>
 <h3 id="section-6">CT-04　已交付 Agent 正常退役</h3>
 <p><strong>问题与证据：</strong> Work 专项的发布回测 Agent 已返回发布回测报告，但仍 live/done；存在未提交输入与一个 Monitor，不能直接退出。Chief 已记录 RetirePending，需完成交接并核对退出。</p>
 <p><strong>行动：</strong> 复用现有退役职责：先确认真实交付、剩余职责和在途监控，处理草稿/交接；对正确的原生 Session 执行正常退出，读回结果。不得把 done 当成项目完成或用强杀代替正常退出。</p>
 <p><strong>验收：</strong> 同一 Worker 的交付与报告可追溯；无未完职责时正常退出，原会话返回 finished / exit_code=0 / signal=null；需要保留时显示具体理由。无需 ChatGPT 代清理。</p>
 <h3 id="section-7">CT-05　Thread 协作 UI 与实际状态一致</h3>
-<p><strong>问题与证据：</strong> 原开发 Agent 正在开发统一 Thread 视图；已提交讨论交接及统一 Agents/Asks 投影，后续 UI 修改仍在工作树。当前缺少最终浏览器及真实交互验收。</p>
+<p>Chief 核实原开发 Agent 正在开发统一 Thread 视图。该分支已提交讨论交接及统一 Agents/Asks 投影，后续改动仍在工作树。浏览器和真实交互验收待完成。</p>
 <p><strong>行动：</strong> 沿用原 Thread 交互设计：从现有 ChatGPT 讨论交办而非手填方案，Thread 内对话、Agent、待处理卡片、进度与各 Agent 时间轴一致；全局仅汇总。待处理仅计真实未决，活跃与待处理不能混用。</p>
 <p><strong>验收：</strong> 以真实交办→Chief 接收→Worker 执行→回复→用户必要决策→恢复的浏览器回测确认；UI 与实际记录、数字、输入、动作回执对应。仅截图相似或 API 成功不算通过。</p>
 <h3 id="section-8">CT-06　TS 自举迁移必须保持管理行为</h3>
-<p><strong>问题与证据：</strong> 自举开发 Agent 的离线检查指出 TS 不满足 external-hooks → ts-bootstrap 的依赖约束；当前未完成真实原生迁移验证。不能据夹具通过宣称可切换。</p>
-<p><strong>行动：</strong> 沿用 ts-bootstrap 实施任务，修复依赖及恢复语义，保持同一 Goal、原生会话、任务、决策和动作回执，按现有方案完成独立检查；不迁移未验收的运行 Profile。</p>
+<p>Chief 在独立探针中核实，RC7 拒绝提前派发依赖任务，TS 向隔离测试替身写入一次。实际导入、原生迁移和旧动作去重仍待验证。派发门解除后，由原开发 Agent 继续修复依赖检查。</p>
+<p><strong>行动：</strong> 沿用 Chief 自举实施任务，修复依赖及恢复语义，保持同一 Goal、原生会话、任务、决策和动作回执，按现有方案完成独立检查；不迁移未验收的运行 Profile。</p>
 <p><strong>验收：</strong> 有依赖任务不得提前派发；迁移后既有 Worker、未决事项、动作去重及唤醒持续有效；用实际候选和真实原生运行证明，不用模拟或离线检查替代。</p>
 <h3 id="section-9">CT-07　消息入队、处理和业务结果必须可区分</h3>
-<p><strong>问题与证据：</strong> 本轮通过 RDC 提交四条管理消息，三条已结算但对应旧 Ask 仍在，Work 消息一度尚未分配 wake。消息入队、wake 完成不能代表实际问题关闭。首次调用还因 message ID 不符合 32 位小写十六进制契约失败，调用方已修正；该错误不单独判定为 Chief 产品缺陷。</p>
+<p><strong>问题与证据：</strong> 第一轮通过管理入口提交四条消息，三条已结算但对应旧 Ask 仍在，另有一条消息一度尚未分配 wake。首次调用还因 message ID 不符合 32 位小写十六进制契约失败，调用方已修正；该错误不单独判定为 Chief 产品缺陷。</p>
 <p><strong>行动：</strong> 复用 group/inbox/wake/action 记录，核对队列等待、唤醒、处理结论、实际任务推进及超时恢复。检查实际触发延迟；不能只因一次排队认定 driver 故障。接口调用方沿用合法 ID 和幂等契约。</p>
+<p>Chief 复核到一条已结算的 wake，其对应 Todo 仍有待答 Ask，动作账本也没有新派发。这条记录给出了结算与业务状态分离的实证，触发延迟仍待定位。</p>
 <p><strong>验收：</strong> 用户能区分已接收、正在处理、业务已完成/真实阻塞；未处理消息有可定位的原因和恢复条件；重放同一消息不重复执行。以真实持久回执和最终业务状态为证据。</p>
 <h2 id="section-10">维护方式</h2>
 <ul>
