@@ -1,0 +1,915 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook Chat Oncall 第二轮：专项验收报告</title>
+<style>
+/* Canonical report presentation. Inline unchanged into newly generated reports. */
+:root {
+  color-scheme: light;
+  --ground:#faf8f4; --surface:#fff; --ink:#1b1c1a; --ink-strong:#0e0f0e;
+  --muted:#62665f; --line:#e5e1d8; --code-bg:#efede7;
+  --accent:#0f6e75; --ok:#247044; --warn:#925a0d; --danger:#a93028;
+  --diagram-muted:#64748b; --diagram-accent:#0d9488; --diagram-planned:#d97706;
+  --chart-1:#0f6e75; --chart-2:#4a5ba8; --chart-3:#8c4a7a; --chart-4:#4b5563; --chart-grid:#d8d6cf;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --measure:880px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+  --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+  --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+  --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground:#141614; --surface:#1c1f1d; --ink:#e6e8e4; --ink-strong:#f5f7f3;
+    --muted:#a5aaa4; --line:#2d332e; --code-bg:#252a26;
+    --accent:#5fc6cc; --ok:#79ce9b; --warn:#e0ac55; --danger:#ee9789;
+    --diagram-muted:#94a3b8; --diagram-accent:#2dd4bf; --diagram-planned:#fbbf24;
+    --chart-1:#5fc6cc; --chart-2:#9aa9e8; --chart-3:#d79ac4; --chart-4:#b3bdc9; --chart-grid:#3b433e;
+  }
+}
+* { box-sizing:border-box; }
+body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--ink);
+  font:15px/1.65 var(--sans); }
+.report { max-width:var(--measure); min-width:0; margin:auto; overflow-wrap:anywhere; }
+.report header { margin-bottom:28px; }
+.report section { margin:32px 0; min-width:0; }
+.report h1,.report h2,.report h3 { color:var(--ink-strong); line-height:1.35; font-weight:650; }
+.report h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 8px; }
+.report h2 { font-size:22px; margin:0 0 12px; }
+.report h3 { font-size:17px; margin:22px 0 8px; }
+.report p { margin:0 0 12px; }
+.report hr { border:0; border-block-start:1px solid var(--line); margin:12px 0 20px; }
+.report footer { margin-top:32px; padding-top:14px; border-block-start:1px solid var(--line); color:var(--muted); font-size:13px; }
+.report .subtitle,.report .muted,.report figcaption { color:var(--muted); font-size:13px; }
+.report a { color:var(--accent); text-underline-offset:3px; }
+.report :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.report ul,.report ol { margin:8px 0 12px; padding-inline-start:1.4em; }
+.report li + li { margin-top:4px; }
+.report code,.report kbd,.report samp { font-family:var(--mono); font-size:.9em;
+  background:var(--code-bg); border-radius:3px; padding:.06em .22em; overflow-wrap:anywhere; }
+.report pre { font:13px/1.55 var(--mono); padding:14px; margin:12px 0; background:var(--code-bg);
+  border-radius:6px; overflow-x:auto; max-width:100%; }
+.report pre code { padding:0; background:none; font-size:inherit; overflow-wrap:normal; }
+.report .summary { margin:20px 0 28px; padding:0 0 0 14px; border-inline-start:2px solid var(--accent); }
+.report .summary > :last-child,.report .callout > :last-child { margin-bottom:0; }
+.report .callout { border-inline-start:2px solid var(--line); padding:6px 12px; margin:14px 0; }
+.report .callout.warn { border-color:var(--warn); }
+.report .callout.danger { border-color:var(--danger); }
+.report .ok { color:var(--ok); }
+.report .warn { color:var(--warn); }
+.report .danger { color:var(--danger); }
+.report .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin:16px 0; }
+.report .metric { min-width:0; }
+.report .metric strong { display:block; font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.report .metric span { color:var(--muted); font-size:13px; }
+.report details { border-block-start:1px solid var(--line); padding:12px 0; }
+.report summary { cursor:pointer; font-weight:600; }
+.report details[open] summary { margin-bottom:8px; }
+.report figure { margin:16px 0; min-width:0; }
+.report figcaption { margin-top:8px; }
+.report img { max-width:100%; height:auto; }
+.report svg.engineering { display:block; width:100%; height:auto;
+  --paper:var(--ground); --paper-2:var(--surface); --soft:var(--ink);
+  --muted:var(--diagram-muted); --accent:var(--diagram-accent); --planned:var(--diagram-planned);
+  --rule:var(--line); --rule-solid:var(--line); --link:var(--diagram-muted);
+  --accent-tint:color-mix(in srgb,var(--diagram-accent) 8%,transparent); }
+.report .report-toc { margin:12px 0 24px; }
+.report .report-toc ul { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; list-style:none; margin:4px 0; }
+.report .report-toc li { margin:0; }
+.report .report-toc a { font-size:13px; color:var(--muted); text-decoration:none; }
+.report .report-toc a:hover { text-decoration:underline; color:var(--accent); }
+@media (min-width:1320px) {
+  .report .report-toc { position:fixed; left:calc(50% + var(--measure)/2 + 30px);
+    top:48px; width:160px; max-height:calc(100vh - 96px); overflow-y:auto; margin:0; }
+  .report .report-toc ul { display:block; }
+  .report .report-toc li { margin:6px 0; }
+}
+/* Editorial tables: row relation, not card chrome. */
+.report table { border-collapse:collapse; table-layout:auto; width:100%; margin:12px 0;
+  color:var(--ink); font-size:14px; line-height:1.5; border:0; background:none; }
+.report table caption { text-align:left; font-weight:600; color:var(--ink-strong); padding:0 0 8px; }
+.report table th,.report table td { padding:9px 12px; border:0; border-bottom:1px solid var(--line);
+  vertical-align:top; text-align:left; background:none; overflow-wrap:anywhere; }
+.report table thead th { font-weight:600; color:var(--ink-strong); }
+.report table tbody th { font-weight:550; }
+.report table tr > :first-child { padding-inline-start:0; }
+.report table tr > :last-child { padding-inline-end:0; }
+.report table tbody tr:last-child > * { border-bottom:0; }
+.report table :is(th,td) > :first-child { margin-top:0; }
+.report table :is(th,td) > :last-child { margin-bottom:0; }
+.report table :is(th,td) p { margin:0 0 4px; }
+.report table :is(th,td) ul,.report table :is(th,td) ol { margin:0; padding-inline-start:1.1em; }
+.report table li + li { margin-top:2px; }
+.report table code { font-size:inherit; line-height:inherit; }
+.report table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.report table .short { white-space:nowrap; }
+.report table.fixed { table-layout:fixed; }
+.report .table-wrap { min-width:0; max-width:100%; }
+.report .table-wrap.scroll { overflow-x:auto; }
+.report .table-wrap.scroll table { min-width:var(--table-min-width,560px); }
+.report .task-list { margin:12px 0; }
+.report .task-list > div { padding:12px 0; border-bottom:1px solid var(--line); }
+.report .task-list > div:last-child { border-bottom:0; }
+.report .task-list h3 { margin:0 0 6px; }
+.report .task-list dl { display:grid; grid-template-columns:fit-content(32%) minmax(0,1fr); gap:4px 12px; margin:0; font-size:14px; line-height:1.5; }
+.report .task-list dt { color:var(--muted); min-width:64px; }
+.report .task-list dd { margin:0; min-width:0; }
+@media (max-width:640px) {
+  body { padding:28px 16px 48px; }
+  .report h1 { font-size:25px; }
+  .report h2 { font-size:20px; }
+  .report section { margin:26px 0; }
+  .report table th,.report table td { padding:8px 7px; }
+}
+
+/* Native data chart presentation. The renderer owns marks and coordinates. */
+.report .report-chart { margin:20px 0; min-width:0; break-inside:avoid; }
+.report .report-chart h3 { margin:0 0 6px; }
+.report svg.data-chart { display:block; width:100%; max-width:520px; height:auto; margin:10px 0; }
+.report .chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.report .chart-legend li { margin:0; }
+.report .chart-key { font-weight:650; }
+.report .chart-series-1 { color:var(--chart-1); }
+.report .chart-series-2 { color:var(--chart-2); }
+.report .chart-series-3 { color:var(--chart-3); }
+.report .chart-series-4 { color:var(--chart-4); }
+.report .report-chart details { margin-top:8px; }
+.report .report-chart figcaption { line-height:1.5; }
+/* A reading unit, not a card grid. Preserve DOM order on narrow screens. */
+.report .report-grid,.report .comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px 24px; align-items:start; margin:16px 0; }
+.report :is(.report-grid,.comparison) > * { min-width:0; margin:0; }
+.report .comparison > section { padding-block-start:10px; border-block-start:1px solid var(--line); }
+.report .comparison h3 { margin:0 0 8px; }
+.report .progress-list { display:grid; gap:12px; margin:14px 0; }
+.report .progress-item { min-width:0; }
+.report .progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:14px; }
+.report progress { display:block; width:100%; height:8px; margin:6px 0 0; accent-color:var(--accent); border:0; border-radius:4px; overflow:hidden; }
+.report progress::-webkit-progress-bar { background:var(--line); }
+.report progress::-webkit-progress-value { background:var(--accent); }
+.report progress::-moz-progress-bar { background:var(--accent); }
+.report .timeline,.report .steps { list-style:none; padding:0; margin:16px 0; }
+.report .timeline > li { position:relative; border-inline-start:1px solid var(--line); padding:0 0 18px 20px; margin:0 0 0 5px; }
+.report .timeline > li::before { content:""; position:absolute; inset-inline-start:-4px; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.report .timeline > li:last-child { padding-bottom:0; }
+.report .timeline time,.report .timeline .time-label { display:block; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-bottom:3px; }
+.report .steps { counter-reset:report-step; }
+.report .steps > li { counter-increment:report-step; position:relative; padding:0 0 14px 32px; margin:0; }
+.report .steps > li::before { content:counter(report-step); position:absolute; inset-inline-start:0; top:0; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; font-weight:600; color:var(--muted); border:1px solid var(--line); border-radius:50%; }
+.report :is(.timeline,.steps) > li > :last-child { margin-bottom:0; }
+.report .evidence { border-inline-start:2px solid var(--line); padding-inline-start:12px; margin:14px 0; }
+.report .evidence > :last-child { margin-bottom:0; }
+.report .evidence .source { color:var(--muted); font-size:13px; }
+
+@media print {
+  :root { color-scheme:light; }
+  body { padding:0; }
+  .report .report-toc { position:static; width:auto; max-height:none; }
+  .report .table-wrap.scroll { overflow:visible; }
+  .report .table-wrap.scroll table { min-width:0; }
+  .report table thead { display:table-header-group; }
+  .report table tr { break-inside:avoid; }
+}
+
+/* Native Markdown and code/math components; no external CSS/JS at runtime. */
+.report > h2 { margin-top:28px; }
+.report h4,.report h5,.report h6 { margin:18px 0 8px; line-height:1.4; font-weight:650; }
+.report blockquote { border-inline-start:2px solid var(--line); margin:16px 0; padding:2px 14px; color:var(--muted); }
+.report blockquote > :last-child { margin-bottom:0; }
+.report .code-block { margin:16px 0; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+.report .code-header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:4px 12px;
+  color:var(--muted); margin:0; border-bottom:1px solid var(--line); font:12px/1.5 var(--mono); }
+.report .code-header > span:first-child { margin-inline-end:auto; }
+.report .code-block pre { margin:0; border-radius:0; padding:12px; }
+.report .code-block code { white-space:pre; }
+.report .code-copy { font:600 13px/1.4 var(--sans); min-height:44px; padding:6px 10px; color:var(--ink); background:transparent;
+  border:0; cursor:pointer; border-radius:6px; }
+.report .code-copy:hover { background:var(--surface); }
+.report .code-copy[hidden] { display:none; }
+.report .code-copy-status { color:var(--muted); font-family:var(--sans); }
+.report .math.block { overflow-x:auto; max-width:100%; text-align:center; padding:8px 0; margin:12px 0; }
+.report math { font-size:1.05em; }
+@media print { .report .code-copy,.report .code-copy-status { display:none!important; } }
+
+.report .code-block .c { color: #3D7B7B; font-style: italic } /* Comment */
+.report .code-block .err { border: 1px solid #F00 } /* Error */
+.report .code-block .k { color: #008000; font-weight: bold } /* Keyword */
+.report .code-block .o { color: #666 } /* Operator */
+.report .code-block .ch { color: #3D7B7B; font-style: italic } /* Comment.Hashbang */
+.report .code-block .cm { color: #3D7B7B; font-style: italic } /* Comment.Multiline */
+.report .code-block .cp { color: #9C6500 } /* Comment.Preproc */
+.report .code-block .cpf { color: #3D7B7B; font-style: italic } /* Comment.PreprocFile */
+.report .code-block .c1 { color: #3D7B7B; font-style: italic } /* Comment.Single */
+.report .code-block .cs { color: #3D7B7B; font-style: italic } /* Comment.Special */
+.report .code-block .gd { color: #A00000 } /* Generic.Deleted */
+.report .code-block .ge { font-style: italic } /* Generic.Emph */
+.report .code-block .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.report .code-block .gr { color: #E40000 } /* Generic.Error */
+.report .code-block .gh { color: #000080; font-weight: bold } /* Generic.Heading */
+.report .code-block .gi { color: #008400 } /* Generic.Inserted */
+.report .code-block .go { color: #717171 } /* Generic.Output */
+.report .code-block .gp { color: #000080; font-weight: bold } /* Generic.Prompt */
+.report .code-block .gs { font-weight: bold } /* Generic.Strong */
+.report .code-block .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
+.report .code-block .gt { color: #04D } /* Generic.Traceback */
+.report .code-block .kc { color: #008000; font-weight: bold } /* Keyword.Constant */
+.report .code-block .kd { color: #008000; font-weight: bold } /* Keyword.Declaration */
+.report .code-block .kn { color: #008000; font-weight: bold } /* Keyword.Namespace */
+.report .code-block .kp { color: #008000 } /* Keyword.Pseudo */
+.report .code-block .kr { color: #008000; font-weight: bold } /* Keyword.Reserved */
+.report .code-block .kt { color: #B00040 } /* Keyword.Type */
+.report .code-block .m { color: #666 } /* Literal.Number */
+.report .code-block .s { color: #BA2121 } /* Literal.String */
+.report .code-block .na { color: #687822 } /* Name.Attribute */
+.report .code-block .nb { color: #008000 } /* Name.Builtin */
+.report .code-block .nc { color: #00F; font-weight: bold } /* Name.Class */
+.report .code-block .no { color: #800 } /* Name.Constant */
+.report .code-block .nd { color: #A2F } /* Name.Decorator */
+.report .code-block .ni { color: #717171; font-weight: bold } /* Name.Entity */
+.report .code-block .ne { color: #CB3F38; font-weight: bold } /* Name.Exception */
+.report .code-block .nf { color: #00F } /* Name.Function */
+.report .code-block .nl { color: #767600 } /* Name.Label */
+.report .code-block .nn { color: #00F; font-weight: bold } /* Name.Namespace */
+.report .code-block .nt { color: #008000; font-weight: bold } /* Name.Tag */
+.report .code-block .nv { color: #19177C } /* Name.Variable */
+.report .code-block .ow { color: #A2F; font-weight: bold } /* Operator.Word */
+.report .code-block .w { color: #BBB } /* Text.Whitespace */
+.report .code-block .mb { color: #666 } /* Literal.Number.Bin */
+.report .code-block .mf { color: #666 } /* Literal.Number.Float */
+.report .code-block .mh { color: #666 } /* Literal.Number.Hex */
+.report .code-block .mi { color: #666 } /* Literal.Number.Integer */
+.report .code-block .mo { color: #666 } /* Literal.Number.Oct */
+.report .code-block .sa { color: #BA2121 } /* Literal.String.Affix */
+.report .code-block .sb { color: #BA2121 } /* Literal.String.Backtick */
+.report .code-block .sc { color: #BA2121 } /* Literal.String.Char */
+.report .code-block .dl { color: #BA2121 } /* Literal.String.Delimiter */
+.report .code-block .sd { color: #BA2121; font-style: italic } /* Literal.String.Doc */
+.report .code-block .s2 { color: #BA2121 } /* Literal.String.Double */
+.report .code-block .se { color: #AA5D1F; font-weight: bold } /* Literal.String.Escape */
+.report .code-block .sh { color: #BA2121 } /* Literal.String.Heredoc */
+.report .code-block .si { color: #A45A77; font-weight: bold } /* Literal.String.Interpol */
+.report .code-block .sx { color: #008000 } /* Literal.String.Other */
+.report .code-block .sr { color: #A45A77 } /* Literal.String.Regex */
+.report .code-block .s1 { color: #BA2121 } /* Literal.String.Single */
+.report .code-block .ss { color: #19177C } /* Literal.String.Symbol */
+.report .code-block .bp { color: #008000 } /* Name.Builtin.Pseudo */
+.report .code-block .fm { color: #00F } /* Name.Function.Magic */
+.report .code-block .vc { color: #19177C } /* Name.Variable.Class */
+.report .code-block .vg { color: #19177C } /* Name.Variable.Global */
+.report .code-block .vi { color: #19177C } /* Name.Variable.Instance */
+.report .code-block .vm { color: #19177C } /* Name.Variable.Magic */
+.report .code-block .il { color: #666 } /* Literal.Number.Integer.Long */
+@media(prefers-color-scheme:dark){
+:root:not([data-theme="light"]) .report .code-block .c { color: #959077 } /* Comment */
+:root:not([data-theme="light"]) .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root:not([data-theme="light"]) .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root:not([data-theme="light"]) .report .code-block .k { color: #66D9EF } /* Keyword */
+:root:not([data-theme="light"]) .report .code-block .l { color: #AE81FF } /* Literal */
+:root:not([data-theme="light"]) .report .code-block .n { color: #F8F8F2 } /* Name */
+:root:not([data-theme="light"]) .report .code-block .o { color: #FF4689 } /* Operator */
+:root:not([data-theme="light"]) .report .code-block .x { color: #F8F8F2 } /* Other */
+:root:not([data-theme="light"]) .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root:not([data-theme="light"]) .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root:not([data-theme="light"]) .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root:not([data-theme="light"]) .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root:not([data-theme="light"]) .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root:not([data-theme="light"]) .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root:not([data-theme="light"]) .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root:not([data-theme="light"]) .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root:not([data-theme="light"]) .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root:not([data-theme="light"]) .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root:not([data-theme="light"]) .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root:not([data-theme="light"]) .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root:not([data-theme="light"]) .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root:not([data-theme="light"]) .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root:not([data-theme="light"]) .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root:not([data-theme="light"]) .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root:not([data-theme="light"]) .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root:not([data-theme="light"]) .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root:not([data-theme="light"]) .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root:not([data-theme="light"]) .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root:not([data-theme="light"]) .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root:not([data-theme="light"]) .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root:not([data-theme="light"]) .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root:not([data-theme="light"]) .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root:not([data-theme="light"]) .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root:not([data-theme="light"]) .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root:not([data-theme="light"]) .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root:not([data-theme="light"]) .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root:not([data-theme="light"]) .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root:not([data-theme="light"]) .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root:not([data-theme="light"]) .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root:not([data-theme="light"]) .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root:not([data-theme="light"]) .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root:not([data-theme="light"]) .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root:not([data-theme="light"]) .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root:not([data-theme="light"]) .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root:not([data-theme="light"]) .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root:not([data-theme="light"]) .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root:not([data-theme="light"]) .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root:not([data-theme="light"]) .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root:not([data-theme="light"]) .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root:not([data-theme="light"]) .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root:not([data-theme="light"]) .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root:not([data-theme="light"]) .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root:not([data-theme="light"]) .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root:not([data-theme="light"]) .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root:not([data-theme="light"]) .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root:not([data-theme="light"]) .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root:not([data-theme="light"]) .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root:not([data-theme="light"]) .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root:not([data-theme="light"]) .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root:not([data-theme="light"]) .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root:not([data-theme="light"]) .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root:not([data-theme="light"]) .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root:not([data-theme="light"]) .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root:not([data-theme="light"]) .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root:not([data-theme="light"]) .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root:not([data-theme="light"]) .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root:not([data-theme="light"]) .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root:not([data-theme="light"]) .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root:not([data-theme="light"]) .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root:not([data-theme="light"]) .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root:not([data-theme="light"]) .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root:not([data-theme="light"]) .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root:not([data-theme="light"]) .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root:not([data-theme="light"]) .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root:not([data-theme="light"]) .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root:not([data-theme="light"]) .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+}
+:root[data-theme="dark"] .report .code-block .c { color: #959077 } /* Comment */
+:root[data-theme="dark"] .report .code-block .esc { color: #F8F8F2 } /* Escape */
+:root[data-theme="dark"] .report .code-block .g { color: #F8F8F2 } /* Generic */
+:root[data-theme="dark"] .report .code-block .k { color: #66D9EF } /* Keyword */
+:root[data-theme="dark"] .report .code-block .l { color: #AE81FF } /* Literal */
+:root[data-theme="dark"] .report .code-block .n { color: #F8F8F2 } /* Name */
+:root[data-theme="dark"] .report .code-block .o { color: #FF4689 } /* Operator */
+:root[data-theme="dark"] .report .code-block .x { color: #F8F8F2 } /* Other */
+:root[data-theme="dark"] .report .code-block .p { color: #F8F8F2 } /* Punctuation */
+:root[data-theme="dark"] .report .code-block .ch { color: #959077 } /* Comment.Hashbang */
+:root[data-theme="dark"] .report .code-block .cm { color: #959077 } /* Comment.Multiline */
+:root[data-theme="dark"] .report .code-block .cp { color: #959077 } /* Comment.Preproc */
+:root[data-theme="dark"] .report .code-block .cpf { color: #959077 } /* Comment.PreprocFile */
+:root[data-theme="dark"] .report .code-block .c1 { color: #959077 } /* Comment.Single */
+:root[data-theme="dark"] .report .code-block .cs { color: #959077 } /* Comment.Special */
+:root[data-theme="dark"] .report .code-block .gd { color: #FF4689 } /* Generic.Deleted */
+:root[data-theme="dark"] .report .code-block .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+:root[data-theme="dark"] .report .code-block .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+:root[data-theme="dark"] .report .code-block .gr { color: #F8F8F2 } /* Generic.Error */
+:root[data-theme="dark"] .report .code-block .gh { color: #F8F8F2 } /* Generic.Heading */
+:root[data-theme="dark"] .report .code-block .gi { color: #A6E22E } /* Generic.Inserted */
+:root[data-theme="dark"] .report .code-block .go { color: #66D9EF } /* Generic.Output */
+:root[data-theme="dark"] .report .code-block .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+:root[data-theme="dark"] .report .code-block .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+:root[data-theme="dark"] .report .code-block .gu { color: #959077 } /* Generic.Subheading */
+:root[data-theme="dark"] .report .code-block .gt { color: #F8F8F2 } /* Generic.Traceback */
+:root[data-theme="dark"] .report .code-block .kc { color: #66D9EF } /* Keyword.Constant */
+:root[data-theme="dark"] .report .code-block .kd { color: #66D9EF } /* Keyword.Declaration */
+:root[data-theme="dark"] .report .code-block .kn { color: #FF4689 } /* Keyword.Namespace */
+:root[data-theme="dark"] .report .code-block .kp { color: #66D9EF } /* Keyword.Pseudo */
+:root[data-theme="dark"] .report .code-block .kr { color: #66D9EF } /* Keyword.Reserved */
+:root[data-theme="dark"] .report .code-block .kt { color: #66D9EF } /* Keyword.Type */
+:root[data-theme="dark"] .report .code-block .ld { color: #E6DB74 } /* Literal.Date */
+:root[data-theme="dark"] .report .code-block .m { color: #AE81FF } /* Literal.Number */
+:root[data-theme="dark"] .report .code-block .s { color: #E6DB74 } /* Literal.String */
+:root[data-theme="dark"] .report .code-block .na { color: #A6E22E } /* Name.Attribute */
+:root[data-theme="dark"] .report .code-block .nb { color: #F8F8F2 } /* Name.Builtin */
+:root[data-theme="dark"] .report .code-block .nc { color: #A6E22E } /* Name.Class */
+:root[data-theme="dark"] .report .code-block .no { color: #66D9EF } /* Name.Constant */
+:root[data-theme="dark"] .report .code-block .nd { color: #A6E22E } /* Name.Decorator */
+:root[data-theme="dark"] .report .code-block .ni { color: #F8F8F2 } /* Name.Entity */
+:root[data-theme="dark"] .report .code-block .ne { color: #A6E22E } /* Name.Exception */
+:root[data-theme="dark"] .report .code-block .nf { color: #A6E22E } /* Name.Function */
+:root[data-theme="dark"] .report .code-block .nl { color: #F8F8F2 } /* Name.Label */
+:root[data-theme="dark"] .report .code-block .nn { color: #F8F8F2 } /* Name.Namespace */
+:root[data-theme="dark"] .report .code-block .nx { color: #A6E22E } /* Name.Other */
+:root[data-theme="dark"] .report .code-block .py { color: #F8F8F2 } /* Name.Property */
+:root[data-theme="dark"] .report .code-block .nt { color: #FF4689 } /* Name.Tag */
+:root[data-theme="dark"] .report .code-block .nv { color: #F8F8F2 } /* Name.Variable */
+:root[data-theme="dark"] .report .code-block .ow { color: #FF4689 } /* Operator.Word */
+:root[data-theme="dark"] .report .code-block .pm { color: #F8F8F2 } /* Punctuation.Marker */
+:root[data-theme="dark"] .report .code-block .w { color: #F8F8F2 } /* Text.Whitespace */
+:root[data-theme="dark"] .report .code-block .mb { color: #AE81FF } /* Literal.Number.Bin */
+:root[data-theme="dark"] .report .code-block .mf { color: #AE81FF } /* Literal.Number.Float */
+:root[data-theme="dark"] .report .code-block .mh { color: #AE81FF } /* Literal.Number.Hex */
+:root[data-theme="dark"] .report .code-block .mi { color: #AE81FF } /* Literal.Number.Integer */
+:root[data-theme="dark"] .report .code-block .mo { color: #AE81FF } /* Literal.Number.Oct */
+:root[data-theme="dark"] .report .code-block .sa { color: #E6DB74 } /* Literal.String.Affix */
+:root[data-theme="dark"] .report .code-block .sb { color: #E6DB74 } /* Literal.String.Backtick */
+:root[data-theme="dark"] .report .code-block .sc { color: #E6DB74 } /* Literal.String.Char */
+:root[data-theme="dark"] .report .code-block .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+:root[data-theme="dark"] .report .code-block .sd { color: #E6DB74 } /* Literal.String.Doc */
+:root[data-theme="dark"] .report .code-block .s2 { color: #E6DB74 } /* Literal.String.Double */
+:root[data-theme="dark"] .report .code-block .se { color: #AE81FF } /* Literal.String.Escape */
+:root[data-theme="dark"] .report .code-block .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+:root[data-theme="dark"] .report .code-block .si { color: #E6DB74 } /* Literal.String.Interpol */
+:root[data-theme="dark"] .report .code-block .sx { color: #E6DB74 } /* Literal.String.Other */
+:root[data-theme="dark"] .report .code-block .sr { color: #E6DB74 } /* Literal.String.Regex */
+:root[data-theme="dark"] .report .code-block .s1 { color: #E6DB74 } /* Literal.String.Single */
+:root[data-theme="dark"] .report .code-block .ss { color: #E6DB74 } /* Literal.String.Symbol */
+:root[data-theme="dark"] .report .code-block .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+:root[data-theme="dark"] .report .code-block .fm { color: #A6E22E } /* Name.Function.Magic */
+:root[data-theme="dark"] .report .code-block .vc { color: #F8F8F2 } /* Name.Variable.Class */
+:root[data-theme="dark"] .report .code-block .vg { color: #F8F8F2 } /* Name.Variable.Global */
+:root[data-theme="dark"] .report .code-block .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+:root[data-theme="dark"] .report .code-block .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+:root[data-theme="dark"] .report .code-block .il { color: #AE81FF } /* Literal.Number.Integer.Long */
+</style>
+</head>
+<body>
+<main class="report">
+<h1 id="section-1">Rook Chat Oncall 第二轮：专项验收报告</h1>
+<h2 id="section-2">结论</h2>
+<p>本地专项验收全部通过。受测对象是分支 <code>release_fix/chat-oncall-round2-20261211</code> 的候选提交 <code>0ec1cb1a9e62d3e6d0decab2d5ac904dc774ae7e</code>。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">目标</th>
+<th scope="col">结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>未选处理人 = 未指派</td>
+<td>通过。Oncall 不选处理人时 <code>assignees</code> 为空，Task 显示「未指派」，「未指派」筛选能找到，创建人不变。普通新建（请求不带处理人字段）仍以创建人为处理人。</td>
+</tr>
+<tr>
+<td>多人处理人真实持久化</td>
+<td>通过。两名处理人按选择顺序写入，刷新和 API 读回一致；两人都能在「负责人」「我负责」「我的」筛选中找到 Task；在 Work 详情追加第三人后刷新仍在。</td>
+</tr>
+<tr>
+<td>正文与负反馈共用渲染</td>
+<td>通过。Oncall 正文下方用负反馈同一个「原问题 / 原回答」组件内联原文。表格、代码块和链接完整，链接新标签页打开；用户描述和快照链接保留。来源属性显示「Chat Oncall」。</td>
+</tr>
+<tr>
+<td>历史 Oncall 兼容</td>
+<td>通过（本地第一轮形状）。只有快照链接、没有 <code>share_id</code>、没有处理人字段的 Task 同样识别并内联，归属不变。RK-159 的线上核对放在 Multica 回测。</td>
+</tr>
+<tr>
+<td>权限</td>
+<td>通过。准入 RD 可读原文和候选人；未准入用户读原文和候选人都返回 403。原文只取创建人自己的分享，引用他人的快照返回 404。</td>
+</tr>
+<tr>
+<td>Channel 与处理人控件一致</td>
+<td>通过。闭合、hover、键盘焦点三态下两控件的 16 项计算样式逐项相等；与修改前的 Channel 相比，尺寸、位置、圆角、边框、背景、箭头、内边距、颜色和标签宽度不变。</td>
+</tr>
+<tr>
+<td>管理入口「指派处理」复用</td>
+<td>通过。会话详情「指派处理」打开同一个 Oncall 弹窗，默认反馈组，只列已结束消息；创建同一种 Chat Oncall Thread。创建人是实际操作的管理员，原文来自原会话人的分享，详情注明「原会话人」；快照链接和原文只给管理员、反馈查看者、处理人和审核人。每位处理人一条通知，不选则未指派且不通知；非管理员 403。</td>
+</tr>
+<tr>
+<td>新旧版本共库兼容</td>
+<td>通过。附加处理人记录写入时的 Activity id；主处理人为空，或旧版本之后改过处理人（更新的 <code>assignee_changed</code>/<code>assigned</code>），附加处理人在详情、列表、我的、筛选、权限中一并失效，不会复活。不改表结构。</td>
+</tr>
+<tr>
+<td>SSO 凭据禁止输出</td>
+<td>已入库。<code>AGENTS.md</code> 写明规则；<code>npm run lint</code> 新增 <code>scripts/credential-output-check.ts</code>，有回归测试。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>非阻塞项：<code>tests/kanban.test.ts</code> 的分页用例失败，修改前的 main（<code>afdc0e9</code>）在同一数据库上以相同消息失败，属既有问题。</p>
+<h2 id="section-3">受测对象与环境</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">项</th>
+<th scope="col">值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>源码</td>
+<td>分支 <code>release_fix/chat-oncall-round2-20261211</code>，提交 <code>0ec1cb1a9e62d3e6d0decab2d5ac904dc774ae7e</code>，已合入 main <code>da5d27f</code></td>
+</tr>
+<tr>
+<td>构建</td>
+<td><code>npm run build</code> 产出的 <code>dist/web</code></td>
+</tr>
+<tr>
+<td>浏览器</td>
+<td>Playwright Chromium，1440×900 浅色、1440×900 深色、390 宽浅色</td>
+</tr>
+<tr>
+<td>后端</td>
+<td>本地真实 Rook server 与本地 MySQL 测试库；Chat 回复由测试执行器给出，含表格、代码和链接</td>
+</tr>
+<tr>
+<td>用户</td>
+<td>合成测试用户（创建人、两名处理人、未准入用户），无真实凭据</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-4">处理人语义</h2>
+<p>请求带处理人字段（含空列表）时，用该列表替代「创建人即处理人」的默认值。Oncall 弹窗总是带这个字段，所以不选就是未指派。普通新建不带字段，行为不变。</p>
+<p>第一位是主处理人，存在原有的 <code>assignee_id</code>；其余存 Work 目录文档，不改表结构。展示、筛选、管理权和反馈原文权限对每一位处理人相同。认领、分诊、移交、通知和 Agent 身份仍只看主处理人，行为不变。订阅人不参与。</p>
+<h2 id="section-5">测试结果</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">场景</th>
+<th scope="col">预期</th>
+<th scope="col">实际</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>弹窗选择处理人</td>
+<td>面板内搜索、多选，触发器显示已选，可逐个移除</td>
+<td>搜索「oncallrd」「oncallsre」各选一人，触发器显示两人，Esc 只关闭面板，焦点回到触发器</td>
+</tr>
+<tr>
+<td>提交两名处理人</td>
+<td>API 读回 <code>[处理人1, 处理人2]</code></td>
+<td>一致；<code>chatOncall: true</code></td>
+</tr>
+<tr>
+<td>筛选</td>
+<td>第二处理人在「负责人 = 他」「我负责」「我的」都可见</td>
+<td>三项都可见</td>
+</tr>
+<tr>
+<td>Work 追加处理人</td>
+<td>详情多选追加创建人，刷新后仍在</td>
+<td>读回三人，顺序不变</td>
+</tr>
+<tr>
+<td>原文接口</td>
+<td>准入 RD 200，内容只含所选对话；未准入 403</td>
+<td>200，user + assistant 两条，与所选一致；未准入 403</td>
+</tr>
+<tr>
+<td>内联正文</td>
+<td>原问题、原回答两段；表格、代码、链接完整</td>
+<td>表格首格 <code>gpu-a100</code>，代码含 <code>kubectl get pod job-42 -o wide</code>，链接 <code>target=_blank</code> 且 <code>rel</code> 含 <code>noreferrer</code></td>
+</tr>
+<tr>
+<td>来源</td>
+<td>「Chat Oncall」，链接到快照</td>
+<td>一致</td>
+</tr>
+<tr>
+<td>历史形状</td>
+<td>只有快照链接的手动 Task 也内联</td>
+<td>识别为 Chat Oncall 并内联；处理人仍是创建人（未改历史数据）</td>
+</tr>
+<tr>
+<td>不选处理人</td>
+<td>提交成功，未指派</td>
+<td><code>assignee</code> 为空、<code>assignees: []</code>、<code>createdBy</code> 是创建人；「未指派」筛选可见；详情显示「未指派」</td>
+</tr>
+<tr>
+<td>重试</td>
+<td>同一请求逐字节重发返回同一 Task；处理人在未确认状态冻结</td>
+<td>一致（UI 检查与单测）</td>
+</tr>
+<tr>
+<td>未准入用户做处理人</td>
+<td>拒绝</td>
+<td>400 <code>invalid_feedback_assignee</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="section-6">弹窗：处理人面板</h3>
+<p><img src="img/1440-light-oncall-people-open.png" alt="处理人面板展开，搜索框在面板内，候选为真实用户列表" /></p>
+<p><img src="img/1440-light-oncall-people-selected.png" alt="选中两人后触发器显示两人，下方可逐个移除" /></p>
+<p><img src="img/390-light-oncall-people-selected.png" alt="390 宽下同一状态" /></p>
+<h3 id="section-7">控件对照</h3>
+<p>闭合态，1440 浅色。上为修改前的 Channel，中为修改后的 Channel，下为处理人。</p>
+<p><img src="img/1440-light-base-control-channel.png" alt="修改前 Channel" /></p>
+<p><img src="img/1440-light-control-channel.png" alt="修改后 Channel" /></p>
+<p><img src="img/1440-light-control-people.png" alt="处理人" /></p>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">视口</th>
+<th scope="col">状态</th>
+<th scope="col">Channel 与处理人不同的项</th>
+<th scope="col">修改前后 Channel 不同的项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1440 浅色</td>
+<td>闭合、hover、焦点</td>
+<td>无（16 项）</td>
+<td>仅 <code>font</code> 简写多了行高 15px；高度仍为 31</td>
+</tr>
+<tr>
+<td>1440 深色</td>
+<td>闭合、hover、焦点</td>
+<td>无</td>
+<td>同上</td>
+</tr>
+<tr>
+<td>390 浅色</td>
+<td>闭合、焦点（触屏无 hover）</td>
+<td>无</td>
+<td>同上</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>行高 15px 让中文占位文字不把按钮撑到 33px，两个控件都用它。在 macOS 字体下 Channel 可能与修改前差 1–2px（推测，未在 macOS 实测）。两控件之间始终一致。</p>
+<h3 id="section-8">接收方看到的 Task</h3>
+<p><img src="img/e2e-helper-thread.png" alt="两名处理人的 Oncall Task：描述、快照链接、内联原问题与原回答，含表格、代码和链接" /></p>
+<p><img src="img/e2e-helper-detail.png" alt="属性栏：负责人显示三人，来源 Chat Oncall" /></p>
+<h3 id="section-9">历史形状</h3>
+<p><img src="img/e2e-history-thread.png" alt="只有快照链接的手动 Task 同样内联原文" /></p>
+<h3 id="section-10">不选处理人</h3>
+<p><img src="img/e2e-unassigned-detail.png" alt="负责人显示未指派，创建人不变" /></p>
+<h3 id="section-11">管理入口：指派处理</h3>
+<p><img src="img/e2e-admin-dialog.png" alt="会话详情右上「指派处理」打开同一个 Oncall 弹窗：对话多选、Channel 默认反馈组、处理人多选" /></p>
+<p><img src="img/e2e-admin-created.png" alt="创建成功，返回 Thread 链接" /></p>
+<p><img src="img/e2e-admin-thread.png" alt="管理入口创建的 Thread：创建人是管理员，原文上方注明原会话人，内联原问题与原回答" /></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">场景</th>
+<th scope="col">预期</th>
+<th scope="col">实际</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>弹窗</td>
+<td>与 Chat Oncall 同一组件；Channel 默认反馈组；只列已结束消息</td>
+<td>一致；默认选中最后一条回答，再选提问后「已选择 2 条」</td>
+</tr>
+<tr>
+<td>两名处理人</td>
+<td>主处理人 + 附加处理人；项目为反馈组；<code>chatOncall: true</code></td>
+<td>一致</td>
+</tr>
+<tr>
+<td>创建人与来源</td>
+<td><code>createdBy</code> 为管理员；原文 <code>ownerId</code> 为原会话人；Activity 作者为管理员</td>
+<td>一致；详情显示「管理员 · 创建了任务」和「原会话人：…」</td>
+</tr>
+<tr>
+<td>通知</td>
+<td>每位处理人一条 <code>wecom-send</code>，重复投递不重发</td>
+<td>两条，收件人为两名处理人；再次投递不变；<code>notices.assignee</code> 为 <code>sent</code></td>
+</tr>
+<tr>
+<td>不选处理人</td>
+<td>未指派，不通知</td>
+<td><code>assignees: []</code>，通知 0 条</td>
+</tr>
+<tr>
+<td>越权</td>
+<td>非管理员调用指派接口</td>
+<td>403</td>
+</tr>
+<tr>
+<td>原文可见范围</td>
+<td>原会话人没有主动分享：快照链接和内联原文只给管理员、反馈查看者、处理人、审核人</td>
+<td>非处理人的 RD 读原文 403，描述中没有快照链接，<code>shareUrl</code> 为空</td>
+</tr>
+<tr>
+<td>普通 Chat Oncall</td>
+<td>不发通知，不另列原会话人</td>
+<td>通知 0 条；原文区没有「原会话人」行</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-12">新旧版本共库兼容</h2>
+<p>Multica 与 Rook 共用 MySQL，滚动发布和回滚期间新旧版本同时运行。旧版本只通过 <code>Kanban.action</code> 改 <code>assignee_id</code>，并写一条 <code>assignee_changed</code>（改处理人）或 <code>assigned</code>（分诊）Activity，不认识 Work 目录里的附加处理人。</p>
+<p>新版本把附加处理人存为 <code>{since, ids}</code>，<code>since</code> 是同一事务写入的 Activity id。附加处理人只在两个条件都成立时有效：</p>
+<ul>
+<li>主处理人 <code>assignee_id</code> 不为空。</li>
+<li>这个 Task 没有比 <code>since</code> 更新的 <code>assignee_changed</code> 或 <code>assigned</code> Activity。</li>
+</ul>
+<p>新版本每次改处理人都重写 <code>since</code>，所以新版本自己的分诊和单人更换仍保留附加处理人。详情、列表、「我的」、负责人筛选、认领预筛选和管理权限用同一条规则。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">旧版本操作</th>
+<th scope="col">新版本看到的处理人</th>
+<th scope="col">附加处理人 bob</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>初始（新版本创建 alice、bob、carol）</td>
+<td>alice、bob、carol</td>
+<td>有效</td>
+</tr>
+<tr>
+<td>清空主处理人</td>
+<td>未指派</td>
+<td>详情、列表、我的、筛选都不含；不能管理</td>
+</tr>
+<tr>
+<td>重新指派同一主处理人 alice</td>
+<td>alice</td>
+<td>不复活</td>
+</tr>
+<tr>
+<td>分诊给 carol</td>
+<td>carol</td>
+<td>不复活；不能管理</td>
+</tr>
+<tr>
+<td>新版本重新设置 carol、bob</td>
+<td>carol、bob</td>
+<td>有效</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>以上由 <code>tests/kanban-assignees.test.ts</code> 的回归用例用 SQL 模拟旧版本写入验证。兼容边界：</p>
+<ul>
+<li>不改表结构，不需要迁移，也不需要人工操作数据库。</li>
+<li>混跑期间旧版本只展示和授权主处理人。</li>
+<li>旧的 Outbox 投递器不认识后续收件人。混跑期间它取到哪一位就只发那一位，然后结束这条通知，后面的处理人可能收不到。不会重发，也不会发错人。Multica 回测通过后紧接着发布 Rook 正式，以缩短这个窗口。</li>
+</ul>
+<h2 id="section-13">独立审核</h2>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">轮次</th>
+<th scope="col">审核对象</th>
+<th scope="col">结论</th>
+<th scope="col">处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一轮</td>
+<td><code>4323b42</code></td>
+<td>需修改</td>
+<td>目录读锁升级死锁、重放校验、认领预筛选、凭据检查覆盖面已修；旧版本残留附加处理人改为上面的兼容规则。</td>
+</tr>
+<tr>
+<td>第二轮</td>
+<td><code>8d4720e</code></td>
+<td>阻塞</td>
+<td>见下。</td>
+</tr>
+<tr>
+<td>第三轮</td>
+<td><code>a85ca6b</code></td>
+<td>可合入</td>
+<td>无阻塞。应修 #1（管理指派让所有准入 RD 读到原会话人未主动分享的对话）经用户决定恢复旧版可见范围，在 <code>e18278f</code> 修复；应修 #2 与其余意见记入遗留。</td>
+</tr>
+<tr>
+<td>第四轮</td>
+<td><code>e18278f</code></td>
+<td>阻塞</td>
+<td>绑定判断依赖链接在描述末尾：处理人在链接下补充文字后，链接对所有 RD 公开。<code>0ec1cb1</code> 改为按 <code>share_id</code> 加描述中任意位置的同一链接判断，并从公开描述中删去；回归用例在 <code>e18278f</code> 上失败、修后通过。</td>
+</tr>
+<tr>
+<td>第五轮</td>
+<td><code>0ec1cb1</code></td>
+<td>可合入</td>
+<td>无阻塞。应修：第二条快照链接时 Web 来源链接与内联原文可能不一致（不泄漏）、新旧版本混跑期间旧版显示链接（回测只用验收人本人会话，回测后立即发 Rook 正式），记入遗留。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>第二轮的问题和修复：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">问题</th>
+<th scope="col">复现</th>
+<th scope="col">修复与回归</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Task 写事务内无锁读取 Work 目录，两条语句之间有并发写入时读到已清空的旧版本，整个写操作返回 503</td>
+<td>审核者用连接钩子在读头和读分片之间提交一次目录写入，普通留言失败</td>
+<td><code>ConfigurationStore</code> 在无锁读取解密失败且版本已变化时重读；<code>tests/configuration.test.ts</code> 新用例修前失败、修后通过；审核者的 Kanban 复现修后通过</td>
+</tr>
+<tr>
+<td>Outbox 后续收件人复用 <code>{dueAt: 0, attempts: 0}</code>，持有前一位的投递器（新旧版本都会）可以认领它：第一位收到两次，下一位被跳过</td>
+<td>用 <code>afdc0e9</code> 原投递器与新投递器混跑：第一位收到两次，第二位没收到；两个新投递器同时处理第一位失败：第二位被跳过</td>
+<td>后续条目的 <code>dueAt</code> 为每一步唯一的负数（立即到期）；失败路径也校验收件人；<code>tests/kanban-outbox.test.ts</code> 新用例修前失败、修后通过；混跑复现修后每人恰好一条</td>
+</tr>
+<tr>
+<td>CONTEXT.md 说认领和通知只看主处理人，代码对附加处理人开放了认领、站内提醒和告警等待的回答</td>
+<td>读代码</td>
+<td>CONTEXT.md 按代码改写</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>非阻塞意见（处理人候选列表对准入 RD 可见、处理人上限 20、目录条目不清理、测试文件并行共库）记入遗留。</p>
+<h2 id="section-14">凭据规则</h2>
+<p><code>AGENTS.md</code> 规定：<code>_AJSESSIONID</code> Cookie、<code>SSO_ACCESS_TOKEN</code>、<code>CLAW_SEC_SSO_SESSION</code> 和请求头里的 Cookie 只在运行时读取，值不得出现在日志、终端、异常、报告、截图、提交和回复中。</p>
+<p><code>scripts/credential-output-check.ts</code> 接入 <code>npm run lint</code>，拦截两类问题：</p>
+<ul>
+<li>把 Cookie、请求头或 SSO token 传给 <code>console</code>、<code>process.stdout/stderr.write</code>、<code>Error</code>、<code>ChatError</code>。</li>
+<li>已跟踪文件里形如真实凭据的字面值（<code>fixture-</code>、<code>test-</code>、<code>fake-</code> 开头的测试值除外）。</li>
+</ul>
+<p><code>tests/credential-output-check.test.ts</code> 用合成值验证：三处泄漏被拦下，只写变量名的日志和测试值放行，检查输出不含被拦下的值。本轮 E2E 只用合成用户名作本地会话，结果文件不含会话值。</p>
+<h2 id="section-15">命令结果</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">命令</th>
+<th scope="col">结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>npm run check</code>（lint、凭据检查、RDS 检查、tsc）</td>
+<td>通过</td>
+</tr>
+<tr>
+<td><code>npm run build</code></td>
+<td>通过</td>
+</tr>
+<tr>
+<td><code>tests/kanban-assignees.test.ts</code></td>
+<td>5/5 通过（含新旧版本兼容回归、管理指派可见范围：处理人和反馈查看者可读原文，其他 RD 403、看不到也搜不到快照链接，处理人在链接下补充后仍成立）</td>
+</tr>
+<tr>
+<td><code>tests/usage-routes.test.ts</code></td>
+<td>10/10 通过</td>
+</tr>
+<tr>
+<td><code>tests/kanban-outbox.test.ts</code></td>
+<td>9/9 通过（含两个投递器竞态回归）</td>
+</tr>
+<tr>
+<td><code>tests/configuration.test.ts</code> 撕裂读取回归</td>
+<td>修前失败，修后通过</td>
+</tr>
+<tr>
+<td><code>tests/credential-output-check.test.ts</code></td>
+<td>1/1 通过</td>
+</tr>
+<tr>
+<td><code>tests/share-selection.test.ts</code></td>
+<td>通过</td>
+</tr>
+<tr>
+<td><code>tests/kanban.test.ts</code></td>
+<td>1 项失败：分页用例「56 Tasks take two pages of 50」。<code>afdc0e9</code> 同样失败</td>
+</tr>
+<tr>
+<td><code>scripts/check-chat-oncall-ui.ts</code></td>
+<td>通过（3 个视口）</td>
+</tr>
+<tr>
+<td><code>scripts/check-chat-oncall-e2e.ts</code></td>
+<td>通过（Chat 与管理两个入口；非处理人的 RD 读管理指派原文 403）</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="section-16">未覆盖</h2>
+<ul>
+<li>线上：按发布顺序，本报告发布后用同一候选提交发布 Multica 并做真实 SSO 回测（历史 RK-159、未指派、真实处理人检索、管理入口指派处理），回测通过后才合入 main 并发布 Rook 正式。线上结果在本报告的后续版本补充。</li>
+<li>普通 Chat Oncall 和 Work 中改处理人不发处理人通知；只有管理入口指派处理会通知。</li>
+<li>第一轮遗留的本地测试库和临时目录另行记录，待确认后清理。</li>
+</ul>
+
+</main>
+<!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body>
+</html>
