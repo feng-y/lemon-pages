@@ -429,6 +429,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <h1 id="section-1">Rook Chat Oncall 第二轮：专项验收报告</h1>
 <h2 id="section-2">结论</h2>
 <p>本地专项验收全部通过。受测对象是分支 <code>release_fix/chat-oncall-round2-20261211</code> 的候选提交 <code>0ec1cb1a9e62d3e6d0decab2d5ac904dc774ae7e</code>。</p>
+<p>MR !464 已合入 main，merge commit <code>d60a89840b5d99ded9239d9a67557fc05f18ca3d</code> 的 tree 与候选相同。Multica（Caster <code>3097746</code>，<code>0ec1cb1</code>）真实 SSO 回测通过；Rook 正式（Caster <code>3097887</code>，<code>d60a898</code>）实例版本、健康检查和只读冒烟通过。处理人企业微信通知未送达，是既有环境缺口，见「线上验收」。</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -488,7 +489,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <tbody>
 <tr>
 <td>源码</td>
-<td>分支 <code>release_fix/chat-oncall-round2-20261211</code>，提交 <code>0ec1cb1a9e62d3e6d0decab2d5ac904dc774ae7e</code>，已合入 main <code>da5d27f</code></td>
+<td>分支 <code>release_fix/chat-oncall-round2-20261211</code>，提交 <code>0ec1cb1a9e62d3e6d0decab2d5ac904dc774ae7e</code>（含 main <code>da5d27f</code>）；MR !464 合入为 <code>d60a89840b5d99ded9239d9a67557fc05f18ca3d</code>，tree 相同</td>
 </tr>
 <tr>
 <td>构建</td>
@@ -872,9 +873,81 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<h2 id="section-16">未覆盖</h2>
+<h2 id="section-16">线上验收</h2>
+<div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
+<thead>
+<tr>
+<th scope="col">环境</th>
+<th scope="col">Caster</th>
+<th scope="col">镜像版本</th>
+<th scope="col">实例</th>
+<th scope="col">健康检查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Multica</td>
+<td><code>3097746</code>（20:06:07 完成，回滚目标 <code>bfddda5</code>）</td>
+<td><code>0ec1cb1a9e62d3e6d0decab2d5ac904dc774ae7e-nyx</code>（Nyx <code>3211424</code>）</td>
+<td>2 个，Running / healthy / discovery up</td>
+<td><code>/healthz</code> 200，<code>/readyz</code> ready</td>
+</tr>
+<tr>
+<td>Rook 正式</td>
+<td><code>3097887</code>（20:21:34 完成，回滚目标 <code>cb3071a</code>）</td>
+<td><code>d60a89840b5d99ded9239d9a67557fc05f18ca3d-nyx</code>（Nyx <code>3211623</code>）</td>
+<td>2 个，Running / healthy / discovery up</td>
+<td><code>/healthz</code> 200，<code>/readyz</code> ready，已登录 <code>/chat</code> 200</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Rook 正式的 CSS 与本地构建一致。JS 文件名不同，因为 bundle 嵌入了构建时的完整 commit；线上 JS 含 <code>d60a898</code> 和本轮新增的界面文案。</p>
+<p>Multica 回测用验收人真实 SSO，只用验收人自己的会话，测试数据标 <code>[发布验收测试]</code>，结束后全部关闭。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">场景</th>
+<th scope="col">结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>历史 Oncall RK-159</td>
+<td>通过。识别为 Chat Oncall，原文 200，内联「原问题 / 原回答」，来源显示 Chat Oncall</td>
+</tr>
+<tr>
+<td>处理人候选与搜索</td>
+<td>通过。真实列表 94 人，含验收人；按用户名搜索命中</td>
+</tr>
+<tr>
+<td>Chat 入口不选处理人</td>
+<td>通过。RK-170 的 <code>assignees</code> 为空，详情显示「未指派」，「未指派」筛选能找到，创建人为验收人</td>
+</tr>
+<tr>
+<td>管理入口指派处理（处理人为本人）</td>
+<td>通过。默认 Channel 为反馈组，RK-171 在反馈组，处理人、创建人、原会话人均为验收人，首条 Activity 为 <code>assigned</code>，原文 2 条</td>
+</tr>
+<tr>
+<td>管理入口不选处理人</td>
+<td>通过。RK-172 未指派，处理人通知为 <code>unavailable</code></td>
+</tr>
+<tr>
+<td>Rook 正式只读冒烟</td>
+<td>通过。RK-159、RK-171 原文 200 且内联渲染；处理人候选 200</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>处理人通知未验收。RK-171 的处理人通知已排队并被 Multica 新版本认领，但停在 <code>unconfirmed</code>，Pod 日志为 <code>feedback_handoff_notification_unconfirmed</code>。wecom-send 按邮箱查 userid 受限后退回 BOSS 映射；Pod 内 <code>claw-sec</code> 调用 BOSS 返回 <code>token_invalid</code>（401），脚本报 <code>cannot read the BOSS recipient map</code>。Rook 正式旧版本 <code>cb3071a</code> 的 Pod 结果相同，属于 deployment.md「反馈移交的企业微信验收缺口」的既有问题，本轮未改发送链路。</p>
+<p><img src="img/online-multica-admin-thread.png" alt="Multica 管理指派处理的 Thread" /></p>
+<p><img src="img/online-multica-unassigned.png" alt="Multica 不选处理人的 Oncall" /></p>
+<p><img src="img/online-rook-RK-171.png" alt="Rook 正式 RK-171" /></p>
+<h2 id="section-17">未覆盖</h2>
 <ul>
-<li>线上：按发布顺序，本报告发布后用同一候选提交发布 Multica 并做真实 SSO 回测（历史 RK-159、未指派、真实处理人检索、管理入口指派处理），回测通过后才合入 main 并发布 Rook 正式。线上结果在本报告的后续版本补充。</li>
+<li>处理人企业微信通知的实际送达（既有环境缺口，见上）。</li>
+<li>多名处理人的线上通知链路（后续收件人）未实测，本地有竞态回归测试。</li>
+<li>测试 Task RK-166 至 RK-172 已关闭，但移出反馈组的请求返回 <code>invalid_kanban_details</code>，仍以已完成状态留在反馈组。</li>
 <li>普通 Chat Oncall 和 Work 中改处理人不发处理人通知；只有管理入口指派处理会通知。</li>
 <li>第一轮遗留的本地测试库和临时目录另行记录，待确认后清理。</li>
 </ul>
