@@ -427,15 +427,16 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <body>
 <main class="report">
 <h1 id="section-1">Rook 原生企业微信发送验收</h1>
-<p><strong>结论。</strong> Rook Backend 现在在进程内直接调用企业微信 API。六个发送方都走同一个客户端，不再启动 Magpie <code>wecom-send</code> 脚本。客户端还新增了图片发送：可选正文先发，再按顺序逐张上传并发送图片。自动化测试全部通过。真实环境的非发送检查在 Multica 和 Rook 两套服务凭据下都通过。发给测试收件人的一条文本，以及「正文加两张合成测试图」一批三条，都被企业微信接受。</p>
+<p><strong>结论。</strong> Rook Backend 现在在进程内直接调用企业微信 API，已在 Multica 部署回测通过并合入 <code>main</code>。六个发送方都走同一个客户端，不再启动 Magpie <code>wecom-send</code> 脚本。客户端还新增了图片发送：可选正文先发，再按顺序逐张上传并发送图片。自动化测试全部通过。真实环境的非发送检查在 Multica 和 Rook 两套服务凭据下都通过。发给测试收件人的一条文本，以及「正文加两张合成测试图」一批三条，都被企业微信接受。</p>
 <p>测试收件人本人已确认收到这两次发送：先是一条 Markdown 文本，之后是一条正文和两张测试图片。这与发送记录 <code>deliver.json</code> 和 <code>deliver-image.json</code> 一致。开发机的邮箱查询真实返回 45009（频率限制），现在也走同一份 BOSS 映射。在两套服务凭据下，没有任何人为注入，收件人都解析成功。</p>
 <p>两类验证要分开看：</p>
 <ul>
 <li><strong>已验收：真实消息与图片送达。</strong> 测试脚本在开发机上，用本候选的 <code>Wecom</code> 客户端直接发送。它证明了企业微信接口契约、映射回退、图片上传和顺序发送。它不经过 Rook 服务里的调用方。</li>
-<li><strong>未验收：部署后的调用方回测。</strong> 本版本没有部署。Oncall、管理指派、反馈移交、告警、SSO 提醒和自动化错过通知，在 Pod 中经 Outbox 和 Dispatcher 发出、状态记为 <code>sent</code> 的完整链路，要等部署到 Multica 后回测。Pod 出口实际返回的错误码也要到时才能看到。</li>
+<li><strong>已验收：Multica 部署后的调用方回测。</strong> 同步主线后的候选 <code>ed65d7c</code> 已发布到 Multica（Caster 发布单 <code>3098726</code>），两个实例都运行该版本。管理指派处理（处理人只有验收人本人）创建 RK-173 后，Kanban Outbox 通知 3 秒内从 <code>pending</code> 变为 <code>sent</code>。四个 Pod 的日志都没有 RK-173 的未确认记录。这证明 Pod 内经 Outbox 和 Dispatcher 的完整链路可用。告警、SSO 提醒和自动化错过通知没有单独触发回测，它们与 Outbox 共用同一个客户端。</li>
+<li><strong>未发布：Rook 正式。</strong> 本轮只发布 Multica。Rook 正式仍运行 <code>d437a2b</code>，旧 Outbox 投递器与 Multica 共用 MySQL，抢到的通知仍会记为 <code>unconfirmed</code>，直到 Rook 正式升级。</li>
 </ul>
-<p>独立审核结论见文末。</p>
-<p>受测对象：分支 <code>release_fix/wecom-native-20261211</code>，最终候选 <code>9323e37</code>（MR !470）。对照契约：Magpie <code>wecom-send</code>，核对版本 <code>7a5a414</code>（该目录最后变更于 <code>9faca39</code>，两者内容相同）。测试时间：2026-12-11。</p>
+<p>MR !470 已在 Multica 回测通过后合入 <code>main</code>（合并提交 <code>1fd6177</code>，树与 <code>ed65d7c</code> 相同）。独立审核结论见文末。</p>
+<p>受测对象：分支 <code>release_fix/wecom-native-20261211</code>。功能候选 <code>9323e37</code>，同步主线后 <code>ed65d7c</code>（MR !470，已合入为 <code>1fd6177</code>）。对照契约：Magpie <code>wecom-send</code>，核对版本 <code>7a5a414</code>（该目录最后变更于 <code>9faca39</code>，两者内容相同）。测试时间：2026-12-11 至 2026-12-12。</p>
 <h2 id="section-2">问题与根因</h2>
 <p>在线上，Oncall、管理指派和反馈移交的处理人通知一直停在「发送结果未确认」（<code>unconfirmed</code>）。原因有三层：</p>
 <ol>
@@ -745,6 +746,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <p>过程中有一次运行，复用了前一轮的测试库，<code>alarm-delivery</code> 的「启动时结算被移除的告警收件人」失败一次。把 <code>src/wecom.ts</code> 换回上一个提交的版本，在同一个库上仍然失败；换成新库后单独通过，全量也通过。所以这次失败与本改动无关，是测试库状态造成的。</p>
 <p>第一次运行复用了旧测试库 <code>rook_test_chat_oncall</code>，出现 53 项 <code>configuration_unavailable</code> 失败。原因是该库残留着用其他密钥加密的配置文档，与本改动无关。换成新库后全部通过。</p>
 <p>最终候选 <code>9323e37</code> 上，<code>npm run check</code> 和 <code>npm run build</code> 退出码均为 0，推送时的 pre-push <code>npm run check</code> 也通过。</p>
+<p>同步主线后的 <code>ed65d7c</code> 在重建的测试库上运行 19 个测试文件：上面 13 个，加上主线改动涉及的 kanban、agent-projects-skills、agent-projects-image、skill-installer、skill-git-configuration、memory-spaces。167 项全部通过，<code>npm run check</code>、<code>npm run build</code> 退出码为 0。MR 流水线 <code>12154950</code> 在 <code>ed65d7c</code> 上通过。</p>
 <h2 id="section-8">真实环境验证</h2>
 <p>以下验证在开发机上进行。凭据只在运行时从 Paladin 读入，输出只有布尔值和错误码。</p>
 <div class="table-wrap"><table>
@@ -780,11 +782,61 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </table>
 </div>
 <p>每条输出都不含以下内容：secret、token、userid、映射内容、其他人的邮箱。本轮没有给测试收件人以外的人发送任何消息。</p>
-<h2 id="section-9">遗留与风险</h2>
+<h2 id="section-9">主线同步与 Multica 部署</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">步骤</th>
+<th scope="col">证据</th>
+<th scope="col">结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>同步主线</td>
+<td><code>ed65d7c</code> 合并 origin/main <code>d437a2b</code>（15 个提交：agent-projects 镜像 skill 启动导入、Kanban 搜索分页）</td>
+<td><code>src/server.ts</code>、<code>src/kanban.ts</code>、<code>CONTEXT.md</code> 自动合并，无冲突。主线没有改 WeCom 发送和 Outbox 代码。</td>
+</tr>
+<tr>
+<td>发布前核对</td>
+<td>Multica 原版本 <code>32ae6f2</code>，Rook 正式 <code>d437a2b</code>；Paladin 同步约束脚本只输出键名和结论</td>
+<td>候选包含两者，不是降级。共享键一致，Multica 键检查通过，只有空占位项，无需同步。Caster 配置 <code>534948</code> 带 <code>DEPLOY_ENV:prod</code> 和 <code>PALADIN_CLUSTER=rook</code>。</td>
+</tr>
+<tr>
+<td>构建与发布</td>
+<td>Nyx 构建 <code>3212082</code>；Caster 发布单 <code>3098726</code>，封网审批工作流 <code>3908821</code> 通过</td>
+<td>13:27:42 开始滚动，13:39:14 完成。回滚目标 <code>32ae6f2</code>，两者都声明 <code>memory-v1</code>。</td>
+</tr>
+<tr>
+<td>实例版本</td>
+<td>Casteron 实例查询</td>
+<td><code>multica-agent-platform-3062484-9wmdf</code>、<code>-vkmb9</code> 均为 <code>Running / healthy / discovery up</code>，版本 <code>ed65d7c…-nyx</code>。<code>/healthz</code>、<code>/readyz</code> 返回 200，<code>blockers</code> 为空。</td>
+</tr>
+<tr>
+<td>调用方回测</td>
+<td><code>release/accept-notice.ts</code>：管理指派处理，处理人只有验收人本人，轮询 Task 通知状态</td>
+<td>RK-173 处理人通知 <code>pending → sent</code>（3 秒）。通知不是 <code>wecom_offline</code>，<code>DEPLOY_ENV</code> 判定在 Pod 中成立。测试 Task 已关闭。</td>
+</tr>
+<tr>
+<td>发送实例</td>
+<td>读取两个 Multica Pod 和两个 Rook 正式 Pod 的 stdout 日志</td>
+<td>没有 RK-173 的 <code>feedback_handoff_notification_unconfirmed</code>。Multica 日志只有上一轮的 167、169、171 记录；Rook 正式没有 WeCom 或 Outbox 日志。旧脚本在 Pod 中查询会失败并记未确认，所以 <code>sent</code> 来自新版本的投递器。</td>
+</tr>
+<tr>
+<td>合入</td>
+<td>MR !470，流水线 <code>12154950</code> 通过，<code>main</code> 未移动</td>
+<td>合并提交 <code>1fd6177</code>，树与 <code>ed65d7c</code> 相同，源分支已删除。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>RK-173 的企业微信消息是否实际收到，需要测试收件人确认。</p>
+<h2 id="section-10">遗留与风险</h2>
 <ul>
-<li>未部署。Pod 出口实际返回 60020，所以映射回退这条路径会在 Pod 中真实运行。上线后需要在 Multica 回测处理人通知，确认状态为 <code>sent</code>。</li>
+<li>Rook 正式未发布。混跑期间 Rook 正式 <code>d437a2b</code> 的旧 Outbox 投递器同库消费，抢到的通知仍记为 <code>unconfirmed</code>。Rook 正式升级到包含 <code>1fd6177</code> 的版本后，混跑窗口结束。</li>
+<li>告警、SSO 提醒、自动化错过通知、差评即时通知和反馈摘要没有在 Multica 单独触发回测。它们与 Outbox 共用同一个客户端，发给其他收件人需要另行授权。</li>
 <li>邮箱查询的 45009 也走映射回退，这是相对 Magpie 的有意扩展。映射里没有的收件人在限流时仍然失败，按 Outbox 规则重试 3 次后记为失败。</li>
-<li>两次真实发送都由开发机上的测试脚本完成，不是部署后的调用方回测。</li>
+<li>开发机上的两次真实发送只证明客户端契约；部署后的调用方回测是上面的 RK-173。</li>
 <li>备份 URL 不需要鉴权即可读取，这与 Magpie 的来源相同。</li>
 <li><code>ROOK_WECOM_CONFIG</code> 存在时对全部发送方生效。如果它指向另一个企业微信应用，60020 映射会因 <code>corp_id</code>、<code>agent_id</code> 不一致而被拒绝。Multica 和 Rook 生产目前都没有配置这个键。配置前应先在 Pod 内运行 self-check。</li>
 <li>请求超时（10 秒）和代理绕过没有自动化测试。直连由独立的 undici <code>Agent</code> 保证，它不读取代理环境变量。</li>
@@ -792,8 +844,8 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>混跑或回滚窗口内，旧版本仍然走脚本，其通知仍会是 <code>unconfirmed</code>。</li>
 <li>在线上验证过的历史测试通知（RK-167/169/171）结果仍未确认，本轮不补发。</li>
 </ul>
-<h2 id="section-10">独立审核</h2>
-<p>本专项一共做了三轮独立审核。每一轮都由新开的审核 agent 完成，审核 agent 没有参与编写被审的代码。</p>
+<h2 id="section-11">独立审核</h2>
+<p>本专项一共做了四轮独立审核。每一轮都由新开的审核 agent 完成，审核 agent 没有参与编写被审的代码。</p>
 <div class="table-wrap scroll" tabindex="0" role="region" aria-label="宽表，可横向滚动"><table class="report-table">
 <thead>
 <tr>
@@ -822,6 +874,12 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <td>MERGE，无阻断项</td>
 <td>两项 should-fix 已在最终提交修复：<code>message/send</code> 返回 <code>-1</code>（系统繁忙）判为未确认，不重发；图片类型查找只认自有属性，<code>constructor</code>、<code>__proto__</code> 和空图片项都判为图片无效。</td>
 </tr>
+<tr>
+<td>4</td>
+<td>主线同步 <code>ed65d7c</code>（只审合并增量）</td>
+<td>MERGE，无发现</td>
+<td>合并没有丢失任何一侧改动；WeCom 接线与主线启动导入逻辑都完整；主线没有重新引入 wecom-send 依赖；Outbox 和告警定时器不等待镜像 skill 导入。</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -832,7 +890,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li>一批图片在发送前全部构造好，每张 10 MiB 的图片约多占两份内存拷贝。</li>
 <li><code>sendItems</code> 不像 Magpie CLI 那样拒绝正文中的图片链接。Rook 本身从不以链接代替图片。</li>
 <li>反馈摘要在发送结果未知时不推进游标，第二天会再次汇总同一批记录。这不在本次改动范围内。</li>
-<li>部署环境必须是 <code>DEPLOY_ENV=prod</code>，否则客户端处于 offline 状态。这一点是从 Paladin 加载条件推断的（Multica 和 Rook 都依赖 Paladin 配置），没有在 Pod 中直接读取。部署到 Multica 后，需要确认通知状态为 <code>sent</code>，而不是 <code>wecom_offline</code>。</li>
+<li>部署环境必须是 <code>DEPLOY_ENV=prod</code>，否则客户端处于 offline 状态。Multica 已核对：Caster <code>env_info</code> 带 <code>DEPLOY_ENV:prod</code>，RK-173 通知为 <code>sent</code>。Rook 正式发布时仍需同样核对。</li>
 <li><code>sendItems</code> 目前只有测试调用，还没有生产调用方。</li>
 </ul>
 
