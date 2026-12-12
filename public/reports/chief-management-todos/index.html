@@ -449,7 +449,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <tr>
 <td>CT-02</td>
 <td>P0</td>
-<td>原 Worker 已恢复，仍待修复派发门</td>
+<td>控制方解除旧 Ask，原 Worker 已续行</td>
 <td>Chief 自举</td>
 </tr>
 <tr>
@@ -473,7 +473,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <tr>
 <td>CT-06</td>
 <td>P0</td>
-<td>已复现依赖检查缺口，待实现</td>
+<td>依赖检查窄修已派发，待验收</td>
 <td>Chief 自举</td>
 </tr>
 <tr>
@@ -493,7 +493,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <p>Chief 独立复跑当前候选的 22 项交付测试，全部通过。隔离对照仍发现一个常规恢复缺口：合入范围不处理过期恢复 Ask，批量作废会同时清除同一 Todo 的真实产品 Ask。候选须按 Ask 身份只处理已过期的决定。</p>
 <p><strong>验收：</strong> 用上述两个真实形态回归：已合入不再次合入；提交变化不复用旧授权；旧 Ask 不计入待处理；有剩余工作时原 Chief 自主续推。重启及晚到的旧答复不能重新激活失效决策。</p>
 <h3 id="section-4">CT-02　常规恢复不转嫁给用户</h3>
-<p>Chief 通过原生进展与终答核实 Worker 已恢复并交付，原派发已确认，无需重试。RC8 仍保留旧 Ask，自举 Todo 仍 blocked，外部回调 Todo 仍等待依赖。</p>
+<p>Chief 通过原生进展与终答核实 Worker 已恢复并交付，原派发已确认，无需重试。RC8 当时仍保留旧 Ask。控制方随后登记无需重试，自举 Todo 恢复 active。Chief 确认后续依赖检查窄修送达，HC 读回原 Worker 已继续。外部回调 Todo 仍等待依赖验收。</p>
 <p><strong>行动：</strong> 先读原生会话和最新事实；对暂时限流、可逆重试、已有授权内的恢复由 Chief 决定；保留失败边界、重试条件和必要回执。永久阻塞、权限变化或重大选择才上报具体决定。</p>
 <p><strong>验收：</strong> 在真实暂时失败和恢复场景中，不要求用户重复选择，原 Worker 继续；真实新增授权仍能形成 Ask；不反复重试、不误报完成。</p>
 <h3 id="section-5">CT-03　处理 Worker 原生交互问题</h3>
@@ -511,13 +511,13 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <p><strong>行动：</strong> 沿用原 Thread 交互设计：从现有 ChatGPT 讨论交办而非手填方案，Thread 内对话、Agent、待处理卡片、进度与各 Agent 时间轴一致；全局仅汇总。待处理仅计真实未决，活跃与待处理不能混用。</p>
 <p><strong>验收：</strong> 以真实交办→Chief 接收→Worker 执行→回复→用户必要决策→恢复的浏览器回测确认；UI 与实际记录、数字、输入、动作回执对应。仅截图相似或 API 成功不算通过。</p>
 <h3 id="section-8">CT-06　TS 自举迁移必须保持管理行为</h3>
-<p>Chief 在独立探针中核实，RC7 拒绝提前派发依赖任务，TS 向隔离测试替身写入一次。实际导入、原生迁移和旧动作去重仍待验证。派发门解除后，由原开发 Agent 继续修复依赖检查。</p>
+<p>Chief 在独立探针中核实，RC7 拒绝提前派发依赖任务，TS 向隔离测试替身写入一次。派发门解除后，原开发 Worker 已收到依赖检查窄修。实际导入、原生迁移和旧动作去重仍待验证。</p>
 <p><strong>行动：</strong> 沿用 Chief 自举实施任务，修复依赖及恢复语义，保持同一 Goal、原生会话、任务、决策和动作回执，按现有方案完成独立检查；不迁移未验收的运行 Profile。</p>
 <p><strong>验收。</strong> 有依赖任务不得提前派发。切换前核对唯一 Driver 和未结动作。重启或切换后用真实原生 Session 验证 Worker、职责、未决事项、唤醒、动作回执和去重。执行者变更时保留 Goal、证据和工作区，按 Runtime 能力另行验证原生 Session。</p>
 <h3 id="section-9">CT-07　消息入队、处理和业务结果必须可区分</h3>
 <p><strong>问题与证据：</strong> 第一轮通过管理入口提交四条消息，三条已结算但对应旧 Ask 仍在，另有一条消息一度尚未分配 wake。首次调用还因 message ID 不符合 32 位小写十六进制契约失败，调用方已修正；该错误不单独判定为 Chief 产品缺陷。</p>
 <p><strong>行动：</strong> 复用 group/inbox/wake/action 记录，核对队列等待、唤醒、处理结论、实际任务推进及超时恢复。检查实际触发延迟；不能只因一次排队认定 driver 故障。接口调用方沿用合法 ID 和幂等契约。</p>
-<p>复测沿用四个管理问题。四条起始 ChatGPT 管理输入均有持久回执，wake 结算 4/4，管理问题已处置 1/4，自主闭环 0/4。控制方成功代操作 1 次，被拒尝试 1 次。两者均与四条起始输入分开计数。四条记录未证实同一范围内新增用户决策。</p>
+<p>复测沿用四个管理问题。四条起始 ChatGPT 管理输入均有持久回执，wake 结算 4/4，管理问题经代操作解除并续推 2/4，自主闭环 0/4。控制方成功代操作 2 次，被拒尝试 1 次。两者均与四条起始输入分开计数。四条记录未证实同一范围内新增用户决策。</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -536,7 +536,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tr>
 <tr>
 <td>常规限流恢复</td>
-<td>Worker 已交付，旧 Ask 仍拦截后续</td>
+<td>控制方登记无需重试，Chief 确认原 Worker 已接续</td>
 </tr>
 <tr>
 <td>Worker 退役</td>
