@@ -427,7 +427,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <body>
 <main class="report">
 <h1 id="section-1">agent-projects Skill 随镜像分发与启动导入 开发报告</h1>
-<p>分支 release_fix/agent-projects-skills-20261210 · 状态：已合入，已发布到 Multica 和 Rook，端到端验收通过 · 更新于 2026-12-12（补充 abyss-layer-query 依赖处理）</p>
+<p>分支 release_fix/agent-projects-skills-20261210 · 状态：已合入，已发布到 Multica 和 Rook，端到端验收通过 · 更新于 2026-12-12（补充 Abyss 依赖跟进）</p>
 <p>Rook 把 agent-projects 中选定的 13 个 Skill 包打进容器镜像。机群里所有在线 Backend 都能恢复这种布局之后，Rook 在启动时把它们导入为系统 Skill。管理员也可以从 Git 安装同一来源，这条路径受同一道混部门禁限制。</p>
 <p>当前状态：</p>
 <ul>
@@ -812,40 +812,108 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <p>6 次都加载了 online-model-profile，都答出了 Owner 和 Abyss 实验层，结论一致。没有 HTTP 503，没有工具错误。3 次实时调用 Abyss 成功，作为 Abyss 真实只读能力的证据。部分恢复的 3 次没有给安装入口，原因是这个依赖已经没有可装的来源。Pi 退回快照，是因为 astra MCP 需要每个用户自己配置会话。</p>
 <p>引导缺陷属于上游 Skill 正文：online-model-profile 有 15 个文件要求显式调用 abyss-layer-query，从没提到 astra-mcp。正文由业务策略仓库的公共插件维护，agent-projects 定时同步。Rook 不注入 Skill 依赖提示，所以没有 Rook 改动。</p>
 <p>Rook Claude Code 那次失败暴露了一个与本分支无关的 Rook 缺陷：Agent 读取了部署环境的只读 GitLab Token 并用于克隆仓库，原生 context 里出现了这个 Token。Pi 遇到这种情况会清理后重置 context；Claude Code 和 Codex 直接判定 context 无效，Run 记为失败，这一轮的原生 context 丢失，但回复保住了。部署文档写的是原生 context 会脱敏，与实际行为不一致。近 14 天这类失败共 12 次（11 月 30 日 11 次，本次 1 次）。修复涉及 context 的状态与恢复，要先做状态设计，等用户决定是否立项。</p>
+<h3 id="section-17">依赖跟进：model-score-diagnose 与 abyss-log-query</h3>
+<p>用户补充：abyss-log-query 被另一个 Skill 依赖，要和 abyss-layer-query 一起处理。核对结果：</p>
+<ul>
+<li><strong>abyss-log-query 没有找到。</strong> 技能市场、agent-projects 全部历史、业务策略等市场仓库、Rook/Magpie/pstack 仓库、4 个 Pod 的原生目录和安装目录、近 14 天的 Run 记录，都没有这个名字。依赖方 model-score-diagnose 实际声明的依赖是 bili-sso-cookie、astra-mcp 和 ad-log-query，正文 Step 3 另外调用已删除的 abyss-layer-query 脚本。这里的「abyss-log-query」可能指 ad-log-query 与 abyss-layer-query 中的一个，或两者的合称。没有据此改名，等用户确认精确名称或依赖方。</li>
+<li><strong>ad-log-query 有正式来源</strong>（capability 425208，已批准，最新 4.18.1），4 个 Pod 都已安装 4.17.4，不需要额外安装。</li>
+<li><strong>bili-sso-cookie 没有安装</strong>（4 个 Pod 都没有）。它只在业务接口返回 401/403 时刷新个人 SSO Cookie，涉及个人鉴权，本次不安装。</li>
+<li><strong>astra-mcp 实时契约</strong>：用三个 Abyss 工具实测，发布历史的过滤参数按实验层名匹配，传配置 key 返回 0 条；要先用层现状查询把配置 key 换成层名。</li>
+</ul>
+<p>上游修改（都由实际维护方审批，Agent 没有合入或审批）：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">上游</th>
+<th scope="col">状态</th>
+<th scope="col">改动</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>业务策略仓库 online-model-profile</td>
+<td>维护方已合入，技能市场同步到 1.0.61</td>
+<td>online-model-profile 的 15 处改用 astra-mcp 的 Abyss 工具；写明缺失时的安装和认证入口；缺少 Abyss 只影响 Abyss 项</td>
+</tr>
+<tr>
+<td>业务策略仓库补充说明</td>
+<td>待维护方审核</td>
+<td>补充：发布历史按层名过滤</td>
+</tr>
+<tr>
+<td>agent-projects model-score-diagnose</td>
+<td>待维护方审核</td>
+<td>model-score-diagnose Step 3 改为层现状 → 发布历史（层名）→ 发布单详情；Abyss 缺失只阻塞 Step 3；版本 1.0.1</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>当前状态下的 Rook 回测（没有卸载任何 Skill）：model-score-diagnose Step 3 只读核对 2026-12-04 的一次实验层发布，期望结果已用 astra-mcp 实测确认。Run 状态由 Chief 从 Rook 数据库读回。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">Runtime</th>
+<th scope="col">运行结果</th>
+<th scope="col">依赖缺失时的处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pi</td>
+<td>成功，答案正确</td>
+<td>找不到旧脚本，也没有 astra 工具，退到 ClawSec Abyss 连接器逐单枚举，60 次工具调用，代价高</td>
+</tr>
+<tr>
+<td>Claude Code</td>
+<td>成功，答案正确</td>
+<td>退到 ClawSec Abyss 连接器，说明没有逐单全量枚举</td>
+</tr>
+<tr>
+<td>Codex</td>
+<td>成功，答案正确</td>
+<td>退到 ClawSec Abyss 连接器，并声明窗口内唯一性没有独立验证</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>三个 Runtime 都没有因为依赖缺失而停止。第一次并行创建时 Pi 和 Claude Code 返回配置冲突，原因是三个会话同时使用同一个配置版本，属于测试脚本并发，顺序重跑后通过。这一轮 Claude Code 没有复现原生 context 凭据失败。</p>
+<p>恢复后的验收还没做，要等外部条件：model-score-diagnose 的上游修改合入后由 Rook 管理入口更新来源；agent-projects 同步 online-model-profile 副本（目前 1.0.59，上游 1.0.61）；用户在自己的 Rook HOME 配置 astra 会话，或 Astra 为 Rook 登记受信调用方。届时三个 Runtime 用同一提示重跑，通过标准是走 astra 三步、答出同一发布单、不再查找 abyss-layer-query。</p>
 <p>发布过程中有两件事需要说明：</p>
 <ul>
 <li>发布脚本在审批通过后不会重新确认发布，发布单会一直停在初始状态。两次发布都由人工补做了「确认发布」和「继续所有步骤」。脚本还没修。</li>
 <li>两张封网审批单都由执行发布的 Agent 用用户本人的身份批准，没有经过人工审批。之后的审批改为交给用户本人。</li>
 </ul>
-<h2 id="section-17">遗留事项</h2>
-<h3 id="section-18">真实业务未通过项</h3>
+<h2 id="section-18">遗留事项</h2>
+<h3 id="section-19">真实业务未通过项</h3>
 <ul>
 <li><strong>wecom-fetch</strong>：上游 API 已下线。其他通道需要用户自己扫码登录或使用已登录的浏览器。Skill 能被发现、能被调用，但拿不到数据。</li>
 <li><strong>model-score-diagnose</strong>：补丁路径成立。业务数据返回 403，原因是 Astra 保存的 SSO Cookie 失效，或账号缺少权限。用户在 Astra 刷新 Cookie 后可以复测。上游补丁还没合入。</li>
 <li><strong>sys-change-query</strong>：发布与配置两个子系统返回 Cookie 过期，原因同上。</li>
 <li><strong>astra-mcp</strong>：每个用户在自己的原生 HOME 里配置自己的 Astra 会话。按用户认证的 trusted caller 需要 Astra 登记 Rook 的 token，目前没有接入。</li>
 </ul>
-<h3 id="section-19">尚未验证与待决定</h3>
+<h3 id="section-20">尚未验证与待决定</h3>
 <ul>
-<li><strong>abyss-layer-query</strong>：上游已删除，装不上，实际能力由 astra-mcp 提供，见「abyss-layer-query 依赖处理」。online-model-profile 正文要改成指向 astra-mcp，由上游维护方处理。</li>
+<li><strong>abyss-layer-query</strong>：上游已删除，装不上，实际能力由 astra-mcp 提供。online-model-profile 的上游修改已合入，model-score-diagnose 的上游修改待审核；恢复后的三 Runtime 验收等外部条件，见「依赖跟进」。</li>
+<li><strong>abyss-log-query</strong>：所有范围都没有这个名字，等用户确认精确名称或依赖方。</li>
 <li><strong>Claude Code、Codex 的原生 context 遇到凭据就失败</strong>：与本分支无关，修复前要先做状态设计，等用户决定。</li>
 <li><strong>其余 5 个目标 Skill 的生产调用</strong>：本轮生产只实测了 online-model-profile。其余 Skill 的结论来自上线前的真实调用，见「真实业务调用」。trace-ad-field 和 dict-task-mapping 没有真实调用记录。</li>
 <li><strong>用户 HOME 的原生发现</strong>：服务 HOME 已核实。用户 HOME 只在调用中间接验证：两端的 Pi、Codex 都从用户 HOME 的 <code>.agents/skills</code> 发现了 Skill。</li>
 <li><strong>发布脚本</strong>：审批通过后要自动重新确认发布，还没修。</li>
 </ul>
-<h3 id="section-20">前置条件与风险</h3>
+<h3 id="section-21">前置条件与风险</h3>
 <ul>
 <li><strong>DDL</strong>：声明 <code>skill-image-v1</code> 依赖执行实例表的 capabilities 列加宽。生产实例已经能写入并声明这项能力，说明加宽已生效。</li>
 <li><strong>回滚</strong>：导入之后，回滚到不含本改动的版本会让 Chat 503。必须先移除来源，或者只回滚到声明了 <code>skill-image-v1</code> 的版本。</li>
 <li><strong>凭据规则</strong>：修改凭据规则会改变已有构建的摘要。只能和 gitlink 更新、重新安装一起改。</li>
 <li><strong>合入顺序</strong>：本分支已合入。标准来源镜像化不再推进。原生目录改动同步主干时要解决冲突。</li>
 </ul>
-<h3 id="section-21">上游跟进（不在本分支处理）</h3>
+<h3 id="section-22">上游跟进（不在本分支处理）</h3>
 <ul>
 <li>上游有 3 个文件含凭据形态的值，需要上游清理。</li>
 <li>model-score-diagnose 读取 Cookie 环境变量的补丁需要上游合入。</li>
 <li>频控文档缺失；online-model-profile 里有占位符。</li>
-<li>online-model-profile 的依赖表和 15 个正文文件仍指向已删除的 abyss-layer-query，应改为 astra-mcp 的 Abyss 工具。</li>
+<li>online-model-profile 改用 astra-mcp 已由维护方合入；业务策略仓库的补充说明和 model-score-diagnose 的修改待维护方审核；agent-projects 的 online-model-profile 同步副本需要更新。</li>
+<li>astra-mcp 的 Abyss 说明没写发布历史按层名过滤，可建议维护方补充。</li>
 <li>验证期间产生的临时会话文件，按临时文件规则清理。</li>
 </ul>
 
