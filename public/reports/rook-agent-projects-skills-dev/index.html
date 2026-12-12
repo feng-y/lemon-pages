@@ -427,7 +427,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <body>
 <main class="report">
 <h1 id="section-1">agent-projects Skill 随镜像分发与启动导入 开发报告</h1>
-<p>分支 release_fix/agent-projects-skills-20261210 · 状态：已合入，已发布到 Multica 和 Rook，端到端验收通过 · 更新于 2026-12-12（补充安装清单与权限核对）</p>
+<p>分支 release_fix/agent-projects-skills-20261210 · 状态：已合入，已发布到 Multica 和 Rook，端到端验收通过 · 更新于 2026-12-12（补充安装清单、权限核对与 Astra 边界）</p>
 <p>Rook 把 agent-projects 中选定的 13 个 Skill 包打进容器镜像。机群里所有在线 Backend 都能恢复这种布局之后，Rook 在启动时把它们导入为系统 Skill。管理员也可以从 Git 安装同一来源，这条路径受同一道混部门禁限制。</p>
 <p>当前状态：</p>
 <ul>
@@ -938,11 +938,13 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <tr>
 <td>astra-mcp</td>
 <td>凭据是 Astra 会话，不是 ClawSec SSO，不当成等价</td>
-<td>授权项：用户自己配置 Astra 会话，或由 Astra 团队登记受信调用方</td>
+<td>不属于默认主链路，见下方「Astra 边界」</td>
 </tr>
 </tbody>
 </table>
 </div>
+<p><strong>Astra 边界</strong>（用户明确）：Magpie 和 Rook 默认平台能力的主链路不需要 Astra MCP。Magpie 里的 Astra 引用只是 Abyss 文档的证据链接，没有运行时入口。因此 Astra 不列为用户初始化必装项，不引导所有用户单独注册，也不建设额外的认证接入。ad-log-query、model-score-diagnose、sys-change-query 等外部 Skill 声明依赖 astra-mcp，Rook 的部署清单为满足这些依赖保留了 astra-mcp。这些依赖正在逐个核对是否有 ClawSec 或 DW 的等价能力：有的优先在上游迁移；没有的只提示对应任务的缺口，在闭包修复前保留安装，不直接删除，也不伪造覆盖。</p>
+<p><strong>DW 链路</strong>：DW 依赖 ClawSec SSO。链路是 DW 安装 → ClawSec SSO 与 DW Auth 连接 → 用 ClawSec 登录 DW → DW Token → DW 自检与目标数据权限检查。不需要单独的浏览器登录。SSO 更新后，按实际需要续期失效的 DW Token。</p>
 <p>model-score-diagnose 的上游修改改为全部经 ClawSec 连接器取数，不再读取或拼接 Cookie；连接器缺少的操作只让对应步骤失败，其余步骤照常完成并在结论里标明。核对过程中出现过一次 ClawSec 服务端准入瞬时失败，重试后恢复。</p>
 <p><strong>卡在上游审核的项</strong>（与 SSO 无关）：model-score-diagnose 的两项修改、online-model-profile 副本同步、业务策略仓库的补充说明、Loom 连接器补齐。合入后由 Rook 管理员从 Skill 管理入口更新来源，再重跑发现检查和恢复后验证。</p>
 <p>发布过程中有两件事需要说明：</p>
@@ -956,7 +958,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li><strong>wecom-fetch</strong>：上游 API 已下线。其他通道需要用户自己扫码登录或使用已登录的浏览器。Skill 能被发现、能被调用，但拿不到数据。</li>
 <li><strong>model-score-diagnose</strong>：补丁路径成立。业务数据返回 403，原因是 Astra 保存的 SSO Cookie 失效，或账号缺少权限。用户在 Astra 刷新 Cookie 后可以复测。上游补丁还没合入。</li>
 <li><strong>sys-change-query</strong>：发布与配置两个子系统返回 Cookie 过期，原因同上。</li>
-<li><strong>astra-mcp</strong>：每个用户在自己的原生 HOME 里配置自己的 Astra 会话。按用户认证的 trusted caller 需要 Astra 登记 Rook 的 token，目前没有接入。</li>
+<li><strong>astra-mcp</strong>：不属于 Magpie 和 Rook 默认平台能力的主链路，不要求用户初始化安装或单独注册，也不建设额外的 Astra 认证接入。依赖它的外部 Skill 正在逐个核对，能用 ClawSec 或 DW 替代的优先在上游迁移，替代不了的只提示对应任务缺口。闭包修复前保留现有安装。</li>
 </ul>
 <h3 id="section-21">尚未验证与待决定</h3>
 <ul>
