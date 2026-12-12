@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hoopoe 首版实际 UI 验证报告</title><style>
+*{box-sizing:border-box}body{margin:36px auto;max-width:1200px;padding:0 22px 40px;color:#172033;background:white;font:15px/1.65 system-ui,sans-serif}h1{font-size:29px;letter-spacing:-.5px;margin:0 0 6px}h2{margin:30px 0 12px;font-size:21px}h3{font-size:16px;margin:12px 0 10px}p{margin:8px 0 14px}.muted,figcaption{color:#667085;font-size:13px}.intro{border-left:3px solid #4677a8;padding:4px 15px;margin:24px 0}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:22px 0}.stat{border-top:2px solid #e2e8f0;padding:9px 0}.stat b{display:block;font-size:26px}.stat span{font-size:13px;color:#667085}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #e4e7ec;text-align:left;vertical-align:top;padding:11px}th{background:#f4f6f9;font-size:13px}.scroll{overflow-x:auto}figure{margin:18px 0 28px}img{display:block;max-width:100%;height:auto;border:1px solid #e0e4eb;border-radius:7px}figcaption{margin-top:8px}.mobile{display:grid;grid-template-columns:1fr 1fr;gap:22px}.mobile img{width:100%;max-width:390px}.pass{color:#286b44;font-weight:600}.note{font-size:13px;color:#667085;border-top:1px solid #ddd;padding-top:14px}@media(max-width:600px){body{margin:20px auto;padding:0 12px}h1{font-size:24px}.stats{gap:8px}.stat b{font-size:22px}.mobile{grid-template-columns:1fr}td,th{padding:8px}table{min-width:540px}}
+</style></head><body><h1>Hoopoe 首版实际 UI 验证报告</h1><p class="muted">2026-12-12 · 可迭代首版 · 正式上线后的验收记录</p>
+<div class="intro"><strong>首版已合入并部署，可开始日常使用。</strong> 真实浏览器核心页面与 HC 只读观察已验证。视觉细节仍有待优化，不判定为完全符合原设计。截图取自同一 UI 构建的真实运行浏览器夹具，不是设计稿，也不是生产数据截图。</div>
+<div class="stats"><div class="stat"><b>32 + 35</b><span>桌面 / 移动端隔离场景</span></div><div class="stat"><b>0</b><span>上述场景的页面错误</span></div><div class="stat"><b>7 / 7</b><span>生产 Profile 迁移与认证状态</span></div></div>
+<h2>正式环境实际验证</h2><div class="scroll"><table><thead><tr><th>验证项</th><th>实测结果</th><th>判定</th></tr></thead><tbody>
+<tr><td>1672×941 桌面</td><td>对话、进度时间轴、关键产出、管理记录；品牌正确；0 页面错误、0 控制写入、无横向溢出。</td><td class="pass">通过</td></tr>
+<tr><td>390×844 移动端</td><td>上述四个核心页面可访问；品牌正确；0 页面错误、0 控制写入、无横向溢出。</td><td class="pass">通过</td></tr>
+<tr><td>真实 HC 只读</td><td>桌面请求返回 200，无原生输入控件。移动端真实 HC 读取本次上线回测未执行。</td><td>桌面通过</td></tr>
+<tr><td>数据迁移</td><td>7 个 Profile 完成 Schema 11 迁移，完整性、外键、原有业务列核对通过；本地迁移快照与恢复证据保留。</td><td class="pass">通过</td></tr>
+<tr><td>原图逐区视觉与持续使用</td><td>关键页面已验；尚未完成原设计图逐区签收与更广的长期实际使用验收。</td><td>未完整验证</td></tr>
+</tbody></table></div><p class="muted">证据口径：正式环境 browser 回执与发布记录；隔离场景截图来自部署前冻结的相同 Web 构建，已核对正式安装与该构建一致。两类证据分开判定。</p>
+<h2>真实运行截图</h2><figure><h3>对话与待处理决策</h3><a href="assets/chat.jpg"><img src="assets/chat.jpg" alt="对话与待处理决策" loading="lazy" width="1440" height="900"></a><figcaption>1440×900 · 当前发布版相同 UI 构建的真实浏览器截图（隔离测试夹具）。三栏布局、Thread 进展、Ask 和 Agent 面板。内部标记仍可见，右栏待处理卡片占用首屏。</figcaption></figure><figure><h3>Thread 整体进展</h3><a href="assets/progress.jpg"><img src="assets/progress.jpg" alt="Thread 整体进展" loading="lazy" width="1440" height="900"></a><figcaption>1440×900 · 当前发布版相同 UI 构建的真实浏览器截图（隔离测试夹具）。规划阶段与工作项采用独立视图，能够查看整体任务进展。</figcaption></figure><figure><h3>Agent 独立工作清单</h3><a href="assets/agents.jpg"><img src="assets/agents.jpg" alt="Agent 独立工作清单" loading="lazy" width="1440" height="900"></a><figcaption>1440×900 · 当前发布版相同 UI 构建的真实浏览器截图（隔离测试夹具）。同 Runtime 的 Agent 通过独立 handle 区分；当前工作、当前项及 Todo List 已呈现。</figcaption></figure><figure><h3>管理记录</h3><a href="assets/management.jpg"><img src="assets/management.jpg" alt="管理记录" loading="lazy" width="1440" height="900"></a><figcaption>1440×900 · 当前发布版相同 UI 构建的真实浏览器截图（隔离测试夹具）。按 Agent 与类型筛选监督推进、阶段成果；记录与实际证据关联。</figcaption></figure><figure><h3>关键产出</h3><a href="assets/artifacts.jpg"><img src="assets/artifacts.jpg" alt="关键产出" loading="lazy" width="1440" height="900"></a><figcaption>1440×900 · 当前发布版相同 UI 构建的真实浏览器截图（隔离测试夹具）。真实页面显示产物、版本和证据关系；路径及哈希直出过长，待优化。图中两处文件路径已遮盖。</figcaption></figure><h2>移动端实际页面</h2><div class="mobile"><figure><h3>移动端 Chat</h3><a href="assets/mobile-chat.jpg"><img src="assets/mobile-chat.jpg" alt="移动端 Chat" loading="lazy" width="390" height="844"></a><figcaption>390×844 · 当前发布版相同 UI 构建的真实浏览器截图（隔离测试夹具）。390×844 视口；对话可读，但进展条和协作基线占用较多首屏空间。</figcaption></figure><figure><h3>移动端 Agent 抽屉</h3><a href="assets/mobile-agents.jpg"><img src="assets/mobile-agents.jpg" alt="移动端 Agent 抽屉" loading="lazy" width="390" height="844"></a><figcaption>390×844 · 当前发布版相同 UI 构建的真实浏览器截图（隔离测试夹具）。可展开查看 Agent 工作；当前工作字段需要更紧凑的表达。</figcaption></figure></div>
+<h2>下一轮优化（不阻塞本次发布）</h2><div class="scroll"><table><thead><tr><th>发现</th><th>目标</th></tr></thead><tbody><tr><td>Ask 暴露内部标记与过多技术字段</td><td>仅显示决策、原因、建议和必要依据。</td></tr><tr><td>待处理 Agent 卡片挤占右栏</td><td>优先显示选中 Agent 的当前工作及 Todo List。</td></tr><tr><td>产出卡片直接显示长路径、哈希</td><td>默认展示标题、版本、状态；技术标识折叠。</td></tr><tr><td>协作基线和进展信息重复；右栏历史过多</td><td>统一进展表达，压缩历史，保留有价值的管理记录。</td></tr><tr><td>独立 Mac App、自动远程备份及更全面 Eval</td><td>按已确认范围留在后续版本，未宣称完成。</td></tr></tbody></table></div>
+<p class="note">报告使用隔离夹具截图，未发布真实业务正文、用户输入、认证信息及工作树原件。正式生产浏览器验收保存的是脱密回执，未保留生产截图。</p><!-- to-pages:back-link:start -->
+<style>
+#to-pages-back-link {
+  position: fixed; z-index: 10000;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .45em;
+  min-height: 44px; box-sizing: border-box; padding: .55em .9em;
+  border: 1px solid #b4d5cd; border-radius: .65em;
+  background: #173a36; color: #fff; text-decoration: none;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #13282140;
+}
+#to-pages-back-link:hover { background: #23534d; }
+#to-pages-back-link:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #173a36;
+}
+@media print { #to-pages-back-link { display: none !important; } }
+</style>
+<a id="to-pages-back-link" href="/" data-site-path="/" target="_self"><span aria-hidden="true">←</span>返回导航</a>
+<script>
+(() => {
+  const link = document.getElementById("to-pages-back-link");
+  const home = new URL(link.dataset.sitePath, window.location.href);
+  const referrer = document.referrer && new URL(document.referrer);
+  if (referrer && referrer.origin === home.origin && referrer.pathname === home.pathname) {
+    home.search = referrer.search;
+  }
+  link.href = home.href;
+})();
+</script>
+<!-- to-pages:back-link:end --></body></html>
