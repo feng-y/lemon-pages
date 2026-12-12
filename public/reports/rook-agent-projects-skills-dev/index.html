@@ -944,7 +944,32 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 </tbody>
 </table>
 </div>
-<p><strong>Astra 边界</strong>（用户明确）：Magpie 和 Rook 默认平台能力的主链路不需要 Astra MCP。Magpie 里的 Astra 引用只是 Abyss 文档的证据链接，没有运行时入口。因此 Astra 不列为用户初始化必装项，不引导所有用户单独注册，也不建设额外的认证接入。ad-log-query、model-score-diagnose、sys-change-query 等外部 Skill 声明依赖 astra-mcp，Rook 的部署清单为满足这些依赖保留了 astra-mcp。这些依赖正在逐个核对是否有 ClawSec 或 DW 的等价能力：有的由 Magpie 移植版本替代；没有的只提示对应任务的缺口，在闭包修复前保留安装，不直接删除，也不伪造覆盖。</p>
+<p><strong>Astra 边界</strong>（用户明确）：Magpie 和 Rook 默认平台能力的主链路不需要 Astra MCP。Magpie 里的 Astra 引用只是 Abyss 文档的证据链接，没有运行时入口。因此 Astra 不列为用户初始化必装项，不引导所有用户单独注册，也不建设额外的认证接入。ad-log-query、model-score-diagnose、sys-change-query 等外部 Skill 声明依赖 astra-mcp，Rook 的部署清单为满足这些依赖保留了 astra-mcp。逐项核对已完成（同一用户的 ClawSec SSO 与 DW 的 ClawSec 登录态，没有调用 astra-mcp，个人连接器不算替代）。范围是 5 个声明依赖的 Skill（ad-log-query、model-score-diagnose、sys-change-query、dict-task-mapping、dict-change-query），另有 4 个用了 astra 工具但没有声明（creative-preview、trace-ad-field、axiom-field-consistency、online-model-profile）。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">结论</th>
+<th scope="col">astra 工具 → 替代</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>等价（已实测）</td>
+<td>adhoc → DW adhoc SQL；BSK 读表、采样、搜表 → DW bsk 与 graph；公共监控 → Moni；Paladin 当前配置 → Paladin 连接器；发布历史 → Caster；实例 → Discovery；日志 → Billions；HDFS 列目录与读文本 → Loom</td>
+</tr>
+<tr>
+<td>口径不同</td>
+<td>Paladin 发布历史超过连接器 20 MB 响应上限；MySQL 查询从部署账号变为用户自己的 DMS 授权（当前身份缺部分业务库权限）；Berserker 任务状态字段类型不同；Loom 读压缩文件不解压</td>
+</tr>
+<tr>
+<td>无替代</td>
+<td>Abyss（只有个人连接器）、频控与屏蔽规则、Darwin 调试、ClickHouse 查询（Superset 域名在开发机与 Rook Pod 都解析不到）、adhoc 服务号通道</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>只有 dict-change-query 能完整去掉 astra-mcp 依赖，其余 Skill 至少有一项无替代或口径不同。这张表交给 Magpie 移植方作为输入。没有替代的只提示对应任务的缺口，在闭包修复前保留 astra-mcp 安装，不直接删除，也不伪造覆盖。</p>
+<p><strong>同名与来源事实</strong>：Rook 2 个、Multica 2 个 Pod，每个 Pod 4 个原生目录里，这 9 个 Skill 和 astra-mcp 都指向同一份 agent-projects 镜像导入的安装，SKILL.md 摘要一致。系统里另外 3 个来源（技能市场、pstack、Magpie）当前没有同名目录，所以现在没有冲突。Magpie 发布同名 Skill 后会与 agent-projects 来源重名，跨来源重名怎样处理留给安装切换方案。每个 Pod 上还有 300 多个会话快照含旧副本，推断切换来源后已有会话仍用旧快照，这一点没有实测。</p>
 <p><strong>DW 链路</strong>：DW 依赖 ClawSec SSO。链路是 DW 安装 → ClawSec SSO 与 DW Auth 连接 → 用 ClawSec 登录 DW → DW Token → DW 自检与目标数据权限检查。不需要单独的浏览器登录。SSO 更新后，按实际需要续期失效的 DW Token。</p>
 <p>model-score-diagnose 的上游修改改为全部经 ClawSec 连接器取数，不再读取或拼接 Cookie；连接器缺少的操作只让对应步骤失败，其余步骤照常完成并在结论里标明。核对过程中出现过一次 ClawSec 服务端准入瞬时失败，重试后恢复。</p>
 <p><strong>等待外部条件的项</strong>（与 SSO 无关）：Magpie 移植测试，以及同名冲突处理和安装切换方案。已开的上游修改（model-score-diagnose 两项、业务策略仓库补充说明、Loom 连接器补齐）不再由我方推进合入，也不关闭。切换方案确认后，由 Rook 管理员从 Skill 管理入口切换来源，再重跑发现检查和恢复后验证。</p>
@@ -959,7 +984,7 @@ body { margin:0; padding:48px 24px 72px; background:var(--ground); color:var(--i
 <li><strong>wecom-fetch</strong>：上游 API 已下线。其他通道需要用户自己扫码登录或使用已登录的浏览器。Skill 能被发现、能被调用，但拿不到数据。</li>
 <li><strong>model-score-diagnose</strong>：补丁路径成立。业务数据返回 403，原因是 Astra 保存的 SSO Cookie 失效，或账号缺少权限。用户在 Astra 刷新 Cookie 后可以复测。上游补丁不再推进，改等 Magpie 移植版本。</li>
 <li><strong>sys-change-query</strong>：发布与配置两个子系统返回 Cookie 过期，原因同上。</li>
-<li><strong>astra-mcp</strong>：不属于 Magpie 和 Rook 默认平台能力的主链路，不要求用户初始化安装或单独注册，也不建设额外的 Astra 认证接入。依赖它的外部 Skill 正在逐个核对，能用 ClawSec 或 DW 替代的由 Magpie 移植版本承接，替代不了的只提示对应任务缺口。闭包修复前保留现有安装。</li>
+<li><strong>astra-mcp</strong>：不属于 Magpie 和 Rook 默认平台能力的主链路，不要求用户初始化安装或单独注册，也不建设额外的 Astra 认证接入。依赖它的外部 Skill 已逐项核对完：只有一个能完整替代，其余至少一项无替代或口径不同。能替代的由 Magpie 移植版本承接，替代不了的只提示对应任务缺口。闭包修复前保留现有安装。</li>
 </ul>
 <h3 id="section-21">尚未验证与待决定</h3>
 <ul>
